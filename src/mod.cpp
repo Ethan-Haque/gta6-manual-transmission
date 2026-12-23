@@ -484,6 +484,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver) {
         hud.stalled = !out->engine_on;
         hud.shift_light = out->shift_light;
         if (engine.live) hud.engine_rpm = engine.rpm;
+        if (engine.live) hud.max_rpm = engine.max_rpm;
         if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
     }

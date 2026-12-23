@@ -2,8 +2,10 @@
 
 #include "config.hpp"
 #include "core/log.hpp"
+#include "hud/gauge.hpp"
+#include "hud/panel.hpp"
+#include "hud/theme.hpp"
 #include "mod.hpp"
-#include "trans/gearbox.hpp"
 
 #include <Windows.h>
 #include <d3d11.h>
@@ -13,11 +15,7 @@
 #include <imgui_impl_dx11.h>
 #include <imgui_impl_win32.h>
 
-#include <algorithm>
 #include <atomic>
-#include <cmath>
-#include <cstdio>
-#include <optional>
 #include <thread>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -168,288 +166,6 @@ void track_game_window() {
     }
 }
 
-// ---------- drawing ----------
-
-ImU32 rpm_color(float rpm, bool shift_light) {
-    if (shift_light) return IM_COL32(255, 60, 60, 255);
-    if (rpm > 0.75f) return IM_COL32(255, 190, 40, 255);
-    return IM_COL32(80, 220, 120, 255);
-}
-
-void draw_hud(const mod::HudState& hud, const Config& config) {
-    if (!hud.visible) return;
-    const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const float s = config.hud.scale * (screen.y / 1080.0f);
-    const ImVec2 size{220.0f * s, 120.0f * s};
-    const ImVec2 p{screen.x * config.hud.x, screen.y * config.hud.y};
-    auto* draw = ImGui::GetForegroundDrawList();
-    ImFont* font = ImGui::GetFont();
-
-    draw->AddRectFilled(p, {p.x + size.x, p.y + size.y}, IM_COL32(10, 12, 16, 170), 10.0f * s);
-
-    // Gear letter, flashing red at the shift point.
-    const bool flash = hud.shift_light && std::fmod(ImGui::GetTime(), 0.2) < 0.1;
-    const ImU32 gear_color = hud.stalled ? IM_COL32(150, 150, 150, 255)
-        : flash ? IM_COL32(255, 60, 60, 255) : IM_COL32(255, 255, 255, 255);
-    draw->AddText(font, 72.0f * s, {p.x + 16.0f * s, p.y + 8.0f * s}, gear_color, trans::gear_label(hud.gear));
-
-    // Speed.
-    char text[64];
-    std::snprintf(text, sizeof(text), "%.0f km/h", hud.speed * 3.6f);
-    draw->AddText(font, 22.0f * s, {p.x + 100.0f * s, p.y + 18.0f * s}, IM_COL32(220, 220, 220, 255), text);
-    if (!hud.drivetrain_mapped) {
-        draw->AddText(font, 14.0f * s, {p.x + 100.0f * s, p.y + 46.0f * s}, IM_COL32(255, 190, 40, 255), "not mapped: F8");
-    } else if (hud.stalled) {
-        draw->AddText(font, 18.0f * s, {p.x + 100.0f * s, p.y + 46.0f * s}, IM_COL32(255, 80, 80, 255), "STALLED");
-    }
-
-    if (hud.engine_rpm >= 0.0f) {
-        std::snprintf(text, sizeof(text), "%.0f rpm", hud.engine_rpm);
-        draw->AddText(font, 18.0f * s, {p.x + 100.0f * s, p.y + 65.0f * s}, IM_COL32(220, 220, 220, 255), text);
-    }
-
-    // RPM bar.
-    const ImVec2 bar{p.x + 14.0f * s, p.y + 88.0f * s};
-    const float bar_w = size.x - 28.0f * s;
-    draw->AddRectFilled(bar, {bar.x + bar_w, bar.y + 12.0f * s}, IM_COL32(50, 50, 55, 255), 3.0f * s);
-    draw->AddRectFilled(bar, {bar.x + bar_w * hud.rpm, bar.y + 12.0f * s}, rpm_color(hud.rpm, hud.shift_light), 3.0f * s);
-    const float redline = bar.x + bar_w * config.gearbox.shift_light_rpm;
-    draw->AddLine({redline, bar.y - 2.0f * s}, {redline, bar.y + 14.0f * s}, IM_COL32(255, 60, 60, 200), 2.0f * s);
-
-    // Rev-match target: bring the bar to this mark, then release the clutch.
-    if (hud.match_rpm >= 0.0f) {
-        const float x = bar.x + bar_w * std::min(hud.match_rpm, 1.0f);
-        const ImU32 color = std::fabs(hud.rpm - hud.match_rpm) < 0.06f ? IM_COL32(80, 230, 120, 255) : IM_COL32(255, 255, 255, 255);
-        draw->AddRectFilled({x - 2.0f * s, bar.y - 5.0f * s}, {x + 2.0f * s, bar.y + 15.0f * s}, color, 1.0f * s);
-    }
-
-    // Clutch engagement: thin bar under the RPM bar.
-    draw->AddRectFilled({bar.x, bar.y + 18.0f * s}, {bar.x + bar_w * hud.engagement, bar.y + 22.0f * s},
-        IM_COL32(90, 160, 255, 220), 2.0f * s);
-
-    // Notices fade out after two seconds.
-    if (!hud.message.empty() && hud.message_age < 2.0f) {
-        const int alpha = static_cast<int>(255.0f * (1.0f - hud.message_age / 2.0f));
-        draw->AddText(font, 20.0f * s, {p.x, p.y - 28.0f * s}, IM_COL32(255, 255, 255, alpha), hud.message.c_str());
-    }
-}
-
-void checklist_line(bool done, const char* text) {
-    ImGui::TextColored(done ? ImVec4(0.4f, 0.9f, 0.5f, 1) : ImVec4(0.8f, 0.8f, 0.8f, 1), "%s %s", done ? "[x]" : "[ ]", text);
-}
-
-void draw_automap_checklist(const re::AutomapResult& r) {
-    const auto& p = r.progress;
-    char text[160];
-    std::snprintf(text, sizeof(text), "Sit still, idle a few seconds (%zu/20)", p.idle_samples);
-    checklist_line(p.idle_samples >= 20, text);
-    // No "rev in place" step: brake + throttle is a burnout in GTA 6. RPM is recognised
-    // by its idle level and the drop after each upshift instead.
-    std::snprintf(text, sizeof(text), "Drive up to 3rd gear or higher (seen: %d)", r.highest_gear_seen);
-    checklist_line(r.highest_gear_seen >= 3, text);
-    std::snprintf(text, sizeof(text), "Gear changes: %d/6 (stop and go again)", r.gear ? r.gear->changes : 0);
-    checklist_line(r.gear && r.gear->changes >= 6, text);
-}
-
-void draw_automap_hud(const mod::DebugState& state) {
-    if (!state.automap_active || g_panel.load()) return;
-    ImGui::SetNextWindowPos({20, 20}, ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::Begin("##automap", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-    ImGui::TextUnformatted("Auto-mapping the gearbox (drive normally)");
-    draw_automap_checklist(state.automap);
-    if (state.automap.ready_to_apply)
-        ImGui::TextColored({0.4f, 0.9f, 0.5f, 1}, "Ready: press F8 and click Apply");
-    ImGui::End();
-}
-
-void draw_test_hud(const mod::DebugState& state) {
-    if (state.test_status.empty() || g_panel.load()) return;
-    ImGui::SetNextWindowPos({20, 20}, ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.6f);
-    ImGui::Begin("##test", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-    ImGui::TextUnformatted(state.test_status.c_str());
-    ImGui::End();
-}
-
-void draw_test_section(const mod::DebugState& state) {
-    if (!ImGui::CollapsingHeader("Engine test and recording", ImGuiTreeNodeFlags_DefaultOpen)) return;
-    if (!state.test_status.empty()) {
-        ImGui::TextUnformatted(state.test_status.c_str());
-        if (ImGui::Button("Stop")) mod::test_stop();
-        return;
-    }
-    ImGui::TextWrapped("Engine test: park on flat, open ground with the engine running, then hands off for about "
-                       "20 seconds. The car revs, rolls back a little and may spin its wheels.");
-    if (ImGui::Button("Engine test")) mod::engine_test_start();
-    ImGui::SameLine();
-    if (ImGui::Button("Record 30 s of driving")) mod::record_start();
-}
-
-void draw_automap_section(const mod::DebugState& state) {
-    if (!ImGui::CollapsingHeader("Auto-map (recommended)", ImGuiTreeNodeFlags_DefaultOpen)) return;
-    if (!state.automap_active) {
-        ImGui::TextWrapped("Finds gear, RPM and clutch by watching the car while you drive on the game's "
-                           "automatic box. Get in a car, click Start, close this panel (F8) and follow the "
-                           "checklist. Takes about a minute.");
-        if (!state.vehicle_object) ImGui::TextColored({1, 0.7f, 0.2f, 1}, "Get in a car as the driver first.");
-        if (ImGui::Button("Start auto-map")) mod::automap_start();
-        return;
-    }
-    const auto& r = state.automap;
-    ImGui::Text("Recording %.0f s, %zu samples. Candidates left: gear %zu, rpm %zu, clutch %zu",
-        r.progress.seconds, r.progress.samples, r.progress.gear_candidates, r.progress.rpm_candidates,
-        r.progress.clutch_candidates);
-    draw_automap_checklist(r);
-    auto pick = [](const char* name, const std::optional<re::AutomapPick>& p) {
-        if (p) ImGui::Text("%-9s %-14s score %.2f  now %.3g", name, format_field_spec(p->spec).c_str(), p->score, p->value);
-        else ImGui::TextDisabled("%-9s not found yet", name);
-    };
-    pick("gear", r.gear);
-    pick("next_gear", r.next_gear);
-    for (const auto& copy : r.gear_copies) ImGui::Text("  copy    %s", format_field_spec(copy).c_str());
-    pick("rpm", r.rpm);
-    pick("clutch", r.clutch);
-    if (r.clutch && r.clutch_inverted) ImGui::TextDisabled("          (inverted: 0 = engaged)");
-    pick("throttle", r.throttle);
-    if (!r.ready_to_apply) ImGui::BeginDisabled();
-    if (ImGui::Button("Apply")) mod::automap_apply();
-    if (!r.ready_to_apply) ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Apply anyway") && r.gear) mod::automap_apply();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) mod::automap_stop();
-}
-
-void field_hint(mod::Field field) {
-    switch (field) {
-    case mod::Field::Gear: ImGui::TextDisabled("u8/i8/i32. 1st at a standstill; scan Equal 1, drive to 2nd, Equal 2..."); break;
-    case mod::Field::NextGear: ImGui::TextDisabled("Like gear, but changes a moment before gear does."); break;
-    case mod::Field::Rpm: ImGui::TextDisabled("f32 ~0.2 idle, rises with throttle in neutral/standstill (Increased/Decreased)."); break;
-    case mod::Field::Clutch: ImGui::TextDisabled("f32 0..1, drops briefly during each automatic shift."); break;
-    case mod::Field::TopGear: ImGui::TextDisabled("u8, constant per car (often 5-6); try Equal 6 in a sports car."); break;
-    case mod::Field::Throttle: ImGui::TextDisabled("f32 0..1, follows your throttle input; cuts drive if no clutch."); break;
-    }
-}
-
-void draw_panel() {
-    const auto state = mod::debug_state();
-    ImGui::SetNextWindowSize({760, 640}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos({40, 40}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("GTA 6 Manual Transmission - setup  (F8 to close)")) {
-        ImGui::End();
-        return;
-    }
-
-    ImGui::Text("Natives: %s (%zu)   Vehicle resolver: %s   ECS types: %u",
-        state.natives_ready ? "ready" : "NOT READY", state.handler_count,
-        state.entity_ready ? "ok" : "MISSING", state.component_types);
-    ImGui::Text("In vehicle: %s   Driver: %s   Object: 0x%llX   Speed: %.1f m/s",
-        state.in_vehicle ? "yes" : "no", state.is_driver ? "yes" : "no",
-        static_cast<unsigned long long>(state.vehicle_object), state.speed);
-    for (const auto& warning : state.config_warnings) ImGui::TextColored({1, 0.7f, 0.2f, 1}, "%s", warning.c_str());
-    if (ImGui::Button("Reload mt.ini")) mod::reload_config();
-    ImGui::SameLine();
-    ImGui::Text("Neutral/clutch cuts drive with: %s", state.drive_cut.c_str());
-    ImGui::Text("Engine: %s", state.engine.c_str());
-
-    draw_automap_section(state);
-    draw_test_section(state);
-
-    if (ImGui::CollapsingHeader("Drivetrain fields", ImGuiTreeNodeFlags_DefaultOpen) &&
-        ImGui::BeginTable("fields", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed, 80);
-        ImGui::TableSetupColumn("Location", ImGuiTableColumnFlags_WidthFixed, 150);
-        ImGui::TableSetupColumn("Live value", ImGuiTableColumnFlags_WidthFixed, 100);
-        ImGui::TableSetupColumn("How to find it");
-        ImGui::TableHeadersRow();
-        for (int i = 0; i < mod::kFieldCount; ++i) {
-            const auto field = static_cast<mod::Field>(i);
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(mod::field_name(field));
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(state.field_specs[i].empty() ? "-" : state.field_specs[i].c_str());
-            if (!state.field_specs[i].empty()) { ImGui::SameLine(); if (ImGui::SmallButton("x")) mod::clear_field(field); }
-            ImGui::TableNextColumn();
-            if (state.field_known[i]) ImGui::Text("%.4g", state.field_values[i]); else ImGui::TextDisabled("-");
-            ImGui::TableNextColumn(); field_hint(field);
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-
-    if (ImGui::CollapsingHeader("Value scanner (manual mapping)")) {
-        static int type_index = 6;
-        static const char* const types[] = {"u8", "i8", "u16", "i16", "u32", "i32", "f32"};
-        static float a = 1.0f, b = 0.0f;
-        if (!state.vehicle_object) ImGui::TextColored({1, 0.7f, 0.2f, 1}, "Get in a car as the driver to scan.");
-        ImGui::SetNextItemWidth(80);
-        ImGui::Combo("type", &type_index, types, IM_ARRAYSIZE(types));
-        ImGui::SameLine();
-        if (ImGui::Button("New scan")) mod::scan_start(static_cast<ValueType>(type_index));
-        ImGui::SameLine();
-        if (ImGui::Button("Clear")) mod::scan_clear();
-        ImGui::SameLine();
-        ImGui::Text("candidates: %zu   (%zu KB scanned)", state.scan_count, state.snapshot_bytes / 1024);
-
-        if (state.scan_active) {
-            if (ImGui::Button("Changed")) mod::scan_filter(re::Filter::Changed);
-            ImGui::SameLine(); if (ImGui::Button("Unchanged")) mod::scan_filter(re::Filter::Unchanged);
-            ImGui::SameLine(); if (ImGui::Button("Increased")) mod::scan_filter(re::Filter::Increased);
-            ImGui::SameLine(); if (ImGui::Button("Decreased")) mod::scan_filter(re::Filter::Decreased);
-            ImGui::SetNextItemWidth(130); ImGui::InputFloat("a", &a, 1.0f, 0.1f, "%.3g");
-            ImGui::SameLine(); ImGui::SetNextItemWidth(130); ImGui::InputFloat("b", &b, 1.0f, 0.1f, "%.3g");
-            ImGui::SameLine(); if (ImGui::Button("Equal a")) mod::scan_filter(re::Filter::Equal, a);
-            ImGui::SameLine(); if (ImGui::Button("Between a..b")) mod::scan_filter(re::Filter::Between, a, b);
-
-            if (ImGui::BeginTable("candidates", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
-                    {0, 240})) {
-                ImGui::TableSetupColumn("Location", ImGuiTableColumnFlags_WidthFixed, 150);
-                ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 90);
-                ImGui::TableSetupColumn("Actions");
-                ImGui::TableHeadersRow();
-                for (std::size_t i = 0; i < state.candidates.size(); ++i) {
-                    const auto& c = state.candidates[i];
-                    ImGui::PushID(static_cast<int>(i));
-                    ImGui::TableNextRow();
-                    ImGui::TableNextColumn(); ImGui::TextUnformatted(format_field_spec(c.spec).c_str());
-                    ImGui::TableNextColumn(); ImGui::Text("%.4g", c.value);
-                    ImGui::TableNextColumn();
-                    if (ImGui::SmallButton("Freeze")) mod::freeze(c.spec, c.value);
-                    for (int f = 0; f < mod::kFieldCount; ++f) {
-                        ImGui::SameLine();
-                        if (ImGui::SmallButton(mod::field_name(static_cast<mod::Field>(f))))
-                            mod::assign_field(static_cast<mod::Field>(f), c.spec);
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndTable();
-            }
-            if (state.scan_count > state.candidates.size())
-                ImGui::TextDisabled("Showing the first %zu; narrow the scan further.", state.candidates.size());
-        }
-    }
-
-    if (ImGui::CollapsingHeader("Frozen values (written every frame)", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (state.freezes.empty()) ImGui::TextDisabled("Freeze a candidate to test it: e.g. freeze a gear guess at 2 and drive.");
-        for (std::size_t i = 0; i < state.freezes.size(); ++i) {
-            const auto& f = state.freezes[i];
-            ImGui::PushID(static_cast<int>(1000 + i));
-            float value = static_cast<float>(f.value);
-            ImGui::SetNextItemWidth(160);
-            if (ImGui::InputFloat(format_field_spec(f.spec).c_str(), &value, 1.0f, 0.1f, "%.4g"))
-                mod::freeze(f.spec, value);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Unfreeze")) mod::unfreeze(i);
-            ImGui::PopID();
-        }
-    }
-    ImGui::End();
-}
-
 // ---------- thread ----------
 
 void run() {
@@ -482,13 +198,13 @@ void run() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
-    ImGui::StyleColorsDark();
     ImGui_ImplWin32_Init(g_window);
     ImGui_ImplDX11_Init(g_device, g_context);
     g_started_ok = true;
     mtlog::write("Overlay started.");
 
     bool interactive = false;
+    gauge::Animation animation;
     while (g_running.load()) {
         MSG message;
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -508,14 +224,17 @@ void run() {
             continue;
         }
 
+        RECT client{};
+        GetClientRect(g_window, &client);
+        if (client.bottom > 0 && theme::update(static_cast<float>(client.bottom), config.hud.scale))
+            ImGui_ImplDX11_InvalidateDeviceObjects(); // NewFrame uploads the new font texture
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
-        draw_hud(mod::hud_state(), config);
+        gauge::draw(mod::hud_state(), config, animation);
         const auto debug = mod::debug_state();
-        draw_automap_hud(debug);
-        draw_test_hud(debug);
-        if (interactive) draw_panel();
+        if (interactive) panel::draw(debug);
+        else panel::draw_status_card(debug);
         ImGui::Render();
 
         const float clear[4] = {0, 0, 0, 0};

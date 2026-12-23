@@ -25,6 +25,7 @@ struct HudState {
     float rpm{};
     float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
     float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
+    float max_rpm{-1.0f};     // the top of the engine's range, negative when unknown
     float engagement{1.0f};
     float speed{};
     bool stalled{};

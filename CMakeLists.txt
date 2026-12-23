@@ -78,12 +78,24 @@ add_library(gta6_mt SHARED
     src/game/physics_hook.cpp
     src/input/input.cpp
     src/hud/overlay.cpp
+    src/hud/theme.cpp
+    src/hud/gauge.cpp
+    src/hud/panel.cpp
     src/exports.def)
 target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui d3d11 dxgi dwmapi xinput)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)
 
 add_executable(mt-inject src/injector/main.cpp)
+
+# Dev only: renders the HUD and panel with sample data to PNG files, without the game.
+#   cmake --build build --config Release --target hud_preview
+add_executable(hud_preview EXCLUDE_FROM_ALL
+    tools/hud_preview.cpp
+    src/hud/theme.cpp
+    src/hud/gauge.cpp
+    src/hud/panel.cpp)
+target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodecs)
 
 enable_testing()
 add_executable(mt_tests

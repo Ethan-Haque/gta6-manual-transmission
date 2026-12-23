@@ -74,7 +74,11 @@ src/game/natives.*      native calls by hash + per-frame game-thread hook
 src/game/entity.*       vehicle resolver and ECS component lookup
 src/game/drivetrain.*   read/write mapped fields, memory snapshots
 src/input/*             keyboard + XInput, edge detection, clutch ramp
-src/hud/overlay.*       transparent D3D11/ImGui overlay: HUD + setup panel
+src/hud/overlay.*       transparent D3D11/ImGui overlay window and its thread
+src/hud/gauge.*         driving HUD: tachometer, gear, speed, clutch, notices
+src/hud/panel.*         F8 setup panel and auto-map checklist
+src/hud/theme.*         shared colours, fonts and ImGui style
+tools/hud_preview.cpp   renders the HUD and panel to PNG without the game (dev only)
 src/mod.*               glue: tick, commands, published state
 src/injector/main.cpp   mt-inject
 tests/                  unit tests (ctest)

@@ -1,0 +1,138 @@
+#include "hud/gauge.hpp"
+
+#include "hud/theme.hpp"
+#include "trans/gearbox.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace gauge {
+namespace {
+
+constexpr float kPi = 3.14159265f;
+constexpr float kStart = 150.0f * kPi / 180.0f; // lower left, clockwise
+constexpr float kSweep = 240.0f * kPi / 180.0f;
+constexpr float kRadius = 112.0f;
+constexpr float kRim = 101.0f;       // centre line of the RPM arc
+constexpr float kRimWidth = 8.0f;
+constexpr float kClutchRadius = 57.0f;
+constexpr float kMatchTolerance = 0.06f;
+constexpr float kNoticeSeconds = 2.0f;
+
+float angle(float fraction) { return kStart + kSweep * std::clamp(fraction, 0.0f, 1.0f); }
+
+ImVec2 polar(ImVec2 c, float radius, float a) { return {c.x + std::cos(a) * radius, c.y + std::sin(a) * radius}; }
+
+ImU32 fade(ImU32 color, float alpha) {
+    const auto a = static_cast<ImU32>(static_cast<float>(color >> IM_COL32_A_SHIFT) * std::clamp(alpha, 0.0f, 1.0f));
+    return (color & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+}
+
+void arc(ImDrawList* draw, ImVec2 c, float radius, float from, float to, ImU32 color, float width) {
+    if (to - from < 0.002f) return;
+    draw->PathArcTo(c, radius, angle(from), angle(to), 64);
+    draw->PathStroke(color, 0, width);
+}
+
+// Centres on the visible digits, not the line box, so numbers sit exactly in the middle.
+void text_centred(ImDrawList* draw, ImFont* font, ImVec2 c, ImU32 color, const char* text) {
+    const float size = font->FontSize;
+    const float width = font->CalcTextSizeA(size, 10000.0f, 0.0f, text).x;
+    float top = 0.0f, bottom = size;
+    if (const auto* glyph = font->FindGlyph('0')) { top = glyph->Y0; bottom = glyph->Y1; }
+    draw->AddText(font, size, {std::round(c.x - width * 0.5f), std::round(c.y - (top + bottom) * 0.5f)}, color, text);
+}
+
+void draw_scale(ImDrawList* draw, ImVec2 c, float s, float max_rpm, float redline, float alpha) {
+    const bool numbered = max_rpm >= 1000.0f;
+    // Without the engine's real maximum the dial is split in tenths and carries no numbers.
+    const float step = !numbered ? 0.1f : (max_rpm > 10000.0f ? 2000.0f : 1000.0f) / max_rpm;
+    for (int i = 0; static_cast<float>(i) * step * 0.5f <= 1.001f; ++i) {
+        const float at = static_cast<float>(i) * step * 0.5f;
+        const bool major = i % 2 == 0;
+        const ImU32 color = fade(at >= redline - 0.001f ? theme::kRed : theme::kWhite, alpha * (major ? 0.95f : 0.45f));
+        const float a = angle(at);
+        draw->AddLine(polar(c, 93.0f * s, a), polar(c, (major ? 84.0f : 88.0f) * s, a), color, (major ? 2.0f : 1.3f) * s);
+        if (major && numbered) {
+            char text[8];
+            std::snprintf(text, sizeof(text), "%d", static_cast<int>(std::lround(at * max_rpm / 1000.0f)));
+            text_centred(draw, theme::fonts().label, polar(c, 73.0f * s, a), color, text);
+        }
+    }
+}
+
+void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, ImVec2 screen) {
+    if (hud.message.empty() || hud.message_age >= kNoticeSeconds) return;
+    const float alpha = std::min(1.0f, (kNoticeSeconds - hud.message_age) / 0.5f); // hold, then fade
+    ImFont* font = theme::fonts().notice;
+    const ImVec2 text = font->CalcTextSizeA(font->FontSize, 10000.0f, 0.0f, hud.message.c_str());
+    const ImVec2 half{text.x * 0.5f + 16.0f * s, text.y * 0.5f + 7.0f * s};
+    const float x = std::max(half.x + 8.0f * s, std::min(c.x, screen.x - half.x - 8.0f * s));
+    float y = c.y - (kRadius + 14.0f) * s - half.y;
+    if (y - half.y < 0.0f) y = c.y + (kRadius + 14.0f) * s + half.y; // dial at the top of the screen
+    draw->AddRectFilled({x - half.x, y - half.y}, {x + half.x, y + half.y}, fade(IM_COL32(12, 13, 15, 215), alpha), half.y);
+    draw->AddText(font, font->FontSize, {std::round(x - text.x * 0.5f), std::round(y - text.y * 0.5f)},
+        fade(theme::kWhite, alpha), hud.message.c_str());
+}
+
+} // namespace
+
+void draw(const mod::HudState& hud, const Config& config, Animation& animation) {
+    if (!hud.visible) { animation.rpm = -1.0f; return; }
+    const auto& io = ImGui::GetIO();
+    const ImVec2 screen = io.DisplaySize;
+    const float s = theme::hud_scale(screen.y, config.hud.scale);
+    const float size = kRadius * 2.0f * s;
+    const ImVec2 c{std::max(0.0f, std::min(screen.x * config.hud.x, screen.x - size)) + size * 0.5f,
+                   std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + size * 0.5f};
+    auto* draw = ImGui::GetForegroundDrawList();
+    const auto& fonts = theme::fonts();
+
+    const float target = std::clamp(hud.rpm, 0.0f, 1.0f);
+    if (animation.rpm < 0.0f) animation.rpm = target;
+    animation.rpm += (target - animation.rpm) * (1.0f - std::exp(-io.DeltaTime * 28.0f));
+
+    const bool idle = hud.stalled || !hud.drivetrain_mapped;
+    const float alpha = idle ? 0.45f : 1.0f;
+    const float redline = std::clamp(config.gearbox.shift_light_rpm, 0.0f, 1.0f);
+    const bool flash = hud.shift_light && std::fmod(ImGui::GetTime(), 0.2) < 0.1;
+    const ImU32 live = flash ? theme::kRed : theme::kWhite;
+
+    // Glass, with a soft edge.
+    for (int i = 1; i <= 5; ++i) draw->AddCircleFilled(c, (kRadius + static_cast<float>(i)) * s, IM_COL32(0, 0, 0, 12), 96);
+    draw->AddCircleFilled(c, kRadius * s, theme::kGlass, 96);
+
+    // RPM.
+    arc(draw, c, kRim * s, 0.0f, redline, fade(theme::kWhite, 0.16f), kRimWidth * s);
+    arc(draw, c, kRim * s, redline, 1.0f, fade(theme::kRed, 0.55f * alpha), kRimWidth * s);
+    arc(draw, c, kRim * s, 0.0f, animation.rpm, fade(live, alpha), kRimWidth * s);
+    draw_scale(draw, c, s, hud.max_rpm, redline, alpha);
+
+    // Clutch: a full arc is engaged, none is fully pressed.
+    arc(draw, c, kClutchRadius * s, 0.0f, 1.0f, fade(theme::kWhite, 0.10f), 2.5f * s);
+    arc(draw, c, kClutchRadius * s, 0.0f, hud.engagement, fade(theme::kGrey, 0.8f * alpha), 2.5f * s);
+
+    // Rev-match target: bring the arc to this mark, then release the clutch.
+    if (hud.match_rpm >= 0.0f) {
+        const ImVec2 at = polar(c, kRim * s, angle(hud.match_rpm));
+        const bool matched = std::fabs(hud.rpm - hud.match_rpm) < kMatchTolerance;
+        draw->AddCircleFilled(at, 10.0f * s, IM_COL32(12, 13, 15, 255), 32);
+        if (matched) draw->AddCircleFilled(at, 7.5f * s, theme::kWhite, 32);
+        else draw->AddCircle(at, 6.5f * s, theme::kWhite, 32, 2.2f * s);
+    }
+
+    text_centred(draw, fonts.gear, {c.x, c.y - 8.0f * s}, fade(live, alpha), trans::gear_label(hud.gear));
+
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.0f", hud.speed * 3.6f);
+    text_centred(draw, fonts.speed, {c.x, c.y + 51.0f * s}, theme::kWhite, text);
+    const ImVec2 status{c.x, c.y + 75.0f * s};
+    if (!hud.drivetrain_mapped) text_centred(draw, fonts.label, status, theme::kWhite, "F8 to set up");
+    else if (hud.stalled) text_centred(draw, fonts.label, status, theme::kRed, "STALLED");
+    else text_centred(draw, fonts.label, status, theme::kGrey, "km/h");
+
+    draw_notice(draw, hud, c, s, screen);
+}
+
+} // namespace gauge
