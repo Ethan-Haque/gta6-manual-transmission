@@ -39,6 +39,8 @@ void automap_stop() {}
 void automap_apply() {}
 void record_start() {}
 void engine_test_start() {}
+void set_feel(const Feel&, bool) {}
+Config config_copy() { return {}; }
 void test_stop() {}
 } // namespace mod
 

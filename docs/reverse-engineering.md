@@ -103,7 +103,47 @@ Please record mapped fields (and the build) here so others don't have to scan:
 
 | Build | gear | next_gear | rpm | clutch | top_gear | reverse |
 |---|---|---|---|---|---|---|
-| Scarlett 1.0.2.1 | `c16+0xE0:u8` | `c16+0xDC:u8` | `c16+0x70:f32` | not found | — | 0 (default, unverified) |
+| Scarlett 1.0.2.1 | `c16+0xE0:u8` | `c16+0xDC:u8` | see below | see below | — | 0 (default, unverified) |
+
+Older versions of this table gave `c16+0x70` as the rpm. It is the clutch's target engagement
+(`c16+0x64` raw, `c16+0x68` smoothed). The physics steps rewrite all three, so the mod sets them, and
+reads the real engine speed, in hooks (`src/game/physics_hook.cpp`).
+
+While it slips (byte `c16+0x7C`), the clutch passes the smoothed engagement x a handling factor x the
+engine's peak torque (`c16+0x78`). Measured on one car: 305 Nm at full engagement, for a peak of 386 Nm. At
+full throttle it therefore never catches, so the mod sets an engagement of up to 2.5 while it slips.
+
+Wheels: the physics step keeps each wheel's state at vehicle simulation `+0x1270 + 8 x i` (`+0x14` rotation in
+rad/s before the step, `+0x18` after, `+0x38` brake, `+0x3C` handbrake). The game draws a driven wheel from
+that rotation, but one that is not driven from the car's speed (`0x518DA30`), so only a driven wheel can
+visibly stand still. `wheel_rpm` in recordings comes from the car's speed, not from the wheels.
+
+The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is at `+0x2A8`):
+
+| Offset | Value |
+|---|---|
+| `+0x30` | throttle |
+| `+0x34` | speed, rad/s |
+| `+0x3C` | torque |
+| `+0x70`, `+0x74` | maximum and idle speed, rad/s |
+
+The clutch can carry a torque proportional to its smoothed engagement (`0x5199BB0`), which beats the
+engine from about half engagement.
+
+While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step
+(`0x519B420`) hands the wheels' speed to the engine throttle function (`0x519CB10`) as a target. That
+works the throttle whatever the pedal does: a built-in rev match, blips included. The target comes from
+`0x2C6260`, which nothing else calls; -1 turns the matching off.
+
+With the clutch open the game gives the engine only 0.2 to 0.3 throttle at full pedal, and selecting a
+lower gear raises its speed by 200 to 300 rpm. The mod therefore sets the speed (`+0x34`) itself then.
+
+The engine sound does not read the engine's throttle or torque, nor `c18+0x128`: raising them was not
+audible. `0x83E8E0` collects its inputs into a struct: `+0x00` revs (0 idle, 1 maximum), `+0x08` and
+`+0x0C` throttle (from component 12), `+0x10` maximum torque, `+0x14` brake, `+0x18` gear count,
+`+0x25` engine on. The mod changes the throttle there, which nothing but the sound uses.
+The sound then smooths revs and throttle; setting bit 1 of `+0x3AC` and `+0x3C0` in the sound object skips
+that once, as the game does itself in places.
 
 Notes for 1.0.2.1: auto-map found these in 80 s (gear score 0.80, 38 changes, top gear 6 seen).
 Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 writes to their

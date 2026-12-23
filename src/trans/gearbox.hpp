@@ -14,9 +14,9 @@ struct GearboxConfig {
     bool stalling = true;
     float clutch_shift_threshold = 0.6f; // pedal travel needed to change gear
     float stall_engagement = 0.75f;      // clutch engagement at which the engine is coupled to the wheels
-    float stall_rpm = 0.12f;             // wheel-coupled RPM below which the engine lugs
-    float stall_time = 0.35f;            // seconds of lugging before the engine stalls
-    float launch_throttle = 0.45f;       // throttle at or above which a launch does not stall
+    float stall_rpm = 0.06f;             // wheel-coupled RPM below which the engine lugs
+    float stall_time = 0.8f;             // seconds of lugging before the engine stalls
+    float launch_throttle = 0.15f;       // throttle at or above which a launch does not stall
     float reverse_max_speed = 2.0f;      // m/s; reverse is refused above this
     float top_speed = 55.0f;             // m/s; starting estimate, raised as faster speeds are seen
     float idle_rpm = 0.2f;
@@ -49,6 +49,7 @@ struct GearboxOutput {
     float rpm{};            // for the HUD
     bool engine_on{true};
     bool shift_light{};
+    bool auto_shift{};      // the last shift was made without the pedal: match the revs for the player
     Event event{Event::None};
 };
 
@@ -79,6 +80,8 @@ private:
     bool stalled_{};
     float lug_timer_{};
     float auto_clutch_timer_{};
+    float since_clutch_{99.0f}; // seconds since the clutch was last pressed far enough to shift
+    bool auto_shift_{};
     float top_speed_{-1.0f};
 };
 

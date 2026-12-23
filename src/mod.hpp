@@ -88,6 +88,10 @@ void write_once(const FieldSpec& spec, double value);
 void assign_field(Field field, const FieldSpec& spec);
 void clear_field(Field field);
 void reload_config();
+struct Feel {
+    float clutch_button_time{}, clutch_sync_time{}, flywheel{}, rev_rise_time{}, rev_fall_time{}, coast_sound{};
+};
+void set_feel(const Feel& feel, bool save); // applies at once
 // Auto-mapping: record while the player drives on the game's automatic box, then apply.
 void automap_start();
 void automap_stop();

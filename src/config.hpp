@@ -92,11 +92,18 @@ struct Config {
     bool enabled_on_start = true;
     bool use_controller = true;
     bool direct_clutch = true; // [engine] the pedal is the clutch; false: the game may slip it further
+    bool slip_clutch = true;   // [engine] the clutch slips until the revs meet, instead of snapping
+    float clutch_bite = 0.15f; // [engine] pedal travel before the clutch grips
+    float clutch_sync_time = 0.15f; // [engine] seconds to pull a 2000 rpm mismatch together
+    float flywheel = 2.5f;     // [engine] how hard a downshift without a blip hits, 1: as the game
+    float rev_rise_time = 0.3f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
+    float rev_fall_time = 1.2f; // [engine] and back to idle
+    float coast_sound = 0.5f;  // [engine] load the engine sound hears off the throttle, 0..1
     bool hold_gear = true;     // [engine] leave out the game's automatic shifts
     bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills
     bool burnout = true;       // [engine] brake + throttle at a standstill reach the game together
     bool key_throttle_ramp = true; // [engine] ease a throttle key in and out
-    float keyboard_clutch_release_time = 0.3f; // seconds for a released key to bring the clutch fully in
+    float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     bool panel_takes_focus = false;  // false: the F8 panel is mouse-only and the game keeps focus
     Bindings bindings;

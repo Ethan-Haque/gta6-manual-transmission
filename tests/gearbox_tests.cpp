@@ -263,3 +263,44 @@ TEST(reverse_says_too_fast_instead_of_blaming_the_clutch) {
     CHECK_EQ(box.update(0.016f, down, v).event, Event::Shifted);
     CHECK_EQ(box.gear(), kReverse);
 }
+
+TEST(only_shifts_without_the_pedal_are_matched_automatically) {
+    GearboxConfig cfg;
+    cfg.auto_clutch = true;
+    Gearbox box(cfg);
+    box.reset();
+    CHECK(!box.update(kDt, up(), at(10)).auto_shift);         // pedal used
+    CHECK(box.update(kDt, up(0.0f), at(10)).auto_shift);      // no pedal
+    CHECK(run_for(box, 1.0f, {}, at(20)).auto_shift);         // still matched once the clutch is back in
+    CHECK(!box.update(kDt, clutch_in(), at(20)).auto_shift);  // the player takes over
+    CHECK(!run_for(box, 0.5f, {}, at(20)).auto_shift);
+}
+
+TEST(shift_just_after_letting_go_of_the_clutch_still_counts) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, clutch_in(), at(10));
+    box.update(0.05f, {}, at(10));
+    CHECK_EQ(box.update(0.05f, up(0.0f), at(10)).event, Event::Shifted);
+    CHECK_EQ(box.gear(), 1);
+    run_for(box, 0.3f, {}, at(10));
+    CHECK_EQ(box.update(kDt, up(0.0f), at(10)).event, Event::ShiftRefused);
+}
+
+TEST(engine_that_still_pulls_the_car_does_not_stall) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, up(), at(0));
+    auto slow = at(4.8f);
+    slow.wheel_rpm = 0.083f; // recorded: 430 of 5200 rpm in 4th, idling and still gaining speed
+    run_for(box, 3.0f, {}, slow);
+    CHECK(!box.stalled());
+    slow.wheel_rpm = 0.03f;
+    run_for(box, 0.5f, {}, slow); // a moment to catch it
+    CHECK(!box.stalled());
+    DriverInput light;
+    light.throttle = 0.2f;
+    run_for(box, 3.0f, light, slow);
+    CHECK(!box.stalled());
+    CHECK_EQ(run_for(box, 1.0f, {}, slow).event, Event::Stalled);
+}

@@ -7,6 +7,7 @@
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
+#include "trans/clutch.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/pedals.hpp"
 #include "hud/overlay.hpp"
@@ -207,9 +208,9 @@ bool binds(const std::vector<keys::Binding>& bindings, keys::Kind kind) {
     return false;
 }
 
-// A stalled engine in gear holds the car, as its compression would.
-bool rolls_freely(const trans::GearboxOutput& out) {
-    return g_config.rollback && (out.engine_on || out.engagement < 0.5f);
+// A stalled engine in gear holds a standing car, as its compression would.
+bool rolls_freely(const trans::GearboxOutput& out, float speed) {
+    return g_config.rollback && (out.engine_on || out.engagement < 0.5f || speed > trans::kStandstillSpeed);
 }
 
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
@@ -228,7 +229,7 @@ void route_input(const trans::GearboxOutput* out, float speed) {
     context.forward = invoke<natives::Vec3>(g_config.natives.speed_vector, g_vehicle, true).y;
     context.allow_burnout = g_config.burnout && cut == DriveCut::Physics && out->engagement > 0.5f;
     context.free_engine = cut == DriveCut::Physics && out->engagement < 0.05f;
-    context.free_roll = cut == DriveCut::Physics && physics_hook::drive_input_installed() && rolls_freely(*out);
+    context.free_roll = cut == DriveCut::Physics && physics_hook::drive_input_installed() && rolls_freely(*out, speed);
     context.stalled = !out->engine_on;
     context.speed = speed;
     const std::uint16_t hidden = pad_buttons(b.shift_up) | pad_buttons(b.shift_down) | pad_buttons(b.neutral) |
@@ -329,12 +330,15 @@ bool open_csv(const wchar_t* name) {
     g_csv << "t,phase,manual,mod_gear,engagement,pad,rt,lt,game_gear,next_gear,speed,"
              "rel_x,rel_y,rel_z,vel_x,vel_y,vel_z,fwd_x,fwd_y,fwd_z,in_air,throttle_field,"
              "engine_live,engine_rpm,idle_rpm,max_rpm,clutch_used,clutch_game,clutch_type,steps,wheel_rpm,ratio,cur_gear,tgt_gear,gears,reverse_i,first_i,handbrake,brake,"
-             "i10,i14,i18,i1C,i20,i24,i28,i2C,i30,i34,i38,i3C";
+             "i10,i14,i18,i1C,i20,i24,i28,i2C,i30,i34,i38,i3C,engine_throttle,engine_torque";
     char text[16];
     for (auto offset = kFirstFloat; offset <= kLastFloat; offset += 4) {
         std::snprintf(text, sizeof(text), ",f%02X", offset);
         g_csv << text;
     }
+    for (int i = 0; i < physics_hook::kWheels; ++i)
+        for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
+    g_csv << ",drive_torque,drive_inertia,drive_limit";
     g_csv << '\n';
     return true;
 }
@@ -371,8 +375,12 @@ void write_csv_row(float dt, float speed) {
         g_csv << ',' << drivetrain::read(g_vehicle_object, {false, kDrivetrainComponent, offset, ValueType::I32}).value_or(-99.0);
     g_csv << ',' << g_handbrake_on << ',' << e.brake;
     for (const float input : e.inputs) g_csv << ',' << input;
+    g_csv << ',' << e.throttle << ',' << e.torque;
     for (auto offset = kFirstFloat; offset <= kLastFloat; offset += 4)
         g_csv << ',' << drivetrain::read(g_vehicle_object, drivetrain_float(offset)).value_or(-99.0);
+    for (const auto& w : e.wheels)
+        g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
+    for (const float value : e.drive) g_csv << ',' << value;
     g_csv << '\n';
 }
 
@@ -651,7 +659,18 @@ void tick() {
         control.reverse = out->gear == trans::kReverse && out->engine_on;
         // Unless reverse is held, the game shifts into it and works its clutch itself; the pedal can still open it.
         control.direct_clutch = g_config.direct_clutch && (g_config.hold_gear || out->gear != trans::kReverse);
-        control.free_roll = rolls_freely(*out);
+        control.slip_clutch = control.direct_clutch && g_config.slip_clutch && !out->auto_shift;
+        if (!out->engine_on && control.direct_clutch) {
+            control.engagement = trans::dead_engine_clutch(out->engagement, speed > trans::kStandstillSpeed);
+            control.slip_clutch = false; // exactly this grip
+        }
+        control.clutch_bite = g_config.clutch_bite;
+        control.clutch_sync_time = g_config.clutch_sync_time;
+        control.coast_sound = g_config.coast_sound;
+        control.flywheel = g_config.flywheel;
+        control.rev_rise_time = g_config.rev_rise_time;
+        control.rev_fall_time = g_config.rev_fall_time;
+        control.free_roll = rolls_freely(*out, speed);
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
         control.player_throttle = out->engine_on ? pad_hook::player_throttle() : 0.0f;
@@ -896,6 +915,18 @@ void engine_test_start() {
         g_probe.start();
         g_probe_running = true;
         mtlog::write("Engine test started.");
+    });
+}
+
+void set_feel(const Feel& feel, bool save) {
+    queue([=] {
+        g_config.clutch_sync_time = feel.clutch_sync_time;
+        g_config.clutch_button_time = feel.clutch_button_time;
+        g_config.flywheel = feel.flywheel;
+        g_config.rev_rise_time = feel.rev_rise_time;
+        g_config.rev_fall_time = feel.rev_fall_time;
+        g_config.coast_sound = feel.coast_sound;
+        if (save) save_config();
     });
 }
 

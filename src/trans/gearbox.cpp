@@ -16,6 +16,8 @@ void Gearbox::reset(bool engine_running) {
     stalled_ = !engine_running;
     lug_timer_ = 0.0f;
     auto_clutch_timer_ = 0.0f;
+    auto_shift_ = false;
+    since_clutch_ = 99.0f;
     if (top_speed_ < 0.0f) top_speed_ = config_.top_speed;
 }
 
@@ -55,6 +57,7 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
     if (target != kNeutral && !clutch_ready) {
         if (!config_.auto_clutch) return Event::ShiftRefused;
         auto_clutch_timer_ = config_.auto_clutch_time;
+        auto_shift_ = true;
     }
     gear_ = target;
     lug_timer_ = 0.0f;
@@ -69,7 +72,11 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     GearboxOutput out;
     const float pedal = std::clamp(input.clutch_pedal, 0.0f, 1.0f);
     const float throttle = std::clamp(input.throttle, 0.0f, 1.0f);
-    const bool clutch_ready = pedal >= config_.clutch_shift_threshold;
+    if (pedal > 0.05f) auto_shift_ = false; // the player has taken over the clutch
+    // A shift just after letting go still counts: the lever was already on its way.
+    constexpr float kLateShift = 0.15f; // seconds
+    since_clutch_ = pedal >= config_.clutch_shift_threshold ? 0.0f : since_clutch_ + dt;
+    const bool clutch_ready = since_clutch_ <= (config_.auto_clutch ? 0.0f : kLateShift);
 
     if (input.shift_up || input.shift_down || input.neutral) out.event = try_shift(input, vehicle, clutch_ready);
 
@@ -118,6 +125,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     out.gear = gear_;
     out.engagement = engagement;
     out.rpm = std::clamp(rpm, 0.0f, 1.0f);
+    out.auto_shift = auto_shift_;
     out.engine_on = !stalled_;
     out.shift_light = gear_ > 0 && out.rpm >= config_.shift_light_rpm;
     return out;

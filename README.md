@@ -56,11 +56,23 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 
 - Shifting into a gear needs the clutch, unless `auto_clutch = true`. Dropping into neutral
   doesn't. Reverse is only allowed near a standstill.
-- Releasing the clutch in gear with too little speed or throttle **stalls** the engine.
+- Releasing the clutch in gear with too little speed or throttle **stalls** the engine. A car
+  that is still rolling then slows down against the dead engine, with its wheels turning.
+  `stall_rpm`, `stall_time` and `launch_throttle` in `[gearbox]` set how easily it stalls.
   To restart, press the start key with the clutch in or in neutral. You always start in neutral
   when you get in a car.
-- A keyboard or button clutch comes back in over `keyboard_clutch_release_time` (0.3 s), so
-  you can feather a launch.
+- A keyboard or button clutch comes back in over `clutch_button_time` (0.1 s;
+  raise it to feather launches more easily).
+- With the clutch, revs are not matched for you: the game's own rev matching is switched off while
+  the clutch slips and pulls the engine to the wheels' speed. Blip the throttle on a downshift, or
+  the car lurches: `flywheel` in `[engine]` sets how hard. `clutch_sync_time` (lower is quicker) and
+  `clutch_bite` tune the clutch;
+  `slip_clutch = false` gives the matching back. Shifts made without the pedal
+  (`auto_clutch = true`) are still matched.
+- In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
+  `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
+- Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
+  game's own sound. All of this can be tuned live under **Feel** in the F8 panel.
 - Neutral is a forward gear with the clutch held open, the usual approach for RAGE games.
   It needs the `clutch` field mapped.
 

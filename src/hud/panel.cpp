@@ -151,6 +151,34 @@ void draw_automap(const mod::DebugState& state) {
     if (ImGui::Button("Cancel")) mod::automap_stop();
 }
 
+// Takes effect while dragging, so it can be tuned by ear; written to mt.ini on release.
+void draw_feel() {
+    heading("Feel");
+    static mod::Feel feel;
+    static bool dragging{};
+    if (!dragging) {
+        const auto c = mod::config_copy();
+        feel = {c.clutch_button_time, c.clutch_sync_time, c.flywheel, c.rev_rise_time, c.rev_fall_time, c.coast_sound};
+    }
+    bool changed = false, released = false;
+    dragging = false;
+    const auto slider = [&](const char* label, float& value, float low, float high) {
+        ImGui::SetNextItemWidth(scaled(320));
+        changed |= ImGui::SliderFloat(label, &value, low, high, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        dragging |= ImGui::IsItemActive();
+        released |= ImGui::IsItemDeactivatedAfterEdit();
+    };
+    slider("Clutch button release (s)", feel.clutch_button_time, 0.0f, 0.5f);
+    slider("Clutch catch (s)", feel.clutch_sync_time, 0.05f, 0.6f);
+    slider("Downshift lurch", feel.flywheel, 1.0f, 5.0f);
+    slider("Free revs up (s)", feel.rev_rise_time, 0.1f, 1.0f);
+    slider("Free revs down (s)", feel.rev_fall_time, 0.3f, 3.0f);
+    slider("Engine sound coasting in gear", feel.coast_sound, 0.0f, 1.0f);
+    note("For the times, lower is quicker. The lurch is for downshifts without a blip. Free revs are in neutral or with the clutch in. "
+         "Coasting sound 0 is the game's own.");
+    if (changed || released) mod::set_feel(feel, released);
+}
+
 void draw_tests(const mod::DebugState& state) {
     heading("Engine test and recording");
     if (!state.test_status.empty()) {
@@ -297,6 +325,7 @@ void draw(const mod::DebugState& state) {
     draw_status(state);
     for (const auto& text : state.config_warnings) warning(text.c_str());
     draw_automap(state);
+    draw_feel();
     draw_tests(state);
 
     heading("Advanced");

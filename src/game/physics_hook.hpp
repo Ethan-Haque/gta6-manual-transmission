@@ -13,6 +13,16 @@ namespace physics_hook {
 
 constexpr int kInputValues = 12;
 
+// One wheel as the simulation left it, for recordings.
+constexpr int kWheels = 4;
+struct Wheel {
+    float driven{};  // share of the engine's torque, 0: rolls along (the game then draws it from the car's speed)
+    float speed{};   // its real rotation, rad/s
+    float radius{};
+    float brake{};   // brake torque
+    float handbrake{};
+};
+
 struct Engine {
     bool live{};           // the game stepped this car's clutch a moment ago
     float rpm{};
@@ -21,10 +31,14 @@ struct Engine {
     float wheel_rpm{};     // engine speed the road speed asks for in the selected gear
     float clutch{};        // engagement the game goes on to use, after our limit
     float game_clutch{};   // what the game had decided
+    float throttle{};      // of the engine, as simulated
+    float torque{};
     int clutch_type{};
     int top_gear{};        // forward gears in this car's box, 0 when unknown
     float brake{};         // brake the simulation gets
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
+    Wheel wheels[kWheels]{};
+    float drive[3]{}; // what the clutch gives the wheels: torque, inertia, limit of their acceleration
     std::uint32_t steps{}; // physics steps seen for the player's cars
 };
 
@@ -40,6 +54,14 @@ struct Control {
     std::uintptr_t vehicle{};   // the vehicle object it belongs to
     float engagement{1.0f};     // clutch: 0 open .. 1 closed
     bool direct_clutch{};       // true: exactly this engagement; false: at most this
+    bool slip_clutch{};         // with direct_clutch: slip, without the game's rev matching, until engine
+                                // and wheels turn together
+    float clutch_bite{};
+    float clutch_sync_time{};
+    float rev_rise_time{0.3f};  // free revs, idle to limiter and back, in seconds
+    float rev_fall_time{1.2f};
+    float flywheel{1.0f};       // how much heavier the engine feels when the clutch drags it up
+    float coast_sound{};        // load the engine sound hears off the throttle, 0 for the game's own
     bool pedals_known{};        // the player's own pedals follow
     float player_throttle{};
     float player_brake{};
@@ -53,5 +75,6 @@ struct Control {
 void set_control(const Control& control) noexcept;
 Engine engine() noexcept;
 [[nodiscard]] bool drive_input_installed() noexcept;
+[[nodiscard]] bool engine_sound_installed() noexcept; // coast_sound works
 
 } // namespace physics_hook

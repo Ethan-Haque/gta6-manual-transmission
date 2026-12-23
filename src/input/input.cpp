@@ -114,12 +114,13 @@ Frame Poller::poll(const Config& config, float dt) {
     frame.driver.throttle = value(b.throttle, pad, focused, dz);
 
     // Clutch: a key or pad button drops it instantly and lets it out over
-    // keyboard_clutch_release_time, so a launch can still be feathered. Triggers are analog.
+    // clutch_button_time, from the point where it starts to grip. Triggers are analog.
     const bool key_down = digital_held(b.clutch, pad, focused);
     if (key_down) {
         keyboard_clutch_ = 1.0f;
-    } else if (config.keyboard_clutch_release_time > 0.0f) {
-        keyboard_clutch_ = (std::max)(0.0f, keyboard_clutch_ - dt / config.keyboard_clutch_release_time);
+    } else if (config.clutch_button_time > 0.0f) {
+        keyboard_clutch_ = (std::min)(keyboard_clutch_, 1.0f - std::clamp(config.clutch_bite, 0.0f, 0.9f));
+        keyboard_clutch_ = (std::max)(0.0f, keyboard_clutch_ - dt / config.clutch_button_time);
     } else {
         keyboard_clutch_ = 0.0f;
     }

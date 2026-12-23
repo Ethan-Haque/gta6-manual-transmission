@@ -113,11 +113,38 @@ TEST(engine_settings_round_trip) {
     Config c = default_config();
     c.hold_gear = false;
     c.burnout = false;
+    c.slip_clutch = false;
+    c.clutch_bite = 0.25f;
+    c.clutch_sync_time = 0.4f;
+    c.coast_sound = 0.7f;
+    c.flywheel = 3.5f;
+    c.clutch_button_time = 0.2f;
+    c.rev_rise_time = 0.45f;
+    c.rev_fall_time = 1.7f;
     const auto parsed = parse_config(serialize_config(c), nullptr);
     CHECK(parsed.direct_clutch);
     CHECK(!parsed.hold_gear);
     CHECK(!parsed.burnout);
     CHECK(parsed.rollback);
+    CHECK(!parsed.slip_clutch);
+    CHECK_NEAR(parsed.clutch_bite, 0.25f, 1e-6f);
+    CHECK_NEAR(parsed.clutch_sync_time, 0.4f, 1e-6f);
+    CHECK_NEAR(parsed.coast_sound, 0.7f, 1e-6f);
+    CHECK_NEAR(parsed.flywheel, 3.5f, 1e-6f);
+    CHECK_NEAR(parsed.clutch_button_time, 0.2f, 1e-6f);
+    CHECK_NEAR(parsed.rev_rise_time, 0.45f, 1e-6f);
+    CHECK_NEAR(parsed.rev_fall_time, 1.7f, 1e-6f);
+    CHECK(parse_config("", nullptr).slip_clutch);
     CHECK(parsed.key_throttle_ramp);
     CHECK(parse_config("", nullptr).hold_gear); // older settings files get the defaults
+}
+
+TEST(old_stall_defaults_are_replaced_but_custom_ones_kept) {
+    const auto old = parse_config("[gearbox]\nstall_rpm = 0.12\nstall_time = 0.35\nlaunch_throttle = 0.45\n", nullptr);
+    CHECK_NEAR(old.gearbox.stall_rpm, 0.06f, 1e-6f);
+    CHECK_NEAR(old.gearbox.stall_time, 0.8f, 1e-6f);
+    CHECK_NEAR(old.gearbox.launch_throttle, 0.15f, 1e-6f);
+    const auto own = parse_config("[gearbox]\nstall_rpm = 0.12\nstall_time = 0.5\nlaunch_throttle = 0.45\n", nullptr);
+    CHECK_NEAR(own.gearbox.stall_rpm, 0.12f, 1e-6f);
+    CHECK_NEAR(own.gearbox.stall_time, 0.5f, 1e-6f);
 }

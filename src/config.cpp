@@ -111,7 +111,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
 
     c.enabled_on_start = doc.get_bool("general", "enabled_on_start", c.enabled_on_start);
     c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
-    c.keyboard_clutch_release_time = doc.get_float("general", "keyboard_clutch_release_time", c.keyboard_clutch_release_time);
+    // Replaces keyboard_clutch_release_time, whose old default of 0.3 made every shift late.
+    c.clutch_button_time = doc.get_float("general", "clutch_button_time", c.clutch_button_time);
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
     c.panel_takes_focus = doc.get_bool("general", "panel_takes_focus", c.panel_takes_focus);
 
@@ -133,6 +134,13 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
     g.stall_time = doc.get_float("gearbox", "stall_time", g.stall_time);
     g.launch_throttle = doc.get_float("gearbox", "launch_throttle", g.launch_throttle);
+    // The first defaults stalled far too easily, and every saved mt.ini holds them.
+    if (g.stall_rpm == 0.12f && g.stall_time == 0.35f && g.launch_throttle == 0.45f) {
+        const trans::GearboxConfig defaults;
+        g.stall_rpm = defaults.stall_rpm;
+        g.stall_time = defaults.stall_time;
+        g.launch_throttle = defaults.launch_throttle;
+    }
     g.reverse_max_speed = doc.get_float("gearbox", "reverse_max_speed", g.reverse_max_speed);
     g.top_speed = doc.get_float("gearbox", "top_speed_estimate", g.top_speed);
     g.idle_rpm = doc.get_float("gearbox", "idle_rpm", g.idle_rpm);
@@ -148,6 +156,13 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_field(doc, "throttle", d.throttle, warnings);
     d.clutch_inverted = doc.get_bool("drivetrain", "clutch_inverted", d.clutch_inverted);
     c.direct_clutch = doc.get_bool("engine", "direct_clutch", c.direct_clutch);
+    c.slip_clutch = doc.get_bool("engine", "slip_clutch", c.slip_clutch);
+    c.clutch_bite = doc.get_float("engine", "clutch_bite", c.clutch_bite);
+    c.clutch_sync_time = doc.get_float("engine", "clutch_sync_time", c.clutch_sync_time);
+    c.flywheel = doc.get_float("engine", "flywheel", c.flywheel);
+    c.rev_rise_time = doc.get_float("engine", "rev_rise_time", c.rev_rise_time);
+    c.rev_fall_time = doc.get_float("engine", "rev_fall_time", c.rev_fall_time);
+    c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
     c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
     c.rollback = doc.get_bool("engine", "rollback", c.rollback);
     c.burnout = doc.get_bool("engine", "burnout", c.burnout);
@@ -215,7 +230,7 @@ std::string serialize_config(const Config& c) {
     o << "[general]\n"
       << "enabled_on_start = " << (c.enabled_on_start ? "true" : "false") << "\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
-      << "keyboard_clutch_release_time = " << number(c.keyboard_clutch_release_time) << "\n"
+      << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "panel_takes_focus = " << (c.panel_takes_focus ? "true" : "false")
       << " ; true if the game locks the mouse: the panel then gets the keyboard too\n\n";
@@ -246,6 +261,13 @@ std::string serialize_config(const Config& c) {
     o << "; Realistic engine and clutch (needs the clutch hook, see mt.log).\n"
          "[engine]\n"
       << "direct_clutch = " << yes(c.direct_clutch) << "   ; the pedal is the clutch; false: the game may slip it further\n"
+      << "slip_clutch = " << yes(c.slip_clutch) << "     ; needs direct_clutch; false: the game matches the revs\n"
+      << "clutch_bite = " << number(c.clutch_bite) << "     ; 0..0.9, pedal travel before the clutch grips\n"
+      << "clutch_sync_time = " << number(c.clutch_sync_time) << " ; seconds to pull 2000 rpm together: lower is harsher\n"
+      << "flywheel = " << number(c.flywheel) << "         ; 1..5, how hard a downshift without a blip hits\n"
+      << "rev_rise_time = " << number(c.rev_rise_time) << "    ; neutral or clutch in: seconds from idle to the limiter\n"
+      << "rev_fall_time = " << number(c.rev_fall_time) << "    ; and back to idle off the throttle\n"
+      << "coast_sound = " << number(c.coast_sound) << "      ; 0..1, engine sound off the throttle in gear; 0: the game's own\n"
       << "hold_gear = " << yes(c.hold_gear) << "       ; leave out the game's automatic shifts\n"
       << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"
       << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"
