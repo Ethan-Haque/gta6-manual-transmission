@@ -59,6 +59,7 @@ std::string field(const std::optional<FieldSpec>& spec) {
 const char* drive_cut_name(DriveCut mode) {
     switch (mode) {
     case DriveCut::Auto: return "auto";
+    case DriveCut::Physics: return "physics";
     case DriveCut::Input: return "input";
     case DriveCut::Clutch: return "clutch";
     case DriveCut::Throttle: return "throttle";
@@ -146,10 +147,15 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_field(doc, "top_gear", d.top_gear, warnings);
     read_field(doc, "throttle", d.throttle, warnings);
     d.clutch_inverted = doc.get_bool("drivetrain", "clutch_inverted", d.clutch_inverted);
+    c.direct_clutch = doc.get_bool("engine", "direct_clutch", c.direct_clutch);
+    c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
+    c.rollback = doc.get_bool("engine", "rollback", c.rollback);
+    c.burnout = doc.get_bool("engine", "burnout", c.burnout);
+    c.key_throttle_ramp = doc.get_bool("engine", "key_throttle_ramp", c.key_throttle_ramp);
     if (const auto mode = doc.get("drivetrain", "drive_cut")) {
         const auto m = ini::lower(*mode);
         bool known = false;
-        for (const auto candidate : {DriveCut::Auto, DriveCut::Input, DriveCut::Clutch, DriveCut::Throttle, DriveCut::Power, DriveCut::None}) {
+        for (const auto candidate : {DriveCut::Auto, DriveCut::Physics, DriveCut::Input, DriveCut::Clutch, DriveCut::Throttle, DriveCut::Power, DriveCut::None}) {
             if (m == drive_cut_name(candidate)) { d.drive_cut = candidate; known = true; }
         }
         if (!known && warnings) warnings->push_back("Unknown drivetrain.drive_cut '" + *mode + "'.");
@@ -180,6 +186,11 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "set_engine_on", n.set_engine_on);
     read_u64(doc, "natives", "power_multiplier", n.power_multiplier);
     read_u64(doc, "natives", "set_handbrake", n.set_handbrake);
+    read_u64(doc, "natives", "speed_vector", n.speed_vector);
+    read_u64(doc, "natives", "forward_vector", n.forward_vector);
+    read_u64(doc, "natives", "set_velocity", n.set_velocity);
+    read_u64(doc, "natives", "in_air", n.in_air);
+    read_u64(doc, "natives", "set_burnout", n.set_burnout);
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
@@ -231,6 +242,14 @@ std::string serialize_config(const Config& c) {
       << "idle_rpm = " << number(g.idle_rpm) << "\n"
       << "shift_light_rpm = " << number(g.shift_light_rpm) << "\n"
       << "auto_clutch_time = " << number(g.auto_clutch_time) << "\n\n";
+    const auto yes = [](bool v) { return v ? "true" : "false"; };
+    o << "; Realistic engine and clutch (needs the clutch hook, see mt.log).\n"
+         "[engine]\n"
+      << "direct_clutch = " << yes(c.direct_clutch) << "   ; the pedal is the clutch; false: the game may slip it further\n"
+      << "hold_gear = " << yes(c.hold_gear) << "       ; leave out the game's automatic shifts\n"
+      << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"
+      << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"
+      << "key_throttle_ramp = " << yes(c.key_throttle_ramp) << " ; ease a throttle key in and out\n\n";
     o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
          "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Leave empty until found with\n"
          "; the F8 panel; see docs/reverse-engineering.md.\n"
@@ -242,7 +261,7 @@ std::string serialize_config(const Config& c) {
       << "top_gear = " << field(d.top_gear) << "\n"
       << "throttle = " << field(d.throttle) << "\n"
       << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
-      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | input | clutch | throttle | power | none\n"
+      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | physics | input | clutch | throttle | power | none\n"
       << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
       << "reverse_gear_value = " << d.reverse_gear_value << "\n"
       << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
@@ -267,7 +286,12 @@ std::string serialize_config(const Config& c) {
       << "entity_speed = " << hex(n.entity_speed) << "\n"
       << "set_engine_on = " << hex(n.set_engine_on) << "\n"
       << "power_multiplier = " << hex(n.power_multiplier) << "\n"
-      << "set_handbrake = " << hex(n.set_handbrake) << "\n\n";
+      << "set_handbrake = " << hex(n.set_handbrake) << "\n"
+      << "speed_vector = " << hex(n.speed_vector) << "\n"
+      << "forward_vector = " << hex(n.forward_vector) << "\n"
+      << "set_velocity = " << hex(n.set_velocity) << "\n"
+      << "in_air = " << hex(n.in_air) << "\n"
+      << "set_burnout = " << hex(n.set_burnout) << "\n\n";
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
       << "x = " << number(c.hud.x) << "\n"

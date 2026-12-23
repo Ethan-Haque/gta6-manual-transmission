@@ -365,6 +365,8 @@ AutomapResult Automapper::result() const {
         if (!c.alive || c.idle_n < 20) continue;
         const float idle_mean = static_cast<float>(c.idle_sum / c.idle_n);
         if (idle_mean < 0.08f || idle_mean > 0.45f) continue;
+        // Pinned near 1 at every road speed: that is a clutch, even if it slips at idle.
+        if (c.moving_n >= 60 && c.moving_high * 10 >= c.moving_n * 8) continue;
         float rev_score = 0.5f;
         if (revs_known) {
             if (c.rev_n < 10) continue;

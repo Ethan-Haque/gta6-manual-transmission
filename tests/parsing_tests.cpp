@@ -108,3 +108,16 @@ TEST(config_reports_bad_entries_and_keeps_defaults) {
     CHECK(!c.drivetrain.gear.has_value());
     CHECK_EQ(c.gearbox.top_gear, 6);
 }
+
+TEST(engine_settings_round_trip) {
+    Config c = default_config();
+    c.hold_gear = false;
+    c.burnout = false;
+    const auto parsed = parse_config(serialize_config(c), nullptr);
+    CHECK(parsed.direct_clutch);
+    CHECK(!parsed.hold_gear);
+    CHECK(!parsed.burnout);
+    CHECK(parsed.rollback);
+    CHECK(parsed.key_throttle_ramp);
+    CHECK(parse_config("", nullptr).hold_gear); // older settings files get the defaults
+}

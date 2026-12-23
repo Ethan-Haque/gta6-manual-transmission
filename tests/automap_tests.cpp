@@ -153,3 +153,31 @@ TEST(automap_finds_an_inverted_clutch) {
     CHECK(r.next_gear.has_value());
     if (r.next_gear) CHECK(!map.summarize_region(r.next_gear->spec).empty());
 }
+
+TEST(automap_does_not_call_a_slipping_clutch_the_rpm) {
+    // GTA 6's box slips the clutch at idle (~0.3), which looks like an idling RPM. No real RPM
+    // is present here, so nothing may be reported as one.
+    SimCar car;
+    re::Automapper map;
+    auto snap = [&](float throttle) {
+        auto s = car.snapshot(throttle);
+        const float clutch = car.speed < 1.0f ? 0.3f : car.clutch, none = 0.0f;
+        std::memcpy(s[1].bytes.data() + 0x24, &clutch, 4);
+        std::memcpy(s[1].bytes.data() + 0x20, &none, 4);
+        return s;
+    };
+    map.start(snap(0));
+    constexpr float dt = 1.0f / 30.0f;
+    float t = 0;
+    auto run = [&](float seconds, float throttle, float brake) {
+        for (float end = t + seconds; t < end; t += dt) {
+            car.step(dt, throttle, brake);
+            map.sample(snap(throttle), t, car.speed, throttle);
+        }
+    };
+    run(3, 0, 0);
+    for (int lap = 0; lap < 2; ++lap) { run(14, 1, 0); run(4, 0.3f, 0); run(8, 0, 0.6f); run(2, 0, 0); }
+    const auto r = map.result();
+    if (r.rpm) std::printf("    rpm pick %s score %.2f\n", format_field_spec(r.rpm->spec).c_str(), r.rpm->score);
+    CHECK(!r.rpm.has_value() || format_field_spec(r.rpm->spec) != "c5+0x24:f32");
+}

@@ -110,6 +110,7 @@ Frame Poller::poll(const Config& config, float dt) {
     frame.driver.engine_start = engine_.rising(held(b.engine_start));
     frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
     frame.toggle_panel = toggle_panel_.rising(held(b.toggle_panel));
+    frame.key_throttle = digital_held(b.throttle, pad, focused);
     frame.driver.throttle = value(b.throttle, pad, focused, dz);
 
     // Clutch: a key or pad button drops it instantly and lets it out over

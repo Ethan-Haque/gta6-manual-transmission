@@ -7,6 +7,7 @@
 #include <Windows.h>
 #include <Xinput.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -72,9 +73,20 @@ std::atomic<int> g_gear{};
 std::atomic<float> g_engagement{1.0f};
 std::atomic<bool> g_stalled{};
 std::atomic<float> g_speed{};
+std::atomic<float> g_forward{};
+std::atomic<bool> g_burnout{}, g_free_engine{}, g_free_roll{};
 std::atomic<std::uint32_t> g_hidden_buttons{};
 std::atomic<bool> g_hide_left{}, g_hide_right{};
 std::atomic<bool> g_handbrake{};
+std::atomic<float> g_held_brake{};
+std::atomic<float> g_player_throttle{}, g_player_brake{};
+std::atomic<bool> g_override{};
+std::atomic<float> g_override_throttle{};
+std::atomic<bool> g_key_throttle{};
+std::atomic<float> g_eased{};
+std::atomic<bool> g_easing{};
+std::atomic<ULONGLONG> g_eased_tick{};
+constexpr float kKeyThrottleRise = 0.35f, kKeyThrottleFall = 0.15f; // seconds for full travel
 
 std::uint16_t to_xinput(std::uint32_t buttons) {
     std::uint16_t out{};
@@ -90,6 +102,23 @@ std::uint32_t to_gameinput(std::uint16_t buttons) {
 
 float clean(float v) { return v == v ? v : 0.0f; }
 
+// Key throttle, eased. A trigger passes through untouched.
+float ease_throttle(float pressed) {
+    const auto now = GetTickCount64();
+    const float dt = static_cast<float>(std::min<ULONGLONG>(now - g_eased_tick.exchange(now), 100)) / 1000.0f;
+    if (g_key_throttle.load(std::memory_order_relaxed)) g_easing.store(true, std::memory_order_relaxed);
+    if (!g_easing.load(std::memory_order_relaxed)) {
+        g_eased.store(0.0f, std::memory_order_relaxed);
+        return pressed;
+    }
+    float value = g_eased.load(std::memory_order_relaxed);
+    value = pressed > value ? std::min(pressed, value + dt / kKeyThrottleRise)
+                            : std::max(pressed, value - dt / kKeyThrottleFall);
+    g_eased.store(value, std::memory_order_relaxed);
+    if (value == pressed && !g_key_throttle.load(std::memory_order_relaxed)) g_easing.store(false, std::memory_order_relaxed);
+    return value;
+}
+
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
@@ -100,19 +129,29 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
         g_raw_tick.store(GetTickCount64(), std::memory_order_release);
 
-        if (g_routing.load(std::memory_order_acquire)) {
+        if (g_override.load(std::memory_order_acquire)) {
+            state->right_trigger = g_override_throttle.load(std::memory_order_relaxed);
+            state->left_trigger = 0.0f;
+        } else if (g_routing.load(std::memory_order_acquire)) {
             const float player_brake = g_hide_left.load() ? 0.0f : clean(state->left_trigger);
-            const float player_throttle = g_hide_right.load() ? 0.0f : clean(state->right_trigger);
+            const float player_throttle = ease_throttle(g_hide_right.load() ? 0.0f : clean(state->right_trigger));
+            g_player_brake.store(player_brake, std::memory_order_relaxed);
+            g_player_throttle.store(player_throttle, std::memory_order_relaxed);
             trans::PedalContext context;
             context.gear = g_gear.load(std::memory_order_relaxed);
             context.engagement = g_engagement.load(std::memory_order_relaxed);
             context.stalled = g_stalled.load(std::memory_order_relaxed);
             context.speed = g_speed.load(std::memory_order_relaxed);
+            context.forward = g_forward.load(std::memory_order_relaxed);
+            context.allow_burnout = g_burnout.load(std::memory_order_relaxed);
+            context.free_engine = g_free_engine.load(std::memory_order_relaxed);
+            context.free_roll = g_free_roll.load(std::memory_order_relaxed);
             const auto routed = trans::route_pedals({player_throttle, player_brake}, context);
             state->right_trigger = routed.game.throttle;
             state->left_trigger = routed.game.brake;
             state->buttons &= ~g_hidden_buttons.load(std::memory_order_relaxed);
             g_handbrake.store(routed.handbrake, std::memory_order_relaxed);
+            g_held_brake.store(routed.handbrake ? player_brake : 0.0f, std::memory_order_relaxed);
         }
     }
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
@@ -205,6 +244,7 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
 
 bool uninstall() {
     g_routing.store(false, std::memory_order_release);
+    g_override.store(false, std::memory_order_release);
     if (!g_slot) return true;
     auto* const original = reinterpret_cast<void*>(g_original.load(std::memory_order_acquire));
     InterlockedExchangePointer(const_cast<void**>(&g_stub->target), original);
@@ -215,6 +255,9 @@ bool uninstall() {
     mtlog::write("Pad hook removed.");
     return g_in_flight.load(std::memory_order_acquire) == 0;
 }
+
+float player_throttle() noexcept { return g_player_throttle.load(std::memory_order_relaxed); }
+float player_brake() noexcept { return g_player_brake.load(std::memory_order_relaxed); }
 
 RawPad latest() noexcept {
     RawPad pad;
@@ -232,12 +275,28 @@ void set_routing(bool active, const trans::PedalContext& context, std::uint16_t 
     g_engagement.store(context.engagement, std::memory_order_relaxed);
     g_stalled.store(context.stalled, std::memory_order_relaxed);
     g_speed.store(context.speed, std::memory_order_relaxed);
+    g_forward.store(context.forward, std::memory_order_relaxed);
+    g_burnout.store(context.allow_burnout, std::memory_order_relaxed);
+    g_free_roll.store(context.free_roll, std::memory_order_relaxed);
+    g_free_engine.store(context.free_engine, std::memory_order_relaxed);
     g_hidden_buttons.store(to_gameinput(hidden_xinput_buttons), std::memory_order_relaxed);
     g_hide_left.store(hide_left_trigger, std::memory_order_relaxed);
     g_hide_right.store(hide_right_trigger, std::memory_order_relaxed);
     g_routing.store(active, std::memory_order_release);
-    if (!active) g_handbrake.store(false, std::memory_order_relaxed);
+    if (!active) {
+        g_handbrake.store(false, std::memory_order_relaxed);
+        g_held_brake.store(0.0f, std::memory_order_relaxed);
+    }
 }
+
+void set_override(bool active, float throttle) noexcept {
+    g_override_throttle.store(throttle, std::memory_order_relaxed);
+    g_override.store(active, std::memory_order_release);
+}
+
+void set_key_throttle(bool held) noexcept { g_key_throttle.store(held, std::memory_order_relaxed); }
+
+float held_brake() noexcept { return g_held_brake.load(std::memory_order_relaxed); }
 
 bool wants_handbrake() noexcept { return g_handbrake.load(std::memory_order_relaxed); }
 

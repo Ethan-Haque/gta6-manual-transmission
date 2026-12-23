@@ -10,6 +10,7 @@ struct Frame {
     bool toggle_mod{};
     bool toggle_panel{};
     bool controller_connected{};
+    bool key_throttle{};   // the throttle comes from a key or button, not a trigger
 };
 
 // Polls keyboard and the first connected XInput pad. Presses are edge-triggered: holding a

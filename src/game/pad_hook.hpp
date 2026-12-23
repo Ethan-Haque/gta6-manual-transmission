@@ -29,7 +29,16 @@ RawPad latest() noexcept;
 // Set every frame by the mod. While routing is off the game gets the pad unchanged.
 void set_routing(bool active, const trans::PedalContext& context, std::uint16_t hidden_xinput_buttons,
                  bool hide_left_trigger, bool hide_right_trigger) noexcept;
+// Replaces the player's pedals while active (the engine test works the throttle itself).
+void set_override(bool active, float throttle) noexcept;
 // True when the last routed reading asked for the handbrake (stopped and braking).
-[[nodiscard]] bool wants_handbrake() noexcept;
+[[nodiscard]] // The throttle comes from a key: ease it in and out like a foot, so it can be modulated.
+void set_key_throttle(bool held) noexcept;
+bool wants_handbrake() noexcept;
+// The player's brake while it is kept from the game (which would reverse on it), otherwise 0.
+// The pedals as the player presses them, before routing (key throttle eased).
+float player_throttle() noexcept;
+float player_brake() noexcept;
+float held_brake() noexcept;
 
 } // namespace pad_hook

@@ -61,6 +61,7 @@ add_library(mt_core STATIC
     src/input/keys.cpp
     src/re/scanner.cpp
     src/re/automap.cpp
+    src/re/probe.cpp
     src/config.cpp)
 target_include_directories(mt_core PUBLIC src)
 
@@ -74,6 +75,7 @@ add_library(gta6_mt SHARED
     src/game/entity.cpp
     src/game/drivetrain.cpp
     src/game/pad_hook.cpp
+    src/game/physics_hook.cpp
     src/input/input.cpp
     src/hud/overlay.cpp
     src/exports.def)
@@ -90,7 +92,11 @@ add_executable(mt_tests
     tests/parsing_tests.cpp
     tests/scanner_tests.cpp
     tests/automap_tests.cpp
-    tests/pedals_tests.cpp)
+    tests/pedals_tests.cpp
+    tests/probe_tests.cpp
+    tests/clutch_tests.cpp
+    tests/drive_input_tests.cpp
+    tests/gear_hold_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 add_test(NAME mt_tests COMMAND mt_tests)
 

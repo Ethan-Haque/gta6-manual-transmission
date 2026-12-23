@@ -1,5 +1,7 @@
 #include "test.hpp"
 
+#include <cmath>
+
 #include "trans/gearbox.hpp"
 #include "trans/pedals.hpp"
 
@@ -69,4 +71,71 @@ TEST(reverse_gear_brake_slows_then_holds) {
     r = route_pedals({0.0f, 0.6f}, ctx(kReverse, 1.0f, 0.1f));
     CHECK(r.handbrake);
     CHECK_NEAR(r.game.throttle, 0.0f, 1e-6f); // never drives forward in R
+}
+
+TEST(open_clutch_revs_while_the_brake_holds_the_car) {
+    auto context = ctx(kNeutral, 1.0f, 0.0f);
+    context.free_engine = true;
+    const auto r = route_pedals({0.8f, 1.0f}, context);
+    CHECK(r.handbrake);
+    CHECK_NEAR(r.game.throttle, 0.8f, 1e-6f);
+    CHECK_NEAR(r.game.brake, 0.0f, 1e-6f);
+}
+
+TEST(burnout_needs_both_pedals_and_a_closed_clutch) {
+    auto context = ctx(1, 1.0f, 0.2f);
+    context.allow_burnout = true;
+    auto r = route_pedals({1.0f, 1.0f}, context);
+    CHECK(!r.handbrake);
+    CHECK_NEAR(r.game.throttle, 1.0f, 1e-6f);
+    CHECK_NEAR(r.game.brake, 1.0f, 1e-6f);
+    r = route_pedals({0.1f, 1.0f}, context); // resting on the throttle: just hold
+    CHECK(r.handbrake);
+    CHECK_NEAR(r.game.brake, 0.0f, 1e-6f);
+    context.stalled = true;
+    CHECK(route_pedals({1.0f, 1.0f}, context).handbrake);
+}
+
+TEST(brake_never_drives_a_car_rolling_the_wrong_way) {
+    auto context = ctx(kNeutral, 1.0f, 3.0f);
+    context.forward = -3.0f; // rolling back down a hill
+    auto r = route_pedals({0.0f, 1.0f}, context);
+    CHECK(r.handbrake);
+    CHECK_NEAR(r.game.brake, 0.0f, 1e-6f); // the game's reverse input
+    CHECK(!route_pedals({0.0f, 0.0f}, context).handbrake); // off the brake it rolls
+
+    context = ctx(kReverse, 1.0f, 3.0f);
+    context.forward = 3.0f;
+    r = route_pedals({0.0f, 0.7f}, context);
+    CHECK_NEAR(r.game.brake, 0.7f, 1e-6f);
+    CHECK_NEAR(r.game.throttle, 0.0f, 1e-6f);
+}
+
+TEST(reverse_shows_its_lights_before_the_throttle) {
+    CHECK_NEAR(route_pedals({0.0f, 0.0f}, ctx(kReverse, 1.0f, 0.0f)).game.brake, kReverseTouch, 1e-6f);
+    CHECK_NEAR(route_pedals({0.0f, 0.0f}, ctx(kReverse, 1.0f, 0.0f, true)).game.brake, 0.0f, 1e-6f); // stalled
+    CHECK_NEAR(route_pedals({0.0f, 0.0f}, ctx(kNeutral, 1.0f, 0.0f)).game.brake, 0.0f, 1e-6f);
+}
+
+TEST(free_rolling_leaves_the_pedals_alone_except_in_reverse) {
+    auto roll = [](int gear, float forward, float throttle, float brake = 0.0f) {
+        auto c = ctx(gear, 1.0f, std::fabs(forward));
+        c.forward = forward;
+        c.free_roll = true;
+        return route_pedals({throttle, brake}, c);
+    };
+    for (const int gear : {static_cast<int>(kNeutral), 1, 2}) {
+        for (const float forward : {-3.0f, -0.5f, 0.0f, 0.5f, 3.0f}) {
+            CHECK_NEAR(roll(gear, forward, 0.0f).game.brake, 0.0f, 1e-6f); // no reversing lamps
+            CHECK_NEAR(roll(gear, forward, 0.0f).game.throttle, 0.0f, 1e-6f);
+            CHECK_NEAR(roll(gear, forward, 0.8f).game.throttle, 0.8f, 1e-6f);
+            CHECK(!roll(gear, forward, 0.0f).handbrake);
+        }
+    }
+    CHECK_NEAR(roll(kReverse, 0.0f, 0.0f).game.brake, kReverseTouch, 1e-6f);
+    CHECK_NEAR(roll(kReverse, -4.0f, 0.0f).game.brake, kReverseTouch, 1e-6f);
+    CHECK_NEAR(roll(kReverse, 1.0f, 0.0f).game.brake, 0.0f, 1e-6f);
+    CHECK_NEAR(roll(kReverse, 1.0f, 0.8f).game.brake, 0.8f, 1e-6f);
+    CHECK(roll(kNeutral, 0.0f, 0.0f, 1.0f).handbrake); // the brake still holds
+    CHECK(roll(kNeutral, -2.0f, 0.0f, 1.0f).handbrake);
 }

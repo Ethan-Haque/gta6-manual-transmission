@@ -70,7 +70,7 @@ TEST(reverse_only_near_standstill) {
     Gearbox box;
     box.reset();
     auto out = box.update(kDt, down(), at(10));
-    CHECK_EQ(out.event, Event::ShiftRefused);
+    CHECK_EQ(out.event, Event::TooFastForReverse);
     CHECK_EQ(out.gear, kNeutral);
     out = box.update(kDt, down(), at(0.5f));
     CHECK_EQ(out.gear, kReverse);
@@ -233,4 +233,33 @@ TEST(gear_labels) {
     CHECK(std::string_view(gear_label(kNeutral)) == "N");
     CHECK(std::string_view(gear_label(6)) == "6");
     CHECK(std::string_view(gear_label(42)) == "?");
+}
+
+TEST(stalling_follows_the_real_wheel_speed_when_known) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, up(), at(10));
+    auto vehicle = at(10);
+    vehicle.wheel_rpm = 0.5f;
+    run_for(box, 1.0f, {}, vehicle);
+    CHECK(!box.stalled());
+    vehicle.wheel_rpm = 0.05f; // far below idle, whatever the speed estimate says
+    run_for(box, 1.0f, {}, vehicle);
+    CHECK(box.stalled());
+}
+
+
+TEST(reverse_says_too_fast_instead_of_blaming_the_clutch) {
+    Gearbox box;
+    box.reset(true);
+    DriverInput down;
+    down.clutch_pedal = 1.0f;
+    down.shift_down = true;
+    VehicleSnapshot v = at(5.0f);
+    v.forward = 5.0f;
+    CHECK_EQ(box.update(0.016f, down, v).event, Event::TooFastForReverse);
+    CHECK_EQ(box.gear(), kNeutral);
+    v.forward = -5.0f; // rolling backwards already
+    CHECK_EQ(box.update(0.016f, down, v).event, Event::Shifted);
+    CHECK_EQ(box.gear(), kReverse);
 }

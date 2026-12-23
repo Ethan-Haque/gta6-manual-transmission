@@ -23,6 +23,8 @@ struct HudState {
     bool drivetrain_mapped{}; // the gear field is known, so shifts reach the game
     int gear{};
     float rpm{};
+    float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
+    float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
     float engagement{1.0f};
     float speed{};
     bool stalled{};
@@ -64,6 +66,8 @@ struct DebugState {
     std::vector<std::string> config_warnings;
     bool automap_active{};
     re::AutomapResult automap;
+    std::string engine;       // clutch hook state and real engine speed
+    std::string test_status; // the recording or engine test in progress, empty when none
 };
 
 bool start();      // loads config, finds the game, installs the tick hook and overlay
@@ -87,5 +91,9 @@ void reload_config();
 void automap_start();
 void automap_stop();
 void automap_apply();
+// Diagnostics, written next to mt.ini: telemetry.csv (30 s of driving) and clutch-test.csv.
+void record_start();
+void engine_test_start();
+void test_stop();
 
 } // namespace mod

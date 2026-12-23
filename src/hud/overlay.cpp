@@ -13,6 +13,7 @@
 #include <imgui_impl_dx11.h>
 #include <imgui_impl_win32.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -202,6 +203,11 @@ void draw_hud(const mod::HudState& hud, const Config& config) {
         draw->AddText(font, 18.0f * s, {p.x + 100.0f * s, p.y + 46.0f * s}, IM_COL32(255, 80, 80, 255), "STALLED");
     }
 
+    if (hud.engine_rpm >= 0.0f) {
+        std::snprintf(text, sizeof(text), "%.0f rpm", hud.engine_rpm);
+        draw->AddText(font, 18.0f * s, {p.x + 100.0f * s, p.y + 65.0f * s}, IM_COL32(220, 220, 220, 255), text);
+    }
+
     // RPM bar.
     const ImVec2 bar{p.x + 14.0f * s, p.y + 88.0f * s};
     const float bar_w = size.x - 28.0f * s;
@@ -209,6 +215,13 @@ void draw_hud(const mod::HudState& hud, const Config& config) {
     draw->AddRectFilled(bar, {bar.x + bar_w * hud.rpm, bar.y + 12.0f * s}, rpm_color(hud.rpm, hud.shift_light), 3.0f * s);
     const float redline = bar.x + bar_w * config.gearbox.shift_light_rpm;
     draw->AddLine({redline, bar.y - 2.0f * s}, {redline, bar.y + 14.0f * s}, IM_COL32(255, 60, 60, 200), 2.0f * s);
+
+    // Rev-match target: bring the bar to this mark, then release the clutch.
+    if (hud.match_rpm >= 0.0f) {
+        const float x = bar.x + bar_w * std::min(hud.match_rpm, 1.0f);
+        const ImU32 color = std::fabs(hud.rpm - hud.match_rpm) < 0.06f ? IM_COL32(80, 230, 120, 255) : IM_COL32(255, 255, 255, 255);
+        draw->AddRectFilled({x - 2.0f * s, bar.y - 5.0f * s}, {x + 2.0f * s, bar.y + 15.0f * s}, color, 1.0f * s);
+    }
 
     // Clutch engagement: thin bar under the RPM bar.
     draw->AddRectFilled({bar.x, bar.y + 18.0f * s}, {bar.x + bar_w * hud.engagement, bar.y + 22.0f * s},
@@ -249,6 +262,30 @@ void draw_automap_hud(const mod::DebugState& state) {
     if (state.automap.ready_to_apply)
         ImGui::TextColored({0.4f, 0.9f, 0.5f, 1}, "Ready: press F8 and click Apply");
     ImGui::End();
+}
+
+void draw_test_hud(const mod::DebugState& state) {
+    if (state.test_status.empty() || g_panel.load()) return;
+    ImGui::SetNextWindowPos({20, 20}, ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    ImGui::Begin("##test", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    ImGui::TextUnformatted(state.test_status.c_str());
+    ImGui::End();
+}
+
+void draw_test_section(const mod::DebugState& state) {
+    if (!ImGui::CollapsingHeader("Engine test and recording", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (!state.test_status.empty()) {
+        ImGui::TextUnformatted(state.test_status.c_str());
+        if (ImGui::Button("Stop")) mod::test_stop();
+        return;
+    }
+    ImGui::TextWrapped("Engine test: park on flat, open ground with the engine running, then hands off for about "
+                       "20 seconds. The car revs, rolls back a little and may spin its wheels.");
+    if (ImGui::Button("Engine test")) mod::engine_test_start();
+    ImGui::SameLine();
+    if (ImGui::Button("Record 30 s of driving")) mod::record_start();
 }
 
 void draw_automap_section(const mod::DebugState& state) {
@@ -316,8 +353,10 @@ void draw_panel() {
     if (ImGui::Button("Reload mt.ini")) mod::reload_config();
     ImGui::SameLine();
     ImGui::Text("Neutral/clutch cuts drive with: %s", state.drive_cut.c_str());
+    ImGui::Text("Engine: %s", state.engine.c_str());
 
     draw_automap_section(state);
+    draw_test_section(state);
 
     if (ImGui::CollapsingHeader("Drivetrain fields", ImGuiTreeNodeFlags_DefaultOpen) &&
         ImGui::BeginTable("fields", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
@@ -473,7 +512,9 @@ void run() {
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
         draw_hud(mod::hud_state(), config);
-        draw_automap_hud(mod::debug_state());
+        const auto debug = mod::debug_state();
+        draw_automap_hud(debug);
+        draw_test_hud(debug);
         if (interactive) draw_panel();
         ImGui::Render();
 

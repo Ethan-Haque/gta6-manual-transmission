@@ -28,7 +28,7 @@ struct Bindings {
 //   Throttle: scale drivetrain.throttle by clutch engagement
 //   Power:    SET_VEHICLE_POWER_INCREASE-style multiplier native, set to the engagement
 //   None:     do not cut drive
-enum class DriveCut { Auto, Input, Clutch, Throttle, Power, None };
+enum class DriveCut { Auto, Physics, Input, Clutch, Throttle, Power, None };
 const char* drive_cut_name(DriveCut mode);
 
 // Where each drivetrain value lives. Empty until found with the debug panel's scanner.
@@ -73,6 +73,12 @@ struct NativeHashes {
     std::uint64_t set_engine_on = 0x3465D18749B305EB;     // SET_VEHICLE_ENGINE_ON(veh, on, instantly, disableAutoStart)
     std::uint64_t power_multiplier = 0xAD41E5E73182066B;  // (veh, float) engine power; GTA6Master's "power increase"
     std::uint64_t set_handbrake = 0x3B1668EF6E41AE51;     // SET_VEHICLE_HANDBRAKE(veh, bool)
+    // From GTA6Master's analysis; names are "likely" or "guess" there, so the engine test checks them.
+    std::uint64_t speed_vector = 0x95BE623A0D24F67E;      // GET_ENTITY_SPEED_VECTOR(entity, relative)
+    std::uint64_t forward_vector = 0xA44F6468DBED263F;    // GET_ENTITY_FORWARD_VECTOR(entity)
+    std::uint64_t set_velocity = 0x91692E90E3664484;      // SET_ENTITY_VELOCITY(entity, Vector3)
+    std::uint64_t in_air = 0xB68DFF497791C813;            // IS_ENTITY_IN_AIR(entity)
+    std::uint64_t set_burnout = 0x59D3075D3CDA5945;       // SET_VEHICLE_BURNOUT(veh, bool)
 };
 
 struct HudConfig {
@@ -85,6 +91,11 @@ struct HudConfig {
 struct Config {
     bool enabled_on_start = true;
     bool use_controller = true;
+    bool direct_clutch = true; // [engine] the pedal is the clutch; false: the game may slip it further
+    bool hold_gear = true;     // [engine] leave out the game's automatic shifts
+    bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills
+    bool burnout = true;       // [engine] brake + throttle at a standstill reach the game together
+    bool key_throttle_ramp = true; // [engine] ease a throttle key in and out
     float keyboard_clutch_release_time = 0.3f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     bool panel_takes_focus = false;  // false: the F8 panel is mouse-only and the game keeps focus

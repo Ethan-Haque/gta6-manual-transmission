@@ -34,12 +34,14 @@ struct DriverInput {
 };
 
 struct VehicleSnapshot {
+    float forward{}; // signed m/s, negative when rolling backwards
     float speed{};         // m/s, magnitude
     float game_rpm{-1.0f}; // 0..1 when the game's RPM field is known, otherwise negative
+    float wheel_rpm{-1.0f}; // 0..1: engine speed the wheels ask for in this gear, negative when unknown
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
 };
 
-enum class Event { None, Shifted, ShiftRefused, Stalled, Started, StartRefused };
+enum class Event { None, Shifted, ShiftRefused, TooFastForReverse, Stalled, Started, StartRefused };
 
 struct GearboxOutput {
     int gear{kNeutral};

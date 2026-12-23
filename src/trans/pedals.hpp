@@ -18,6 +18,10 @@ struct PedalContext {
     float engagement{};  // clutch engagement 0..1 (0 in neutral)
     bool stalled{};
     float speed{};       // m/s, magnitude
+    float forward{};     // m/s, signed: negative while the car moves backwards
+    bool allow_burnout{}; // throttle and brake together at a standstill both reach the game
+    bool free_roll{};    // no parking brake, and physics_hook corrects the engine's throttle
+    bool free_engine{};  // the clutch is really open: the throttle only revs the engine
 };
 
 struct RoutedPedals {
@@ -26,6 +30,13 @@ struct RoutedPedals {
 };
 
 constexpr float kStandstillSpeed = 1.0f; // m/s
+
+// The game lights the reversing lamps on its reverse pedal, not on the gear: a light touch while R
+// is selected and no pedal is pressed.
+constexpr float kReverseTouch = 0.1f;
+
+// Rolling forwards faster than this the game takes its reverse pedal for the brake: no touch then.
+constexpr float kReverseTouchSpeed = 0.3f; // m/s
 
 RoutedPedals route_pedals(const Pedals& player, const PedalContext& context);
 

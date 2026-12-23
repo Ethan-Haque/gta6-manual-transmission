@@ -22,6 +22,11 @@ struct alignas(16) Guid {
 };
 static_assert(sizeof(Guid) == 16);
 
+struct alignas(16) Vec3 { // the game's vectors take a full 16-byte slot
+    float x{}, y{}, z{}, w{};
+};
+static_assert(sizeof(Vec3) == 16);
+
 #pragma warning(push)
 #pragma warning(disable : 4324) // padding from alignas is intended: the game expects 16-byte slots
 class CallContext {

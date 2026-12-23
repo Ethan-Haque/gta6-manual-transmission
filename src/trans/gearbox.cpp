@@ -42,7 +42,8 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
         target = gear_ == kReverse ? kNeutral : std::min(gear_ + 1, top);
     } else if (input.shift_down) {
         if (gear_ == kNeutral) {
-            if (std::fabs(vehicle.speed) > config_.reverse_max_speed) return Event::ShiftRefused;
+            // Already rolling backwards it slips in at any speed.
+            if (std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f) return Event::TooFastForReverse;
             target = kReverse;
         } else if (gear_ > 0) {
             target = gear_ - 1;
@@ -91,7 +92,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     const float engagement = gear_ == kNeutral ? 0.0f : 1.0f - std::max(pedal, auto_pedal);
 
     const int top = top_gear(vehicle);
-    const float coupled = wheel_rpm(vehicle.speed, gear_, top);
+    const float coupled = vehicle.wheel_rpm >= 0.0f ? vehicle.wheel_rpm : wheel_rpm(vehicle.speed, gear_, top);
 
     if (!stalled_ && config_.stalling && gear_ != kNeutral && engagement >= config_.stall_engagement &&
         coupled < config_.stall_rpm && throttle < config_.launch_throttle) {
