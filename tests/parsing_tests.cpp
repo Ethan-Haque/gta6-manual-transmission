@@ -1,0 +1,110 @@
+#include "test.hpp"
+
+#include "config.hpp"
+#include "core/field_spec.hpp"
+#include "core/ini.hpp"
+#include "core/pattern.hpp"
+#include "input/keys.hpp"
+
+#include <string_view>
+
+TEST(ini_sections_comments_and_types) {
+    const auto doc = ini::Document::parse(
+        "; comment\n[General]\nEnabled = yes\ncount = 0x10 ; inline\nratio=0.5\n# other\n[x]\nname = #1\n");
+    CHECK(doc.get_bool("general", "enabled", false));
+    CHECK_EQ(doc.get_int("GENERAL", "COUNT", 0), 16);
+    CHECK_NEAR(doc.get_float("general", "ratio", 0), 0.5f, 1e-6f);
+    CHECK(doc.get_or("x", "name", "") == "#1");
+    CHECK_EQ(doc.get_int("general", "missing", 7), 7);
+}
+
+TEST(integers) {
+    CHECK(ini::parse_integer("42") == 42);
+    CHECK(ini::parse_integer("-0x10") == -16);
+    CHECK(!ini::parse_integer("12abc"));
+    CHECK(!ini::parse_integer(""));
+}
+
+TEST(pattern_parse_and_find) {
+    const auto p = pattern::parse("48 8B ?? 05");
+    CHECK(p.has_value());
+    CHECK_EQ(p->size(), 4u);
+    CHECK(!(*p)[2].has_value());
+    CHECK(!pattern::parse("4"));
+    CHECK(!pattern::parse("zz"));
+    const std::uint8_t data[] = {0x00, 0x48, 0x8B, 0x77, 0x05, 0x48, 0x8B, 0x01, 0x05};
+    const auto m = pattern::find(data, *p, 3);
+    CHECK_EQ(m.count, 2u);
+    CHECK_EQ(m.first, 1u);
+}
+
+TEST(field_spec_round_trip) {
+    const auto e = parse_field_spec("e+0x7A0:u8");
+    CHECK(e.has_value() && e->entity && e->offset == 0x7A0 && e->type == ValueType::U8);
+    const auto c = parse_field_spec(" c18+64:f32 ");
+    CHECK(c.has_value() && !c->entity && c->component == 18 && c->offset == 64 && c->type == ValueType::F32);
+    CHECK(format_field_spec(*c) == "c18+0x40:f32");
+    CHECK(parse_field_spec(format_field_spec(*e)) == e);
+    CHECK(!parse_field_spec(""));
+    CHECK(!parse_field_spec("x+1:u8"));
+    CHECK(!parse_field_spec("e+1:double"));
+    CHECK(!parse_field_spec("c999+1:u8"));
+}
+
+TEST(value_encoding) {
+    std::uint8_t bytes[4]{};
+    encode_value(ValueType::I8, -1, bytes);
+    CHECK_EQ(bytes[0], 0xFF);
+    CHECK_NEAR(decode_value(ValueType::I8, bytes), -1.0, 1e-9);
+    encode_value(ValueType::F32, 0.25, bytes);
+    CHECK_NEAR(decode_value(ValueType::F32, bytes), 0.25, 1e-9);
+    encode_value(ValueType::U16, 2.6, bytes);
+    CHECK_NEAR(decode_value(ValueType::U16, bytes), 3.0, 1e-9);
+}
+
+TEST(key_names) {
+    CHECK(keys::parse_one("a") == (keys::Binding{keys::Kind::Key, 'A'}));
+    CHECK(keys::parse_one("F9") == (keys::Binding{keys::Kind::Key, 0x78}));
+    CHECK(keys::parse_one("lshift") == (keys::Binding{keys::Kind::Key, 0xA0}));
+    CHECK(keys::parse_one("PAD_B") == (keys::Binding{keys::Kind::PadButton, 0x2000}));
+    CHECK(keys::parse_one("PAD_LT")->kind == keys::Kind::PadLeftTrigger);
+    CHECK(!keys::parse_one("F25"));
+    std::vector<std::string> unknown;
+    const auto list = keys::parse_list("Z, PAD_LB, bogus", &unknown);
+    CHECK_EQ(list.size(), 2u);
+    CHECK_EQ(unknown.size(), 1u);
+    CHECK(keys::format_list(list) == "Z, PAD_LB");
+}
+
+TEST(config_defaults_survive_a_round_trip) {
+    Config c = default_config();
+    c.gearbox.auto_clutch = true;
+    c.gearbox.stall_rpm = 0.2f;
+    c.drivetrain.gear = parse_field_spec("c7+0x30:u8");
+    c.drivetrain.rpm = parse_field_spec("e+0x8D4:f32");
+    c.drivetrain.gear_copies = {*parse_field_spec("e+0x50:u8"), *parse_field_spec("c2+0x8:i32")};
+    c.game.vehicle_resolver_rva = 0x1234;
+    c.panel_takes_focus = true;
+    std::vector<std::string> warnings;
+    const Config back = parse_config(serialize_config(c), &warnings);
+    CHECK(warnings.empty());
+    CHECK(back.gearbox.auto_clutch);
+    CHECK_NEAR(back.gearbox.stall_rpm, 0.2f, 1e-6f);
+    CHECK(back.drivetrain.gear == c.drivetrain.gear);
+    CHECK(back.drivetrain.rpm == c.drivetrain.rpm);
+    CHECK(back.drivetrain.gear_copies == c.drivetrain.gear_copies);
+    CHECK(!back.drivetrain.clutch.has_value());
+    CHECK_EQ(back.game.vehicle_resolver_rva, 0x1234u);
+    CHECK_EQ(back.natives.set_engine_on, 0x3465D18749B305EBull);
+    CHECK(back.bindings.clutch == c.bindings.clutch);
+    CHECK(back.panel_takes_focus);
+}
+
+TEST(config_reports_bad_entries_and_keeps_defaults) {
+    std::vector<std::string> warnings;
+    const Config c = parse_config("[controls]\nshift_up = NOPE\n[drivetrain]\ngear = garbage\n", &warnings);
+    CHECK_EQ(warnings.size(), 2u);
+    CHECK(c.bindings.shift_up.empty());
+    CHECK(!c.drivetrain.gear.has_value());
+    CHECK_EQ(c.gearbox.top_gear, 6);
+}

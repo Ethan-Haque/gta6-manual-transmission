@@ -1,0 +1,104 @@
+#pragma once
+
+#include "core/field_spec.hpp"
+#include "input/keys.hpp"
+#include "trans/gearbox.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+struct Bindings {
+    std::vector<keys::Binding> shift_up;
+    std::vector<keys::Binding> shift_down;
+    std::vector<keys::Binding> neutral;
+    std::vector<keys::Binding> clutch;
+    std::vector<keys::Binding> engine_start;
+    std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
+    std::vector<keys::Binding> toggle_mod;
+    std::vector<keys::Binding> toggle_panel;
+};
+
+// How to stop the engine driving the wheels in neutral or with the clutch in.
+//   Auto:     the clutch field if mapped, else the input hook, else the throttle field, else power
+//   Input:    scale the throttle the game reads from the pad (GameInput hook) by engagement
+//   Clutch:   write clutch engagement to drivetrain.clutch
+//   Throttle: scale drivetrain.throttle by clutch engagement
+//   Power:    SET_VEHICLE_POWER_INCREASE-style multiplier native, set to the engagement
+//   None:     do not cut drive
+enum class DriveCut { Auto, Input, Clutch, Throttle, Power, None };
+const char* drive_cut_name(DriveCut mode);
+
+// Where each drivetrain value lives. Empty until found with the debug panel's scanner.
+struct DrivetrainLayout {
+    std::optional<FieldSpec> gear;
+    std::optional<FieldSpec> next_gear;
+    std::optional<FieldSpec> rpm;
+    std::optional<FieldSpec> clutch;
+    std::optional<FieldSpec> top_gear;
+    std::optional<FieldSpec> throttle;
+    bool clutch_inverted = false; // true: the game stores 0 = engaged, 1 = open
+    DriveCut drive_cut = DriveCut::Auto;
+    // Exact copies of the gear that change in the same frame. The game's gearbox reads one of
+    // them and watching alone cannot tell which, so the gear is written to all of them.
+    std::vector<FieldSpec> gear_copies;
+    int reverse_gear_value = 0;   // what the game stores for reverse (RAGE titles use 0)
+    float rpm_scale = 1.0f;       // multiply the game's RPM value by this to get 0..1
+};
+
+// Build-specific addresses. Defaults are for the Scarlett 1.0.2.1 image that VODKA maps,
+// from the GTA6Master trainer (MIT). A new game build needs new values here.
+struct GameAddresses {
+    std::uint32_t image_timestamp = 0x6AF783D4;
+    std::uint32_t image_size = 0x0B06D000;
+    std::uint32_t vehicle_resolver_rva = 0x00D35050;    // fallback if its byte pattern is not found
+    std::uint32_t component_index_table_rva = 0x0ABBDFF0;
+    std::uint32_t component_count_rva = 0x0ABBDFE4;
+    std::uint32_t component_data_table_rva = 0x0ABBE000;
+    std::uint32_t entity_handle_offset = 0x9C;
+    std::uint32_t gameinput_getter_rva = 0x059258A0; // returns the game's IGameInput
+    std::uint32_t gameinput_global_rva = 0x09AB15E8; // where it keeps it
+    std::uint32_t scan_entity_bytes = 0x2000;
+    std::uint32_t scan_component_bytes = 0x1000;
+};
+
+struct NativeHashes {
+    std::uint64_t player_ped = 0x2DFE46C8D8A0DAA1;        // invoke<Ped>(hash, 0)
+    std::uint64_t vehicle_ped_is_in = 0xE5D157829F6B52FE; // GET_VEHICLE_PED_IS_IN(ped, false)
+    std::uint64_t ped_in_vehicle_seat = 0x011502588BA7C4E6; // GET_PED_IN_VEHICLE_SEAT(veh, -1)
+    std::uint64_t entity_exists = 0xD1F0E9882BD42914;
+    std::uint64_t entity_speed = 0x5ACC207E04945AEF;      // GET_ENTITY_SPEED(entity) m/s
+    std::uint64_t set_engine_on = 0x3465D18749B305EB;     // SET_VEHICLE_ENGINE_ON(veh, on, instantly, disableAutoStart)
+    std::uint64_t power_multiplier = 0xAD41E5E73182066B;  // (veh, float) engine power; GTA6Master's "power increase"
+    std::uint64_t set_handbrake = 0x3B1668EF6E41AE51;     // SET_VEHICLE_HANDBRAKE(veh, bool)
+};
+
+struct HudConfig {
+    bool enabled = true;
+    float x = 0.86f;   // fraction of the game window, top-left of the HUD box
+    float y = 0.78f;
+    float scale = 1.0f;
+};
+
+struct Config {
+    bool enabled_on_start = true;
+    bool use_controller = true;
+    float keyboard_clutch_release_time = 0.3f; // seconds for a released key to bring the clutch fully in
+    float trigger_deadzone = 0.08f;
+    bool panel_takes_focus = false;  // false: the F8 panel is mouse-only and the game keeps focus
+    Bindings bindings;
+    trans::GearboxConfig gearbox;
+    DrivetrainLayout drivetrain;
+    GameAddresses game;
+    NativeHashes natives;
+    HudConfig hud;
+};
+
+Config default_config();
+std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings = nullptr);
+std::string format_field_list(const std::vector<FieldSpec>& specs);
+// Missing or invalid entries keep their defaults; problems are appended to `warnings`.
+Config parse_config(std::string_view text, std::vector<std::string>* warnings = nullptr);
+std::string serialize_config(const Config& config);

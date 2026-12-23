@@ -1,0 +1,134 @@
+#include "input/input.hpp"
+
+#include "game/pad_hook.hpp"
+
+#include <Windows.h>
+#include <Xinput.h>
+
+#include <algorithm>
+
+namespace input {
+namespace {
+
+struct PadState {
+    bool connected{};
+    XINPUT_GAMEPAD pad{};
+};
+
+PadState read_pad() {
+    // XInputGetState on an empty slot is slow, so probe empty slots only every second.
+    static DWORD next_probe = 0;
+    static int last_slot = -1;
+    PadState state;
+    const DWORD now = GetTickCount();
+    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
+        if (last_slot >= 0 && static_cast<int>(slot) != last_slot) continue;
+        if (last_slot < 0 && now < next_probe) break;
+        XINPUT_STATE xs{};
+        if (XInputGetState(slot, &xs) == ERROR_SUCCESS) {
+            last_slot = static_cast<int>(slot);
+            state.connected = true;
+            state.pad = xs.Gamepad;
+            return state;
+        }
+        if (last_slot >= 0) { last_slot = -1; break; }
+    }
+    if (last_slot < 0 && now >= next_probe) next_probe = now + 1000;
+    return state;
+}
+
+float trigger(BYTE value, float deadzone) {
+    const float v = static_cast<float>(value) / 255.0f;
+    return v <= deadzone ? 0.0f : (v - deadzone) / (1.0f - deadzone);
+}
+
+// Analog value of a binding list: 1 for a held key or button, the trigger travel for triggers.
+float value(const std::vector<keys::Binding>& bindings, const PadState& pad, bool keyboard, float deadzone) {
+    float best = 0.0f;
+    for (const auto& b : bindings) {
+        switch (b.kind) {
+        case keys::Kind::Key:
+            if (keyboard && (GetAsyncKeyState(b.code) & 0x8000)) best = 1.0f;
+            break;
+        case keys::Kind::PadButton:
+            if (pad.connected && (pad.pad.wButtons & b.code)) best = 1.0f;
+            break;
+        case keys::Kind::PadLeftTrigger:
+            if (pad.connected) best = (std::max)(best, trigger(pad.pad.bLeftTrigger, deadzone));
+            break;
+        case keys::Kind::PadRightTrigger:
+            if (pad.connected) best = (std::max)(best, trigger(pad.pad.bRightTrigger, deadzone));
+            break;
+        }
+    }
+    return best;
+}
+
+// True while any digital binding (a key or pad button, not a trigger) is held.
+bool digital_held(const std::vector<keys::Binding>& bindings, const PadState& pad, bool keyboard) {
+    for (const auto& b : bindings) {
+        if (b.kind == keys::Kind::Key && keyboard && (GetAsyncKeyState(b.code) & 0x8000)) return true;
+        if (b.kind == keys::Kind::PadButton && pad.connected && (pad.pad.wButtons & b.code)) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+bool game_has_focus() noexcept {
+    DWORD pid{};
+    const HWND foreground = GetForegroundWindow();
+    return foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
+}
+
+
+Frame Poller::poll(const Config& config, float dt) {
+    Frame frame;
+    const bool focused = game_has_focus();
+    // Prefer the pad as the game reads it (GameInput via VODKA: every controller type, and
+    // what the player pressed before the mod changes it). Fall back to XInput.
+    PadState pad{};
+    if (config.use_controller && focused) {
+        const auto raw = pad_hook::latest();
+        if (raw.present) {
+            pad.connected = true;
+            pad.pad.wButtons = raw.buttons;
+            pad.pad.bLeftTrigger = static_cast<BYTE>(std::clamp(raw.left_trigger, 0.0f, 1.0f) * 255.0f);
+            pad.pad.bRightTrigger = static_cast<BYTE>(std::clamp(raw.right_trigger, 0.0f, 1.0f) * 255.0f);
+        } else {
+            pad = read_pad();
+        }
+    }
+    frame.controller_connected = pad.connected;
+    const float dz = config.trigger_deadzone;
+    const auto& b = config.bindings;
+    auto held = [&](const std::vector<keys::Binding>& list) { return value(list, pad, focused, dz) >= 0.5f; };
+
+    frame.driver.shift_up = up_.rising(held(b.shift_up));
+    frame.driver.shift_down = down_.rising(held(b.shift_down));
+    frame.driver.neutral = neutral_.rising(held(b.neutral));
+    frame.driver.engine_start = engine_.rising(held(b.engine_start));
+    frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
+    frame.toggle_panel = toggle_panel_.rising(held(b.toggle_panel));
+    frame.driver.throttle = value(b.throttle, pad, focused, dz);
+
+    // Clutch: a key or pad button drops it instantly and lets it out over
+    // keyboard_clutch_release_time, so a launch can still be feathered. Triggers are analog.
+    const bool key_down = digital_held(b.clutch, pad, focused);
+    if (key_down) {
+        keyboard_clutch_ = 1.0f;
+    } else if (config.keyboard_clutch_release_time > 0.0f) {
+        keyboard_clutch_ = (std::max)(0.0f, keyboard_clutch_ - dt / config.keyboard_clutch_release_time);
+    } else {
+        keyboard_clutch_ = 0.0f;
+    }
+    float pad_clutch = 0.0f;
+    for (const auto& binding : b.clutch) {
+        if (binding.kind == keys::Kind::Key || binding.kind == keys::Kind::PadButton) continue;
+        pad_clutch = (std::max)(pad_clutch, value({binding}, pad, focused, dz));
+    }
+    frame.driver.clutch_pedal = (std::max)(keyboard_clutch_, pad_clutch);
+    return frame;
+}
+
+} // namespace input

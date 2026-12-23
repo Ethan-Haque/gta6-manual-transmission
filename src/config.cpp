@@ -1,0 +1,277 @@
+#include "config.hpp"
+
+#include "core/ini.hpp"
+
+#include <cstdio>
+#include <sstream>
+
+namespace {
+
+std::string hex(std::uint64_t value) {
+    char text[24];
+    std::snprintf(text, sizeof(text), "0x%llX", static_cast<unsigned long long>(value));
+    return text;
+}
+
+std::string number(float value) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", value);
+    return text;
+}
+
+void read_bindings(const ini::Document& doc, const char* key, std::vector<keys::Binding>& out,
+                   std::vector<std::string>* warnings) {
+    const auto value = doc.get("controls", key);
+    if (!value) return;
+    std::vector<std::string> unknown;
+    out = keys::parse_list(*value, &unknown);
+    if (warnings) for (const auto& name : unknown) warnings->push_back(std::string("Unknown key '") + name + "' in controls." + key);
+}
+
+void read_field(const ini::Document& doc, const char* key, std::optional<FieldSpec>& out,
+                std::vector<std::string>* warnings) {
+    const auto value = doc.get("drivetrain", key);
+    if (!value) return;
+    if (ini::trim(*value).empty()) { out.reset(); return; }
+    out = parse_field_spec(*value);
+    if (!out && warnings) warnings->push_back(std::string("Invalid drivetrain.") + key + " '" + *value + "'.");
+}
+
+void read_u32(const ini::Document& doc, const char* section, const char* key, std::uint32_t& out) {
+    if (const auto value = doc.get(section, key)) {
+        if (const auto parsed = ini::parse_integer(*value); parsed && *parsed >= 0 && *parsed <= 0xFFFFFFFFll)
+            out = static_cast<std::uint32_t>(*parsed);
+    }
+}
+
+void read_u64(const ini::Document& doc, const char* section, const char* key, std::uint64_t& out) {
+    if (const auto value = doc.get(section, key)) {
+        if (const auto parsed = ini::parse_integer(*value)) out = static_cast<std::uint64_t>(*parsed);
+    }
+}
+
+std::string field(const std::optional<FieldSpec>& spec) {
+    return spec ? format_field_spec(*spec) : std::string{};
+}
+
+} // namespace
+
+const char* drive_cut_name(DriveCut mode) {
+    switch (mode) {
+    case DriveCut::Auto: return "auto";
+    case DriveCut::Input: return "input";
+    case DriveCut::Clutch: return "clutch";
+    case DriveCut::Throttle: return "throttle";
+    case DriveCut::Power: return "power";
+    case DriveCut::None: return "none";
+    }
+    return "auto";
+}
+
+std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings) {
+    std::vector<FieldSpec> specs;
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const auto item = ini::trim(text.substr(0, comma));
+        text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+        if (item.empty()) continue;
+        if (const auto spec = parse_field_spec(item)) specs.push_back(*spec);
+        else if (warnings) warnings->push_back("Invalid field '" + std::string(item) + "' in drivetrain.gear_copies.");
+    }
+    return specs;
+}
+
+std::string format_field_list(const std::vector<FieldSpec>& specs) {
+    std::string out;
+    for (const auto& spec : specs) {
+        if (!out.empty()) out += ", ";
+        out += format_field_spec(spec);
+    }
+    return out;
+}
+
+Config default_config() {
+    Config config;
+    auto& b = config.bindings;
+    b.shift_up = keys::parse_list("LSHIFT, PAD_B");
+    b.shift_down = keys::parse_list("LCTRL, PAD_X");
+    b.neutral = keys::parse_list("N");
+    b.clutch = keys::parse_list("Z, PAD_LB");
+    b.engine_start = keys::parse_list("X, PAD_RIGHT");
+    b.throttle = keys::parse_list("W, PAD_RT");
+    b.toggle_mod = keys::parse_list("F9");
+    b.toggle_panel = keys::parse_list("F8");
+    return config;
+}
+
+Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
+    const auto doc = ini::Document::parse(text);
+    Config c = default_config();
+
+    c.enabled_on_start = doc.get_bool("general", "enabled_on_start", c.enabled_on_start);
+    c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
+    c.keyboard_clutch_release_time = doc.get_float("general", "keyboard_clutch_release_time", c.keyboard_clutch_release_time);
+    c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
+    c.panel_takes_focus = doc.get_bool("general", "panel_takes_focus", c.panel_takes_focus);
+
+    read_bindings(doc, "shift_up", c.bindings.shift_up, warnings);
+    read_bindings(doc, "shift_down", c.bindings.shift_down, warnings);
+    read_bindings(doc, "neutral", c.bindings.neutral, warnings);
+    read_bindings(doc, "clutch", c.bindings.clutch, warnings);
+    read_bindings(doc, "engine_start", c.bindings.engine_start, warnings);
+    read_bindings(doc, "throttle", c.bindings.throttle, warnings);
+    read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
+    read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
+
+    auto& g = c.gearbox;
+    g.top_gear = doc.get_int("gearbox", "default_top_gear", g.top_gear);
+    g.auto_clutch = doc.get_bool("gearbox", "auto_clutch", g.auto_clutch);
+    g.stalling = doc.get_bool("gearbox", "stalling", g.stalling);
+    g.clutch_shift_threshold = doc.get_float("gearbox", "clutch_shift_threshold", g.clutch_shift_threshold);
+    g.stall_engagement = doc.get_float("gearbox", "stall_engagement", g.stall_engagement);
+    g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
+    g.stall_time = doc.get_float("gearbox", "stall_time", g.stall_time);
+    g.launch_throttle = doc.get_float("gearbox", "launch_throttle", g.launch_throttle);
+    g.reverse_max_speed = doc.get_float("gearbox", "reverse_max_speed", g.reverse_max_speed);
+    g.top_speed = doc.get_float("gearbox", "top_speed_estimate", g.top_speed);
+    g.idle_rpm = doc.get_float("gearbox", "idle_rpm", g.idle_rpm);
+    g.shift_light_rpm = doc.get_float("gearbox", "shift_light_rpm", g.shift_light_rpm);
+    g.auto_clutch_time = doc.get_float("gearbox", "auto_clutch_time", g.auto_clutch_time);
+
+    auto& d = c.drivetrain;
+    read_field(doc, "gear", d.gear, warnings);
+    read_field(doc, "next_gear", d.next_gear, warnings);
+    read_field(doc, "rpm", d.rpm, warnings);
+    read_field(doc, "clutch", d.clutch, warnings);
+    read_field(doc, "top_gear", d.top_gear, warnings);
+    read_field(doc, "throttle", d.throttle, warnings);
+    d.clutch_inverted = doc.get_bool("drivetrain", "clutch_inverted", d.clutch_inverted);
+    if (const auto mode = doc.get("drivetrain", "drive_cut")) {
+        const auto m = ini::lower(*mode);
+        bool known = false;
+        for (const auto candidate : {DriveCut::Auto, DriveCut::Input, DriveCut::Clutch, DriveCut::Throttle, DriveCut::Power, DriveCut::None}) {
+            if (m == drive_cut_name(candidate)) { d.drive_cut = candidate; known = true; }
+        }
+        if (!known && warnings) warnings->push_back("Unknown drivetrain.drive_cut '" + *mode + "'.");
+    }
+    if (const auto copies = doc.get("drivetrain", "gear_copies")) d.gear_copies = parse_field_list(*copies, warnings);
+    d.reverse_gear_value = doc.get_int("drivetrain", "reverse_gear_value", d.reverse_gear_value);
+    d.rpm_scale = doc.get_float("drivetrain", "rpm_scale", d.rpm_scale);
+
+    auto& a = c.game;
+    read_u32(doc, "game", "image_timestamp", a.image_timestamp);
+    read_u32(doc, "game", "image_size", a.image_size);
+    read_u32(doc, "game", "vehicle_resolver_rva", a.vehicle_resolver_rva);
+    read_u32(doc, "game", "component_index_table_rva", a.component_index_table_rva);
+    read_u32(doc, "game", "component_count_rva", a.component_count_rva);
+    read_u32(doc, "game", "component_data_table_rva", a.component_data_table_rva);
+    read_u32(doc, "game", "entity_handle_offset", a.entity_handle_offset);
+    read_u32(doc, "game", "gameinput_getter_rva", a.gameinput_getter_rva);
+    read_u32(doc, "game", "gameinput_global_rva", a.gameinput_global_rva);
+    read_u32(doc, "game", "scan_entity_bytes", a.scan_entity_bytes);
+    read_u32(doc, "game", "scan_component_bytes", a.scan_component_bytes);
+
+    auto& n = c.natives;
+    read_u64(doc, "natives", "player_ped", n.player_ped);
+    read_u64(doc, "natives", "vehicle_ped_is_in", n.vehicle_ped_is_in);
+    read_u64(doc, "natives", "ped_in_vehicle_seat", n.ped_in_vehicle_seat);
+    read_u64(doc, "natives", "entity_exists", n.entity_exists);
+    read_u64(doc, "natives", "entity_speed", n.entity_speed);
+    read_u64(doc, "natives", "set_engine_on", n.set_engine_on);
+    read_u64(doc, "natives", "power_multiplier", n.power_multiplier);
+    read_u64(doc, "natives", "set_handbrake", n.set_handbrake);
+
+    c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
+    c.hud.x = doc.get_float("hud", "x", c.hud.x);
+    c.hud.y = doc.get_float("hud", "y", c.hud.y);
+    c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
+    return c;
+}
+
+std::string serialize_config(const Config& c) {
+    std::ostringstream o;
+    const auto& b = c.bindings;
+    const auto& g = c.gearbox;
+    const auto& d = c.drivetrain;
+    const auto& a = c.game;
+    const auto& n = c.natives;
+    o << "; GTA 6 Manual Transmission settings. Lines starting with ';' are comments.\n"
+         "; Keys: A-Z, 0-9, F1-F24, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT, SPACE, ENTER, TAB,\n"
+         ";       UP, DOWN, LEFT, RIGHT, NUMPAD0-9, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN\n"
+         "; Pad:  PAD_A, PAD_B, PAD_X, PAD_Y, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_LS, PAD_RS,\n"
+         ";       PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_START, PAD_BACK\n"
+         "; Several bindings per action: separate them with commas.\n\n";
+    o << "[general]\n"
+      << "enabled_on_start = " << (c.enabled_on_start ? "true" : "false") << "\n"
+      << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
+      << "keyboard_clutch_release_time = " << number(c.keyboard_clutch_release_time) << "\n"
+      << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
+      << "panel_takes_focus = " << (c.panel_takes_focus ? "true" : "false")
+      << " ; true if the game locks the mouse: the panel then gets the keyboard too\n\n";
+    o << "[controls]\n"
+      << "shift_up = " << keys::format_list(b.shift_up) << "\n"
+      << "shift_down = " << keys::format_list(b.shift_down) << "\n"
+      << "neutral = " << keys::format_list(b.neutral) << "\n"
+      << "clutch = " << keys::format_list(b.clutch) << "\n"
+      << "engine_start = " << keys::format_list(b.engine_start) << "\n"
+      << "throttle = " << keys::format_list(b.throttle) << "\n"
+      << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
+      << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n\n";
+    o << "[gearbox]\n"
+      << "default_top_gear = " << g.top_gear << "      ; used until drivetrain.top_gear is known\n"
+      << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; shift without pressing the clutch\n"
+      << "stalling = " << (g.stalling ? "true" : "false") << "\n"
+      << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
+      << "stall_engagement = " << number(g.stall_engagement) << "\n"
+      << "stall_rpm = " << number(g.stall_rpm) << "\n"
+      << "stall_time = " << number(g.stall_time) << "\n"
+      << "launch_throttle = " << number(g.launch_throttle) << "\n"
+      << "reverse_max_speed = " << number(g.reverse_max_speed) << "  ; m/s\n"
+      << "top_speed_estimate = " << number(g.top_speed) << " ; m/s\n"
+      << "idle_rpm = " << number(g.idle_rpm) << "\n"
+      << "shift_light_rpm = " << number(g.shift_light_rpm) << "\n"
+      << "auto_clutch_time = " << number(g.auto_clutch_time) << "\n\n";
+    o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
+         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Leave empty until found with\n"
+         "; the F8 panel; see docs/reverse-engineering.md.\n"
+         "[drivetrain]\n"
+      << "gear = " << field(d.gear) << "\n"
+      << "next_gear = " << field(d.next_gear) << "\n"
+      << "rpm = " << field(d.rpm) << "\n"
+      << "clutch = " << field(d.clutch) << "\n"
+      << "top_gear = " << field(d.top_gear) << "\n"
+      << "throttle = " << field(d.throttle) << "\n"
+      << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
+      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | input | clutch | throttle | power | none\n"
+      << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
+      << "reverse_gear_value = " << d.reverse_gear_value << "\n"
+      << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
+    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1 under VODKA).\n"
+         "[game]\n"
+      << "image_timestamp = " << hex(a.image_timestamp) << "\n"
+      << "image_size = " << hex(a.image_size) << "\n"
+      << "vehicle_resolver_rva = " << hex(a.vehicle_resolver_rva) << "\n"
+      << "component_index_table_rva = " << hex(a.component_index_table_rva) << "\n"
+      << "component_count_rva = " << hex(a.component_count_rva) << "\n"
+      << "component_data_table_rva = " << hex(a.component_data_table_rva) << "\n"
+      << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
+      << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
+      << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
+      << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
+      << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
+    o << "[natives]\n"
+      << "player_ped = " << hex(n.player_ped) << "\n"
+      << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
+      << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
+      << "entity_exists = " << hex(n.entity_exists) << "\n"
+      << "entity_speed = " << hex(n.entity_speed) << "\n"
+      << "set_engine_on = " << hex(n.set_engine_on) << "\n"
+      << "power_multiplier = " << hex(n.power_multiplier) << "\n"
+      << "set_handbrake = " << hex(n.set_handbrake) << "\n\n";
+    o << "[hud]\n"
+      << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
+      << "x = " << number(c.hud.x) << "\n"
+      << "y = " << number(c.hud.y) << "\n"
+      << "scale = " << number(c.hud.scale) << "\n";
+    return o.str();
+}

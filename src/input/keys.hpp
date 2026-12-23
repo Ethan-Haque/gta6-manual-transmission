@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Names used in mt.ini for keys and controller buttons, e.g. "LSHIFT", "F9", "PAD_B", "PAD_LT".
+namespace keys {
+
+enum class Kind : std::uint8_t { Key, PadButton, PadLeftTrigger, PadRightTrigger };
+
+struct Binding {
+    Kind kind{Kind::Key};
+    std::uint16_t code{}; // virtual-key code, or XINPUT_GAMEPAD_* button mask
+
+    bool operator==(const Binding&) const = default;
+};
+
+std::optional<Binding> parse_one(std::string_view name);
+// Comma-separated; unknown names are reported through `unknown` and skipped.
+std::vector<Binding> parse_list(std::string_view text, std::vector<std::string>* unknown = nullptr);
+std::string format_list(const std::vector<Binding>& bindings);
+
+} // namespace keys
