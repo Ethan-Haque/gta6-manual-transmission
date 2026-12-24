@@ -115,8 +115,11 @@ TEST(downshift_settings_do_what_they_say) {
 }
 
 TEST(too_low_a_gear_for_the_speed_ends_at_the_limiter) {
-    const auto s = let_out(3000.0f, 8000.0f, 0.0f, kSteps[1]);
-    CHECK(s.time < 1.0f);
+    CHECK(let_out(3000.0f, 6900.0f, 0.0f, kSteps[1]).time < 1.0f); // a little over is forgiven
+    DownshiftConfig config;
+    config.stalling = false;
+    const auto s = let_out(3000.0f, 8000.0f, 0.0f, kSteps[1], config); // far over, but the engine cannot die
+    CHECK(s.time < 1.5f);
     CHECK(s.top <= 6400.0f);
 }
 
@@ -139,4 +142,48 @@ TEST(downshift_survives_bad_numbers) {
     CHECK(!model.update({1.0f, 0.0f, 1500.0f, 3500.0f, 0.0f, 0.0f, 0.007f}, {}).active);
     const auto out = model.update({1.0f, 0.0f, 1500.0f, 3500.0f, 850.0f, 6400.0f, 0.0f}, {});
     CHECK(std::isfinite(out.engagement) && std::isfinite(out.rpm));
+}
+
+TEST(money_shift_locks_the_wheels_and_kills_the_engine) {
+    for (const float dt : kSteps) {
+        DownshiftEngine model;
+        int shifts = 0;
+        float locked = 0.0f, t = dt;
+        bool died = false;
+        for (; t < 2.0f && !died; t += dt) {
+            const float pedal = std::min(1.0f, 0.15f + 0.85f * t / 0.1f);
+            // The locked wheels stop asking for revs, which must not end it.
+            const auto out = model.update({pedal, 1.0f, 3000.0f, shifts ? 0.0f : 9000.0f, 850.0f, 6400.0f, dt}, {});
+            CHECK(out.active);
+            CHECK(!out.met);
+            shifts += out.money_shift;
+            died = out.died;
+            if (out.engagement > 2.0f) locked += dt;
+        }
+        CHECK(died);
+        CHECK_EQ(shifts, 1);
+        CHECK(locked > 0.2f);
+        CHECK(t > 0.3f && t < 0.6f);
+    }
+}
+
+TEST(pressing_the_clutch_in_time_saves_a_money_shift) {
+    DownshiftEngine model;
+    for (int i = 0; i < 20; ++i) CHECK(!model.update({1.0f, 0.0f, 3000.0f, 9000.0f, 850.0f, 6400.0f, 0.007f}, {}).died);
+    CHECK(model.locking());
+    const auto out = model.update({0.0f, 0.0f, 3000.0f, 9000.0f, 850.0f, 6400.0f, 0.007f}, {});
+    CHECK(!out.active && !out.died);
+    CHECK(!model.locking());
+}
+
+TEST(upshifts_are_judged_once_when_the_clutch_is_halfway_in) {
+    UpshiftJudge judge;
+    CHECK(!judge.update(1.0f, 0.15f, 5000.0f, 4000.0f, 850.0f)); // no upshift
+    judge.arm();
+    CHECK(!judge.update(0.4f, 0.15f, 5000.0f, 4000.0f, 850.0f));
+    const auto miss = judge.update(0.7f, 0.15f, 5000.0f, 4000.0f, 850.0f);
+    CHECK(miss && std::fabs(*miss - 1000.0f) < 0.1f);
+    CHECK(!judge.update(1.0f, 0.15f, 5000.0f, 4000.0f, 850.0f));
+    judge.arm();
+    CHECK(!judge.update(1.0f, 0.15f, 3000.0f, 900.0f, 850.0f)); // pulling away in second
 }

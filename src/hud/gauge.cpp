@@ -78,7 +78,7 @@ void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, 
         fade(theme::kWhite, alpha), hud.message.c_str());
 }
 
-// Lights up the whole dial after a downshift, so that it is noticed with the eyes on the road.
+// Lights up the whole dial after a shift, so that it is noticed with the eyes on the road.
 void draw_match(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s) {
     const float light = std::clamp((kMatchHold + kMatchFade - hud.match_age) / kMatchFade, 0.0f, 1.0f);
     if (hud.match == mod::Match::None || light <= 0.0f) return;

@@ -73,6 +73,7 @@ std::string g_message;
 float g_message_age{99.0f};
 Match g_match{Match::None};
 float g_match_age{99.0f};
+float g_money_shift_age{99.0f};
 std::vector<std::string> g_warnings;
 re::Automapper g_automap;
 re::AutomapResult g_automap_result;
@@ -84,6 +85,7 @@ float g_automap_result_timer{};
 re::Probe g_probe;
 bool g_probe_running{};
 float g_last_engagement{1.0f};
+int g_pending{};            // gear waiting for matching revs, for recordings
 bool g_burnout_on{};        // SET_VEHICLE_BURNOUT is on because of us
 std::ofstream g_csv;
 float g_csv_time{};
@@ -313,16 +315,25 @@ void apply_drive_cut(float engagement) {
     }
 }
 
-// Once for every downshift made with the clutch pedal.
-void judge_downshift(const physics_hook::Engine& engine) {
+// Once for every shift made without the game's help.
+void judge_shift(const physics_hook::Engine& engine) {
     static std::uint32_t seen = 0;
-    if (!engine.live || engine.downshifts == seen) return;
-    seen = engine.downshifts;
+    if (!engine.live || engine.shifts == seen) return;
+    seen = engine.shifts;
     if (!g_config.hud.shift_notice) return;
-    const float miss = std::fabs(engine.downshift_miss) / engine.max_rpm;
+    const float miss = std::fabs(engine.shift_miss) / engine.max_rpm;
     g_match = miss <= trans::kPerfectMatch ? Match::Perfect : miss <= trans::kCleanMatch ? Match::Good
-        : engine.downshift_miss < 0.0f ? Match::RevsLow : Match::RevsHigh;
+        : engine.shift_miss < 0.0f ? Match::RevsLow : Match::RevsHigh;
     g_match_age = 0.0f;
+}
+
+void notice_money_shift(const physics_hook::Engine& engine) {
+    static std::uint32_t seen = 0;
+    if (!engine.live || engine.money_shifts == seen) return;
+    seen = engine.money_shifts;
+    g_money_shift_age = 0.0f;
+    notify("MONEY SHIFT");
+    mtlog::writef("Money shift into %d.", g_gearbox.gear());
 }
 
 void apply_gearbox_output(const trans::GearboxOutput& out) {
@@ -341,7 +352,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     case trans::Event::Stalled:
         set_engine(g_vehicle, false, true, true);
         g_engine_held_off = true;
-        notify("STALLED  -  clutch in + start");
+        notify(g_money_shift_age < 1.0f ? "MONEY SHIFT  -  clutch in + start" : "STALLED  -  clutch in + start");
         mtlog::write("Engine stalled.");
         break;
     case trans::Event::Started:
@@ -351,6 +362,9 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
         break;
     case trans::Event::ShiftRefused: notify("Clutch!"); break;
     case trans::Event::TooFastForReverse: notify("Too fast for R: brake first"); break;
+    case trans::Event::OnTheGas: notify("Clutch, or lift off the gas!"); break;
+    case trans::Event::TooFastForGear: notify("Too fast for that gear"); break;
+    case trans::Event::Ground: notify("Missed it: revs did not match"); break;
     case trans::Event::StartRefused: notify("Clutch in or neutral to start"); break;
     default: break;
     }
@@ -384,7 +398,7 @@ bool open_csv(const wchar_t* name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,downshift_miss,slide,slide_hold,slipping";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending";
     g_csv << '\n';
     return true;
 }
@@ -428,7 +442,8 @@ void write_csv_row(float dt, float speed) {
         g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
     for (const float value : e.drive) g_csv << ',' << value;
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
-          << ',' << e.downshift << ',' << e.downshift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping;
+          << ',' << e.downshift << ',' << e.shift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping
+          << ',' << e.money_shifts << ',' << g_pending;
     g_csv << '\n';
 }
 
@@ -682,6 +697,8 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
         if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
             !g_config.gearbox.auto_clutch)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
+        if (engine.live && engine.max_rpm > 0.0f && out->pending > 0)
+            hud.match_rpm = engine.gear_rpm[out->pending] / engine.max_rpm;
     }
 
     std::lock_guard lock(g_publish_mutex);
@@ -721,6 +738,7 @@ void tick() {
     const float dt = tick_seconds();
     g_message_age += dt;
     g_match_age += dt;
+    g_money_shift_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
 
@@ -734,6 +752,7 @@ void tick() {
     if (paused) {
         g_message_age -= dt;
         g_match_age -= dt;
+        g_money_shift_age -= dt;
         physics_hook::keep_control();
         publish_hidden();
         return;
@@ -818,6 +837,8 @@ void tick() {
             state.wheel_rpm = engine.wheel_rpm / engine.max_rpm;
             state.engine_simulated = engine.simulated;
             state.engine_died = engine.died;
+            for (int i = 1; i <= trans::kMaxGears; ++i) state.gear_rpm[i] = engine.gear_rpm[i] / engine.max_rpm;
+            state.free_revs = g_config.direct_clutch && g_config.slip_clutch && pad_hook::latest().present;
             if (!g_engine_logged) {
                 g_engine_logged = true;
                 mtlog::writef("Clutch hook is live on this car: %s.", engine_status(engine).c_str());
@@ -836,7 +857,9 @@ void tick() {
             out->shift_light = out->gear > 0 && out->rpm >= g_config.gearbox.shift_light_rpm;
         }
         g_last_engagement = out->engagement;
-        judge_downshift(engine);
+        g_pending = out->pending;
+        judge_shift(engine);
+        notice_money_shift(engine);
         apply_gearbox_output(*out);
     }
     const auto along = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true) : natives::Vec3{};

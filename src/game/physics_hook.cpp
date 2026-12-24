@@ -185,8 +185,10 @@ std::atomic<float> g_simulated_rpm{};
 trans::DownshiftEngine g_downshift; // only touched by the step of the player's own car
 int g_locked_gear{};                // the last one in which engine and wheels turned together
 std::atomic<bool> g_downshifting{};
-std::atomic<std::uint32_t> g_downshifts{};
-std::atomic<float> g_downshift_miss{};
+trans::UpshiftJudge g_upshift;      // only touched by the step of the player's own car
+std::atomic<std::uint32_t> g_shifts{}, g_money_shifts{};
+std::atomic<float> g_shift_miss{};
+std::atomic<float> g_gear_rpm[trans::kMaxGears + 1]{};
 trans::SlideEngine g_slide_engine; // only touched by the step of the player's own car
 std::atomic<bool> g_slide_hold{}, g_slipping{};
 trans::FreeRev g_free_rev;      // only touched by the step of the player's own car
@@ -406,14 +408,24 @@ float driven_rpm(std::uintptr_t gearbox) {
     return std::isfinite(rpm) ? rpm : 0.0f;
 }
 
-// Engine speed the road asks for, whatever the wheels do.
-float road_rpm(std::uintptr_t gearbox) {
+// Engine speed the road asks for with this ratio, whatever the wheels do.
+float road_rpm(float ratio) {
     for (const auto& wheel : g_wheels) {
         const float radius = wheel[2].load(std::memory_order_relaxed);
         if (wheel[0].load(std::memory_order_relaxed) > 0.0f && radius > 0.1f)
-            return std::fabs(g_forward.load(std::memory_order_relaxed) / radius * field(gearbox, kRatio)) * kRpmPerRadian;
+            return std::fabs(g_forward.load(std::memory_order_relaxed) / radius * ratio) * kRpmPerRadian;
     }
     return 0.0f;
+}
+
+// The same in every forward gear, for shifts still to come.
+void note_gears(std::uintptr_t gearbox) {
+    const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
+    const int reverse = integer(gearbox, kReverseGear), count = integer(gearbox, kGearCount);
+    for (int gear = 1; gear <= trans::kMaxGears; ++gear) {
+        const float rpm = ratios && gear > reverse && gear < count ? road_rpm(ratios[gear] * field(gearbox, kFinalDrive)) : 0.0f;
+        g_gear_rpm[gear].store(std::isfinite(rpm) ? rpm : 0.0f, std::memory_order_relaxed);
+    }
 }
 
 // Runs for every simulated vehicle, possibly on several threads: no locks, no allocation.
@@ -441,6 +453,8 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
             g_downshift.release();
             g_slide_engine.release();
             if (g_slip_gearbox != gearbox) g_locked_gear = 0;
+            if (g_locked_gear > 0 && gear > g_locked_gear) g_upshift.arm();
+            else g_upshift.disarm();
             g_slip_gearbox = gearbox;
             g_slip_gear = gear;
         }
@@ -456,7 +470,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         if (slips && g_engine_target) { // they need the engine step to set the engine's speed
             const float throttle_now = g_pedals_known.load(std::memory_order_relaxed)
                 ? g_player_throttle.load(std::memory_order_relaxed) : std::fabs(throttle);
-            launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
+            if (!g_downshift.locking()) launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
                     field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed)},
@@ -468,7 +482,8 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
                         idle_speed * kRpmPerRadian, max_speed * kRpmPerRadian, dt},
                     {g_bite.load(std::memory_order_relaxed), g_downshift_time.load(std::memory_order_relaxed),
                      g_flywheel.load(std::memory_order_relaxed),
-                     {g_rev_rise.load(std::memory_order_relaxed), g_rev_fall.load(std::memory_order_relaxed)}});
+                     {g_rev_rise.load(std::memory_order_relaxed), g_rev_fall.load(std::memory_order_relaxed)},
+                     g_stalling.load(std::memory_order_relaxed)});
             } else {
                 g_downshift.release();
             }
@@ -480,7 +495,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
                     g_drift_momentum.load(std::memory_order_relaxed), limit, throttle_now,
                     g_engine_throttle.load(std::memory_order_relaxed), braking,
                     g_slip.joined() && gear > integer(gearbox, kReverseGear), engine_speed * kRpmPerRadian, driven,
-                    road_rpm(gearbox), max_speed * kRpmPerRadian, dt});
+                    road_rpm(field(gearbox, kRatio)), max_speed * kRpmPerRadian, dt});
             } else {
                 g_slide_engine.release();
             }
@@ -488,24 +503,34 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
             g_launch.release();
             g_downshift.release();
             g_slide_engine.release();
+            g_upshift.disarm();
         }
-        if (down.judged) {
-            g_downshift_miss.store(down.miss, std::memory_order_relaxed);
-            g_downshifts.fetch_add(1, std::memory_order_release);
+        std::optional<float> miss;
+        if (down.judged) miss = down.miss;
+        else if (slips && !launch.active)
+            miss = g_upshift.update(limit, g_bite.load(std::memory_order_relaxed), engine_speed * kRpmPerRadian, wheels,
+                idle_speed * kRpmPerRadian);
+        if (miss) {
+            g_shift_miss.store(*miss, std::memory_order_relaxed);
+            g_shifts.fetch_add(1, std::memory_order_release);
         }
+        if (down.money_shift) g_money_shifts.fetch_add(1, std::memory_order_release);
+        note_gears(gearbox);
         const bool simulated = launch.active || down.active || slide.active;
         g_slide_hold.store(slide.active, std::memory_order_relaxed);
         g_slipping.store(slipping, std::memory_order_relaxed);
         g_downshifting.store(down.active, std::memory_order_relaxed);
         g_simulated_rpm.store(down.active ? down.rpm : slide.active ? slide.rpm : launch.rpm, std::memory_order_relaxed);
         g_simulated.store(simulated, std::memory_order_relaxed);
-        g_died.store(launch.died, std::memory_order_relaxed);
+        g_died.store(launch.died || down.died, std::memory_order_relaxed);
         if (launch.active) {
             g_slip.release();
             engagement = launch.engagement;
         } else if (down.active) {
             g_slip.release();
             engagement = down.engagement;
+            // Or the locked wheels would no longer be held once they turn with the engine, as in a slide below.
+            if (g_downshift.locking()) *reinterpret_cast<std::uint8_t*>(gearbox + kClutchSlipping) = 1;
         } else if (slide.active) {
             engagement = slide.engagement;
             // A stuck clutch only passes the engine's own torque, whatever its engagement. Right after this the
@@ -519,7 +544,8 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         } else {
             g_slip.lock();
         }
-        if (g_slip.joined()) g_locked_gear = gear;
+        // Stalled by a money shift they do not: letting the clutch out again at that speed is another one.
+        if (g_slip.joined() && std::fabs(wheels) <= trans::kOverRev * max_speed * kRpmPerRadian) g_locked_gear = gear;
         g_own_revs.store(slide.active || !g_slip.locked(), std::memory_order_relaxed); // runs before the rev matching in each step
         auto used = direct ? trans::direct_clutch(game, engagement) : trans::limit_clutch(game, limit);
         if (direct && engagement > 1.0f) used = {engagement, engagement, engagement}; // slipping, see SlipClutch
@@ -711,8 +737,10 @@ Engine engine() noexcept {
     if (!e.live) return e;
     e.simulated = g_simulated.load(std::memory_order_relaxed);
     e.downshift = g_downshifting.load(std::memory_order_relaxed);
-    e.downshifts = g_downshifts.load(std::memory_order_acquire);
-    e.downshift_miss = g_downshift_miss.load(std::memory_order_relaxed);
+    e.shifts = g_shifts.load(std::memory_order_acquire);
+    e.shift_miss = g_shift_miss.load(std::memory_order_relaxed);
+    e.money_shifts = g_money_shifts.load(std::memory_order_acquire);
+    for (int i = 1; i <= trans::kMaxGears; ++i) e.gear_rpm[i] = g_gear_rpm[i].load(std::memory_order_relaxed);
     e.slide_hold = g_slide_hold.load(std::memory_order_relaxed);
     e.slipping = g_slipping.load(std::memory_order_relaxed);
     e.died = g_died.load(std::memory_order_relaxed);

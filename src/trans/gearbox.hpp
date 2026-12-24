@@ -23,6 +23,7 @@ struct GearboxConfig {
     float idle_rpm = 0.2f;
     float shift_light_rpm = 0.9f;
     float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
+    bool clutchless_shifts = true;       // without the pedal a gear goes in once the revs match it
 };
 
 struct DriverInput {
@@ -35,6 +36,8 @@ struct DriverInput {
 };
 
 struct VehicleSnapshot {
+    float gear_rpm[kMaxGears + 1]{}; // 0..1 and above: engine speed the road asks for in each gear, 0 when unknown
+    bool free_revs{};      // out of gear only the pedal moves the revs, so the player can match them
     float forward{}; // signed m/s, negative when rolling backwards
     float speed{};         // m/s, magnitude
     float game_rpm{-1.0f}; // 0..1 when the game's RPM field is known, otherwise negative
@@ -44,10 +47,14 @@ struct VehicleSnapshot {
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
 };
 
-enum class Event { None, Shifted, ShiftRefused, TooFastForReverse, Stalled, Started, StartRefused };
+enum class Event { None, Shifted, ShiftRefused, TooFastForReverse, Stalled, Started, StartRefused,
+    OnTheGas,       // it does not come out of gear under load without the clutch
+    TooFastForGear, // the engine cannot turn that fast
+    Ground };       // the revs did not match in time: left in neutral
 
 struct GearboxOutput {
     int gear{kNeutral};
+    int pending{kNeutral};  // a gear that goes in as soon as the revs match, kNeutral for none
     float engagement{1.0f}; // clutch engagement to apply: 0 open .. 1 closed
     float rpm{};            // for the HUD
     bool engine_on{true};
@@ -58,6 +65,10 @@ struct GearboxOutput {
 
 // With auto_clutch: gas above this closes the clutch, and pulling away is helped from here on.
 constexpr float kAutoClutchThrottle = 0.03f;
+
+// Shifting without the pedal: up to this much gas a gear comes out, and the next one has so long to go in.
+constexpr float kClutchlessThrottle = 0.15f;
+constexpr float kClutchlessTime = 0.8f; // seconds
 
 class Gearbox {
 public:
@@ -80,9 +91,17 @@ public:
 
 private:
     Event try_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready);
+    // Shifts without the pedal: is this gear in the reach of the revs, and has it just gone in or been missed?
+    [[nodiscard]] Event try_clutchless(int target, const DriverInput& input, const VehicleSnapshot& vehicle);
+    Event update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready);
+    void forget_pending() noexcept { pending_ = missed_from_ = origin_ = kNeutral; }
 
     GearboxConfig config_;
     int gear_{kNeutral};
+    int pending_{kNeutral};     // the lever pushes against this gear, waiting for the revs
+    int origin_{kNeutral};      // the gear it came out of
+    int missed_from_{kNeutral}; // the same after a miss: the next up or down counts from here
+    float pending_time_{};
     bool stalled_{};
     float lug_timer_{};
     float auto_clutch_timer_{};

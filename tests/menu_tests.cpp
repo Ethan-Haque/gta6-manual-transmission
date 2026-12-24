@@ -79,7 +79,7 @@ TEST(menu_combo_must_be_held_and_does_not_move_the_cursor) {
 TEST(menu_pages_open_and_go_back) {
     Config c = default_config();
     Menu m = opened(c);
-    for (int i = 0; i < 4; ++i) tap(m, c, key(&Input::down));
+    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     CHECK(m.view(c).title == "Driving Feel");
     CHECK_EQ(m.view(c).depth, 1);
@@ -92,7 +92,7 @@ TEST(menu_pages_open_and_go_back) {
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK_NEAR(c.clutch_button_time, Config{}.clutch_button_time, 1e-5f);
     tap(m, c, key(&Input::back));
-    CHECK_EQ(m.view(c).cursor, 4);                  // back where the player was
+    CHECK_EQ(m.view(c).cursor, 5);                  // back where the player was
     tap(m, c, key(&Input::back));
     CHECK(!m.is_open());
 }
@@ -100,7 +100,7 @@ TEST(menu_pages_open_and_go_back) {
 TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
     Config c = default_config();
     Menu m = opened(c);
-    for (int i = 0; i < 4; ++i) tap(m, c, key(&Input::down));
+    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     for (int i = 0; i < 300; ++i) m.update(key(&Input::right), kFrame, true, c);
     CHECK_NEAR(c.clutch_button_time, 0.5f, 1e-5f);
@@ -111,7 +111,7 @@ TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
 TEST(menu_has_the_downshift_settings) {
     Config c = default_config();
     Menu m = opened(c);
-    for (int i = 0; i < 4; ++i) tap(m, c, key(&Input::down));
+    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     while (m.view(c).cursor < 5) tap(m, c, key(&Input::down));
     CHECK(m.view(c).rows[5].label == "Downshift Drag");

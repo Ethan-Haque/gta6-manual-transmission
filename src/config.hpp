@@ -98,7 +98,7 @@ struct HudConfig {
     float y = 0.78f;
     float scale = 1.0f;
     bool mph = false;
-    bool shift_notice = true; // lights up the gauge after a downshift: how well the revs matched
+    bool shift_notice = true; // lights up the gauge after a shift: how well the revs matched
     float hdr_nits = 150.0f; // brightness of white on an HDR display
 };
 

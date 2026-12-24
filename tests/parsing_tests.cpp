@@ -213,3 +213,10 @@ TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
     CHECK_NEAR(chosen.rev_rise_time, 0.3f, 1e-6f);
     CHECK_NEAR(chosen.rev_fall_time, 1.0f, 1e-6f);
 }
+
+TEST(clutchless_setting_round_trips) {
+    CHECK(default_config().gearbox.clutchless_shifts);
+    auto config = default_config();
+    config.gearbox.clutchless_shifts = false;
+    CHECK(!parse_config(serialize_config(config)).gearbox.clutchless_shifts);
+}

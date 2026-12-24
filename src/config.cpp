@@ -140,6 +140,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.top_gear = doc.get_int("gearbox", "default_top_gear", g.top_gear);
     g.auto_clutch = doc.get_bool("gearbox", "auto_clutch", g.auto_clutch);
     g.stalling = doc.get_bool("gearbox", "stalling", g.stalling);
+    g.clutchless_shifts = doc.get_bool("gearbox", "clutchless_shifts", g.clutchless_shifts);
     g.clutch_shift_threshold = doc.get_float("gearbox", "clutch_shift_threshold", g.clutch_shift_threshold);
     g.stall_engagement = doc.get_float("gearbox", "stall_engagement", g.stall_engagement);
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
@@ -285,6 +286,7 @@ std::string serialize_config(const Config& c) {
       << "default_top_gear = " << g.top_gear << "      ; used until drivetrain.top_gear is known\n"
       << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; a sequential box: no clutch, no stalling\n"
       << "stalling = " << (g.stalling ? "true" : "false") << "\n"
+      << "clutchless_shifts = " << (g.clutchless_shifts ? "true" : "false") << "  ; off the gas, a gear goes in without the clutch once the revs match it\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
       << "stall_rpm = " << number(g.stall_rpm) << "      ; stall_rpm and stall_time: only without the clutch hook or slip_clutch"
@@ -370,7 +372,7 @@ std::string serialize_config(const Config& c) {
       << "y = " << number(c.hud.y) << "\n"
       << "scale = " << number(c.hud.scale) << "\n"
       << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
-      << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a downshift: green matched, blue revs too low, orange too high\n"
+      << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a shift: green matched, blue revs too low, orange too high\n"
       << "hdr_nits = " << number(c.hud.hdr_nits) << " ; brightness of white with HDR on\n";
     return o.str();
 }

@@ -184,7 +184,7 @@ int main(int argc, char** argv) {
             };
             tap(&menu::Input::open_key);
             for (int i = 0; i < index; ++i) tap(&menu::Input::down);
-            if (index >= 4) { tap(&menu::Input::select); tap(&menu::Input::down); }
+            if (index >= 5) { tap(&menu::Input::select); tap(&menu::Input::down); }
             auto view = m.view(c);
             view.pad = pad;
             menu_view::Animation menu_animation;
@@ -196,9 +196,9 @@ int main(int argc, char** argv) {
         };
     };
     ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page(0, false));
-    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page(4, true));
-    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(5, true));
-    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(6, false));
+    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page(5, true));
+    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(6, true));
+    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
         menu_view::draw_hint("Press F4, or hold RB + D-pad down, to set up Manual Transmission.", 1.0f);
     });

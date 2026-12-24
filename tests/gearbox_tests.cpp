@@ -412,3 +412,120 @@ TEST(sequential_ignores_the_clutch_button) {
     in.clutch_pedal = 1.0f;
     CHECK_NEAR(box.update(1.0f / 60.0f, in, rolling(10.0f, 0.5f)).engagement, 1.0f, 1e-6f);
 }
+
+namespace {
+// Rolling at a speed that asks for 0.6 of the revs in third.
+VehicleSnapshot rolling(float rpm) {
+    VehicleSnapshot v = at(20);
+    v.forward = 20;
+    v.free_revs = true;
+    v.game_rpm = rpm;
+    v.game_top_gear = 5;
+    const float asked[]{0.0f, 1.6f, 0.9f, 0.6f, 0.45f, 0.35f};
+    for (int i = 0; i < 6; ++i) v.gear_rpm[i] = asked[i];
+    return v;
+}
+
+Gearbox in_third(GearboxConfig config = {}) {
+    Gearbox box(config);
+    box.reset();
+    for (int i = 0; i < 3; ++i) box.update(kDt, up(), rolling(0.6f));
+    for (int i = 0; i < 20; ++i) box.update(kDt, {}, rolling(0.6f)); // the clutch is long up
+    return box;
+}
+} // namespace
+
+TEST(clutchless_upshift_goes_in_when_the_revs_have_fallen) {
+    auto box = in_third();
+    auto out = box.update(kDt, up(0.0f), rolling(0.6f));
+    CHECK_EQ(out.gear, kNeutral);
+    CHECK_EQ(out.pending, 4);
+    CHECK_NEAR(out.engagement, 0.0f, 1e-6f);
+    CHECK_EQ(box.update(kDt, {}, rolling(0.56f)).gear, kNeutral);
+    out = box.update(kDt, {}, rolling(0.52f));
+    CHECK_EQ(out.event, Event::Shifted);
+    CHECK_EQ(out.gear, 4);
+    CHECK_EQ(out.pending, kNeutral);
+    CHECK_NEAR(out.engagement, 1.0f, 1e-6f);
+}
+
+TEST(clutchless_downshift_needs_a_blip) {
+    auto box = in_third();
+    CHECK_EQ(box.update(kDt, down(0.0f), rolling(0.6f)).pending, 2);
+    DriverInput gas;
+    gas.throttle = 1.0f;
+    CHECK_EQ(box.update(kDt, gas, rolling(0.75f)).gear, kNeutral);
+    CHECK_EQ(box.update(kDt, gas, rolling(0.85f)).gear, 2);
+}
+
+TEST(missed_clutchless_shift_grinds_and_the_next_one_counts_from_the_old_gear) {
+    for (const bool upwards : {true, false}) {
+        auto box = in_third();
+        box.update(kDt, down(0.0f), rolling(0.6f));
+        int ground = 0;
+        for (int i = 0; i < 90; ++i) ground += box.update(kDt, {}, rolling(0.3f)).event == Event::Ground;
+        CHECK_EQ(ground, 1);
+        CHECK_EQ(box.gear(), kNeutral);
+        CHECK_EQ(box.update(kDt, upwards ? up() : down(), rolling(0.3f)).gear, upwards ? 4 : 2);
+    }
+}
+
+TEST(pressing_the_clutch_helps_a_pending_gear_in) {
+    auto box = in_third();
+    box.update(kDt, down(0.0f), rolling(0.6f));
+    CHECK_EQ(box.update(kDt, clutch_in(), rolling(0.6f)).gear, 2);
+}
+
+TEST(neutral_cancels_a_pending_gear) {
+    auto box = in_third();
+    box.update(kDt, down(0.0f), rolling(0.6f));
+    DriverInput n;
+    n.neutral = true;
+    CHECK_EQ(box.update(kDt, n, rolling(0.6f)).pending, kNeutral);
+    CHECK_EQ(box.update(kDt, {}, rolling(0.9f)).gear, kNeutral);
+    CHECK_EQ(box.update(kDt, up(), rolling(0.9f)).gear, 1); // a real neutral again
+}
+
+TEST(clutchless_shifts_are_refused_when_they_cannot_work) {
+    auto box = in_third();
+    auto gas = up(0.0f);
+    gas.throttle = 0.8f;
+    CHECK_EQ(box.update(kDt, gas, rolling(0.6f)).event, Event::OnTheGas);
+    CHECK_EQ(box.gear(), 3);
+    auto fast = rolling(0.6f);
+    fast.gear_rpm[2] = 1.05f;
+    CHECK_EQ(box.update(kDt, down(0.0f), fast).event, Event::TooFastForGear);
+    auto fixed = rolling(0.6f);
+    fixed.free_revs = false; // the game works the revs
+    CHECK_EQ(box.update(kDt, up(0.0f), fixed).event, Event::ShiftRefused);
+    CHECK_EQ(box.gear(), 3);
+    GearboxConfig off;
+    off.clutchless_shifts = false;
+    auto strict = in_third(off);
+    CHECK_EQ(strict.update(kDt, up(0.0f), rolling(0.6f)).event, Event::ShiftRefused);
+
+    Gearbox standing;
+    standing.reset();
+    auto still = at(0);
+    still.free_revs = true;
+    still.game_rpm = 0.15f;
+    CHECK_EQ(standing.update(kDt, up(0.0f), still).event, Event::ShiftRefused);
+    CHECK_EQ(standing.update(kDt, down(0.0f), still).event, Event::ShiftRefused); // reverse
+}
+
+TEST(only_the_clutch_pedal_allows_a_money_shift) {
+    GearboxConfig config;
+    auto box = in_third(config);
+    auto fast = rolling(0.9f);
+    fast.gear_rpm[2] = 1.4f;
+    CHECK_EQ(box.update(kDt, down(), fast).gear, 2);
+    config.auto_clutch = true;
+    Gearbox sequential(config);
+    sequential.reset();
+    for (int i = 0; i < 6; ++i) sequential.update(kDt, up(0.0f), rolling(0.6f));
+    const int before = sequential.gear();
+    fast.gear_rpm[before - 1] = 1.4f;
+    const auto out = sequential.update(kDt, down(0.0f), fast);
+    CHECK_EQ(out.event, Event::TooFastForGear);
+    CHECK_EQ(out.gear, before);
+}

@@ -74,9 +74,12 @@ Page main_page(const Config& config) {
         [](Config& c) -> bool& { return c.gearbox.stalling; }));
     page.items.push_back(toggle("Launch Assist", "Off: let the clutch out too fast and the engine dies, even with gas. On: some gas is enough.",
         [](Config& c) -> bool& { return c.launch_assist; }));
+    page.items.push_back(toggle("Clutchless Shifts", "Off the gas, shift without the clutch: the gear goes in when the revs match. Blip to shift down.",
+        [](Config& c) -> bool& { return c.gearbox.clutchless_shifts; }));
     page.items[1].dim = off;
     const auto no_clutch = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch; };
     page.items[2].dim = no_clutch;
+    page.items[4].dim = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch || !c.direct_clutch || !c.slip_clutch; };
     page.items[3].dim = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch || !c.gearbox.stalling; };
     page.items.push_back(link("Driving Feel", "How the clutch, engine and sound respond.", kFeel));
     page.items.push_back(link("Gauge", "The rev counter shown while you drive.", kHud));
@@ -145,7 +148,7 @@ Page hud_page() {
     page.items.push_back(std::move(position));
     page.items.push_back(toggle("Speed", "Unit of the speed on the gauge.",
         [](Config& c) -> bool& { return c.hud.mph; }, "mph", "km/h"));
-    page.items.push_back(toggle("Match Colour", "Lights up the gauge after a downshift. Green: matched. Blue: revs too low. Orange: too high.",
+    page.items.push_back(toggle("Match Colour", "Lights up the gauge after a shift. Green: matched. Blue: revs too low. Orange: too high.",
         [](Config& c) -> bool& { return c.hud.shift_notice; }));
     const auto off = [](const Config& c) { return !c.hud.enabled; };
     for (std::size_t i = 1; i < page.items.size(); ++i) page.items[i].dim = off;

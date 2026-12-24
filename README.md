@@ -74,8 +74,8 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
   stalls, the car waits in gear until you give gas, and LB and D-pad right stay the game's. The rest of this
   list is about the manual clutch.
 - With the phone out all buttons are the phone's, and the gear stays as it is.
-- Shifting into a gear needs the clutch. Dropping into neutral
-  doesn't. Reverse goes in below about 16 km/h (`reverse_max_speed`), also while still rolling forwards.
+- Shifting into a gear needs the clutch, or matching revs. Dropping into neutral
+  needs neither. Reverse goes in below about 16 km/h (`reverse_max_speed`), also while still rolling forwards.
 - Pulling away, the clutch loads the engine as in a real car. Let it out without gas and the car
   lurches, the revs drop and the engine **stalls**. With gas, the pull follows the pedal; rev first for
   a harder launch. With a little gas, or some revs before letting go, the clutch is slipped for you as
@@ -102,6 +102,14 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 - Lifting off in a drift, the revs and the wheelspin fade instead of dying at once, so you have time to catch it or
   shift. `drift_momentum` in `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either
   brake or the clutch ends it, and driving straight is not affected.
+- A gear far too low for your speed is a **money shift**: the driven wheels lock and the engine stalls. Press the
+  clutch at once to save it. Nothing breaks for good. With the automatic clutch such a gear is refused, and with
+  stalling off the wheels only lock for a moment.
+- Without the clutch, lift off the gas and shift: the car drops into neutral, and the gear goes in once the revs match it
+  (the mark on the gauge). Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you
+  stay in neutral, and the next shift counts from the gear you came from. `clutchless_shifts = false` in `[gearbox]`
+  turns this off.
+- Upshifts light the gauge as well: orange means the clutch came in before the revs had fallen. It has no other effect.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the

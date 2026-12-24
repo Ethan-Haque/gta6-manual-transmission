@@ -16,7 +16,7 @@ namespace mod {
 
 const char* field_name(Field field); // as in mt.ini
 
-// How well the revs of a downshift matched.
+// How well the revs of a shift matched.
 enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
 
 struct HudState {
@@ -34,7 +34,7 @@ struct HudState {
     bool shift_light{};
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
-    Match match{Match::None}; // of the last downshift
+    Match match{Match::None}; // of the last shift
     float match_age{99.0f};
     menu::View menu;
     bool status_card{};       // a mapping, test or recording is running

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/memory.hpp"
+#include "trans/gearbox.hpp"
 
 #include <cstdint>
 
@@ -41,8 +42,10 @@ struct Engine {
     bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
     bool died{};           // and it has: switch the engine off
     bool downshift{};      // simulated because of a downshift, see trans::DownshiftEngine
-    std::uint32_t downshifts{}; // judged so far
-    float downshift_miss{};     // of the last one: revs above (positive) or below the wheels, rpm
+    std::uint32_t shifts{};     // made with the clutch and judged so far
+    float shift_miss{};         // of the last one: revs above (positive) or below the wheels, rpm
+    std::uint32_t money_shifts{}; // so far
+    float gear_rpm[trans::kMaxGears + 1]{}; // engine speed the road asks for in each forward gear, 0 for none
     bool slide_hold{};          // simulated to keep a drift alive, see trans::SlideEngine
     bool slipping{};            // the game slips the clutch
     float drive[3]{}; // what the clutch gives the wheels: torque, inertia, limit of their acceleration

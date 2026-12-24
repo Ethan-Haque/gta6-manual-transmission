@@ -129,7 +129,7 @@ matching cuts the throttle to the wheels' speed. The mod keeps the raised engage
 The clutch torque (`0x51999D0`) depends on that flag. Set: engagement x peak torque towards the engine's speed. Clear:
 only the engine's own torque, whatever the engagement, so an engine speed the mod sets does not reach the wheels.
 `0x519C6A0` updates it right after the clutch step: set, it stays set while the speeds differ or the torque is too
-much; clear, only too much torque sets it. To hold the wheels at a simulated speed the mod sets it in the clutch step.
+much; clear, only too much torque sets it. To hold the wheels (in a slide, or locked by a money shift) at a simulated speed the mod sets it in the clutch step.
 
 The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is at `+0x2A8`):
 
