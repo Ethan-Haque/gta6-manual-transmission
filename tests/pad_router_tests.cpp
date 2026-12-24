@@ -184,7 +184,7 @@ TEST(both_keys_at_a_standstill_only_spin_the_wheels_if_burnouts_are_on) {
 }
 
 TEST(pengvin_stage_is_read_and_kept_in_range) {
-    CHECK_EQ(parse_config("").pengvin_stage, 1);
+    CHECK_EQ(parse_config("").pengvin_stage, kPengvinStages);
     CHECK_EQ(parse_config("[pengvin]\nstage = 3\n").pengvin_stage, 3);
     CHECK_EQ(parse_config("[pengvin]\nstage = 9\n").pengvin_stage, kPengvinStages);
     CHECK_EQ(parse_config("[pengvin]\nstage = 0\n").pengvin_stage, 1);
@@ -198,6 +198,6 @@ TEST(pengvin_leaves_e_and_q_to_the_game) {
     use_native_keyboard(false);
     CHECK_EQ(keys::format_list(b.shift_up), std::string("WHEEL_UP, PAD_B"));
     CHECK_EQ(keys::format_list(b.shift_down), std::string("WHEEL_DOWN, PAD_X"));
-    CHECK(text.find("[pengvin]\nstage = 1") != std::string::npos);
+    CHECK(text.find("[pengvin]\nstage = 4") != std::string::npos);
     CHECK(keys::format_list(default_config().bindings.shift_up) != keys::format_list(b.shift_up));
 }

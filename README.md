@@ -14,8 +14,8 @@ These programs ("runners") all run that image:
 | VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested, the main one for development |
 | LARP (larp-amd) | `larp.exe` | `install_mod` or `mt-inject` | tested (4.6.1) |
 | LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mt-inject` | tested (0.8.1); for the keyboard see below |
-| VIctory Bogdy | `victory-amd.exe` | `install_mod` or `mt-inject` | tested with the keyboard (2.7) |
-| PengVIn (Linux) | | see [PengVIn](#pengvin-linux) | experimental, not yet tested in the game |
+| VIctory Bogdy | `victory-amd.exe` | `install_mod` or `mt-inject` | tested with the keyboard (2.7, 3.1.1) |
+| PengVIn (Linux) | | see [PengVIn](#pengvin-linux) | tested |
 
 LMB gives gas and brakes with the mouse buttons by default. For W and S, turn on **Keyboard driving** in its settings and restart the
 game: the mod takes W for the gas.
@@ -167,8 +167,6 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
 
 ## PengVIn (Linux)
 
-**Experimental: it passes its tests in a make-believe PengVIn, but nobody has driven with it in the game yet.**
-
 PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it. It needs a PengVIn with
 mod interface 1.2 or newer, and glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Arch).
 
@@ -185,8 +183,10 @@ cmake --install build --prefix dist
    off there.
 2. Start the game and get in a car. `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder;
    PengVIn's own log of the mod is `.pengvin/logs/gta6-manual-transmission.log`.
-3. The mod starts at stage 1 and does nothing but look. If `mt.log` says `Object found, drivetrain found`, close the game, set
-   `stage = 2` under `[pengvin]` in `mt.ini`, and go on like that:
+3. Open the menu with **F4** or **RB + D-pad down** and set **Manual Transmission** to On.
+
+If something goes wrong, for example after an update of PengVIn, set `stage` under `[pengvin]` in `mt.ini` lower to find the part
+that does it, and restart the game. The default is 4, everything:
 
 | `stage` | What is on |
 |---|---|
