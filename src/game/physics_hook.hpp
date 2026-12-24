@@ -40,6 +40,9 @@ struct Engine {
     Wheel wheels[kWheels]{};
     bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
     bool died{};           // and it has: switch the engine off
+    bool downshift{};      // simulated because of a downshift, see trans::DownshiftEngine
+    std::uint32_t downshifts{}; // judged so far
+    float downshift_miss{};     // of the last one: revs above (positive) or below the wheels, rpm
     float drive[3]{}; // what the clutch gives the wheels: torque, inertia, limit of their acceleration
     std::uint32_t steps{}; // physics steps seen for the player's cars
 };
@@ -66,9 +69,10 @@ struct Control {
     float engine_inertia{0.25f};
     float stall_lurch{1.0f};
     bool rolling_against{};     // the car rolls against the selected gear
-    float rev_rise_time{0.3f};  // free revs, idle to limiter and back, in seconds
-    float rev_fall_time{1.2f};
+    float rev_rise_time{0.5f};  // free revs, idle to limiter and back, in seconds
+    float rev_fall_time{0.9f};
     float flywheel{1.0f};       // how much heavier the engine feels when the clutch drags it up
+    float downshift_time{0.4f}; // seconds the clutch takes to drag it up 2000 rpm after a downshift
     float coast_sound{};        // load the engine sound hears off the throttle, 0 for the game's own
     bool pedals_known{};        // the player's own pedals follow
     float player_throttle{};

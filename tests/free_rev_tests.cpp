@@ -21,9 +21,9 @@ float time_to(float from, float goal, float throttle, float dt) {
 
 TEST(free_revs_follow_the_pedal) {
     for (const float dt : {1.0f / 40.0f, 1.0f / 130.0f}) {
-        CHECK_NEAR(time_to(1000.0f, 5990.0f, 1.0f, dt), 0.3f, 0.03f);
-        CHECK(time_to(2500.0f, 5000.0f, 1.0f, dt) < 0.2f); // a blip for a downshift
-        CHECK_NEAR(time_to(6000.0f, 1010.0f, 0.0f, dt), 1.2f, 0.2f);
+        CHECK_NEAR(time_to(1000.0f, 5990.0f, 1.0f, dt), 0.5f, 0.04f);
+        CHECK(time_to(2500.0f, 5000.0f, 1.0f, dt) < 0.3f); // a blip for a downshift
+        CHECK_NEAR(time_to(6000.0f, 1010.0f, 0.0f, dt), 0.9f, 0.15f);
     }
 }
 

@@ -99,6 +99,7 @@ struct HudConfig {
     float y = 0.78f;
     float scale = 1.0f;
     bool mph = false;
+    bool shift_notice = true; // lights up the gauge after a downshift: how well the revs matched
     float hdr_nits = 150.0f; // brightness of white on an HDR display
 };
 
@@ -112,11 +113,12 @@ struct Config {
     float clutch_bite = 0.15f; // [engine] pedal travel before the clutch grips
     float clutch_sync_time = 0.15f; // [engine] seconds to pull a 2000 rpm mismatch together
     float flywheel = 2.5f;     // [engine] how hard a downshift without a blip hits, 1: as the game
+    float downshift_time = 0.4f; // [engine] seconds the clutch takes to drag the revs up 2000 rpm after a downshift
     float engine_inertia = 0.25f; // [engine] kg m2; heavier: a longer lurch, harder to stall
     float stall_lurch = 3.0f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
     bool launch_assist = true; // [engine] with gas, the clutch slips as softly as the engine needs
-    float rev_rise_time = 0.3f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
-    float rev_fall_time = 1.2f; // [engine] and back to idle
+    float rev_rise_time = 0.5f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
+    float rev_fall_time = 0.9f; // [engine] and back to idle
     float coast_sound = 0.5f;  // [engine] load the engine sound hears off the throttle, 0..1
     bool hold_gear = true;     // [engine] leave out the game's automatic shifts
     bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills

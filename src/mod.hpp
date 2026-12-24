@@ -18,6 +18,9 @@ enum class Field { Gear, NextGear, Rpm, Clutch, TopGear, Throttle };
 constexpr int kFieldCount = 6;
 const char* field_name(Field field);
 
+// How well the revs of a downshift matched.
+enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
+
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
     bool manual_enabled{};
@@ -33,6 +36,8 @@ struct HudState {
     bool shift_light{};
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
+    Match match{Match::None}; // of the last downshift
+    float match_age{99.0f};
     menu::View menu;
     std::string hint;         // tip about the menu, empty for none
     std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
@@ -94,7 +99,7 @@ void clear_field(Field field);
 void reload_config();
 struct Feel {
     float clutch_button_time{}, clutch_sync_time{}, flywheel{}, rev_rise_time{}, rev_fall_time{}, coast_sound{},
-        engine_inertia{}, stall_lurch{};
+        engine_inertia{}, stall_lurch{}, downshift_time{};
 };
 void set_feel(const Feel& feel, bool save); // applies at once
 // Auto-mapping: record while the player drives on the game's automatic box, then apply.

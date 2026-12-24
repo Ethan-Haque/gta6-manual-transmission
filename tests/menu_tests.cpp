@@ -108,6 +108,28 @@ TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
     CHECK_NEAR(c.clutch_button_time, 0.0f, 1e-5f);
 }
 
+TEST(menu_has_the_downshift_settings) {
+    Config c = default_config();
+    Menu m = opened(c);
+    for (int i = 0; i < 4; ++i) tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::select));
+    while (m.view(c).cursor < 5) tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[5].label == "Downshift Drag");
+    tap(m, c, key(&Input::right));
+    CHECK_NEAR(c.downshift_time, 0.45f, 1e-5f);
+    tap(m, c, key(&Input::up));
+    while (m.view(c).cursor > 0) tap(m, c, key(&Input::up));
+    tap(m, c, key(&Input::up)); // the reset
+    tap(m, c, key(&Input::select));
+    CHECK_NEAR(c.downshift_time, Config{}.downshift_time, 1e-5f);
+    tap(m, c, key(&Input::back));
+    tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::select));
+    tap(m, c, key(&Input::up)); // the last one on the gauge page
+    CHECK(tap(m, c, key(&Input::select)).changed);
+    CHECK(!c.hud.shift_notice);
+}
+
 TEST(menu_keeps_the_closing_button_until_it_is_let_go) {
     Config c = default_config();
     Menu m;

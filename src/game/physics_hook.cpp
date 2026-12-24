@@ -3,6 +3,7 @@
 #include "core/log.hpp"
 #include "game/game_state.hpp"
 #include "trans/clutch.hpp"
+#include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/engine_sound.hpp"
 #include "trans/free_rev.hpp"
@@ -142,7 +143,7 @@ std::atomic<std::uint32_t> g_in_flight{};
 std::atomic<std::uintptr_t> g_gearbox{};
 std::atomic<float> g_limit{1.0f};
 std::atomic<bool> g_direct{}, g_slip_wanted{};
-std::atomic<float> g_bite{}, g_sync_time{}, g_coast_sound{}, g_rev_rise{0.3f}, g_rev_fall{1.2f}, g_flywheel{1.0f};
+std::atomic<float> g_bite{}, g_sync_time{}, g_coast_sound{}, g_rev_rise{0.5f}, g_rev_fall{0.9f}, g_flywheel{1.0f}, g_downshift_time{0.4f};
 std::atomic<bool> g_stalling{}, g_launch_assist{}, g_rolling_against{};
 std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1.0f};
 std::atomic<std::uint32_t> g_vehicle_handle{};
@@ -179,6 +180,11 @@ std::atomic<bool> g_open{};     // it is fully open: only the pedal moves the re
 trans::LaunchEngine g_launch;   // only touched by the step of the player's own car
 std::atomic<bool> g_simulated{}, g_died{};
 std::atomic<float> g_simulated_rpm{};
+trans::DownshiftEngine g_downshift; // only touched by the step of the player's own car
+int g_locked_gear{};                // the last one in which engine and wheels turned together
+std::atomic<bool> g_downshifting{};
+std::atomic<std::uint32_t> g_downshifts{};
+std::atomic<float> g_downshift_miss{};
 trans::FreeRev g_free_rev;      // only touched by the step of the player's own car
 
 // Only touched by the sound update of the player's own car.
@@ -366,7 +372,10 @@ void sound_state_hook(std::uintptr_t sound, std::uintptr_t state) {
             *reinterpret_cast<std::uint8_t*>(sound + kSoundThrottleFilter) |= kFilterSkip;
         }
         const bool engine_on = *reinterpret_cast<const std::uint8_t*>(state + kSoundEngineOn) != 0;
-        if (engine_on && g_open.load(std::memory_order_relaxed) && g_pedals_known.load(std::memory_order_relaxed)) {
+        // Gas while the clutch comes in after a downshift is heard too; without it the engine is dragged along.
+        const bool blip = g_downshifting.load(std::memory_order_relaxed) &&
+            g_player_throttle.load(std::memory_order_relaxed) > trans::kPedalReleased;
+        if (engine_on && (blip || g_open.load(std::memory_order_relaxed)) && g_pedals_known.load(std::memory_order_relaxed)) {
             field(state, kSoundThrottle) = field(state, kSoundThrottle2) = g_player_throttle.load(std::memory_order_relaxed);
             g_coast.reset();
         } else if (engine_on) {
@@ -415,13 +424,16 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         if (g_slip_gearbox != gearbox || g_slip_gear != gear) { // another gear: the speeds differ again
             g_slip.release();
             g_launch.release();
+            g_downshift.release();
+            if (g_slip_gearbox != gearbox) g_locked_gear = 0;
             g_slip_gearbox = gearbox;
             g_slip_gear = gear;
         }
         float engagement = limit;
         const bool slips = direct && g_slip_wanted.load(std::memory_order_relaxed);
         trans::LaunchOutput launch;
-        if (slips && g_engine_target) { // it needs the engine step to set the engine's speed
+        trans::DownshiftOutput down;
+        if (slips && g_engine_target) { // they need the engine step to set the engine's speed
             const float throttle_now = g_pedals_known.load(std::memory_order_relaxed)
                 ? g_player_throttle.load(std::memory_order_relaxed) : std::fabs(throttle);
             launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
@@ -431,17 +443,36 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
                  g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
+            if (!launch.active && !launch.met && gear > integer(gearbox, kReverseGear) && gear < g_locked_gear) {
+                down = g_downshift.update({limit, throttle_now, engine_speed * kRpmPerRadian, wheel_speed * kRpmPerRadian,
+                        idle_speed * kRpmPerRadian, max_speed * kRpmPerRadian, dt},
+                    {g_bite.load(std::memory_order_relaxed), g_downshift_time.load(std::memory_order_relaxed),
+                     g_flywheel.load(std::memory_order_relaxed),
+                     {g_rev_rise.load(std::memory_order_relaxed), g_rev_fall.load(std::memory_order_relaxed)}});
+            } else {
+                g_downshift.release();
+            }
         } else {
             g_launch.release();
+            g_downshift.release();
         }
-        g_simulated_rpm.store(launch.rpm, std::memory_order_relaxed);
-        g_simulated.store(launch.active, std::memory_order_relaxed);
+        if (down.judged) {
+            g_downshift_miss.store(down.miss, std::memory_order_relaxed);
+            g_downshifts.fetch_add(1, std::memory_order_release);
+        }
+        const bool simulated = launch.active || down.active;
+        g_downshifting.store(down.active, std::memory_order_relaxed);
+        g_simulated_rpm.store(down.active ? down.rpm : launch.rpm, std::memory_order_relaxed);
+        g_simulated.store(simulated, std::memory_order_relaxed);
         g_died.store(launch.died, std::memory_order_relaxed);
         if (launch.active) {
             g_slip.release();
             engagement = launch.engagement;
+        } else if (down.active) {
+            g_slip.release();
+            engagement = down.engagement;
         } else if (slips) {
-            if (launch.met) g_slip.lock();
+            if (launch.met || down.met) g_slip.lock();
             engagement = g_slip.update({limit, engine_speed * kRpmPerRadian, wheel_speed * kRpmPerRadian,
                                         max_speed * kRpmPerRadian, dt,
                                         *reinterpret_cast<const std::uint8_t*>(gearbox + kClutchSlipping) == 0},
@@ -449,10 +480,11 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         } else {
             g_slip.lock();
         }
+        if (g_slip.locked()) g_locked_gear = gear;
         g_own_revs.store(!g_slip.locked(), std::memory_order_relaxed); // runs before the rev matching in each step
         auto used = direct ? trans::direct_clutch(game, engagement) : trans::limit_clutch(game, limit);
         if (direct && engagement > 1.0f) used = {engagement, engagement, engagement}; // slipping, see SlipClutch
-        g_open.store(direct && !launch.active && used.smooth <= 0.0f, std::memory_order_relaxed);
+        g_open.store(direct && !simulated && used.smooth <= 0.0f, std::memory_order_relaxed);
         if (direct || limit < 0.999f) {
             g_game_target.store(game.target, std::memory_order_relaxed);
             g_changed.store(gearbox, std::memory_order_release);
@@ -460,7 +492,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
             field(gearbox, kClutchSmooth) = used.smooth;
             field(gearbox, kClutchTarget) = used.target;
         }
-        g_rpm.store(launch.active ? launch.rpm : engine_speed * kRpmPerRadian, std::memory_order_relaxed);
+        g_rpm.store(simulated ? g_simulated_rpm.load(std::memory_order_relaxed) : engine_speed * kRpmPerRadian, std::memory_order_relaxed);
         g_idle.store(idle_speed * kRpmPerRadian, std::memory_order_relaxed);
         g_max.store(max_speed * kRpmPerRadian, std::memory_order_relaxed);
         g_wheel.store(wheel_speed * kRpmPerRadian, std::memory_order_relaxed);
@@ -609,6 +641,7 @@ void set_control(const Control& control) noexcept {
     g_rev_rise.store(control.rev_rise_time, std::memory_order_relaxed);
     g_rev_fall.store(control.rev_fall_time, std::memory_order_relaxed);
     g_flywheel.store(control.flywheel, std::memory_order_relaxed);
+    g_downshift_time.store(control.downshift_time, std::memory_order_relaxed);
     std::uint32_t handle{};
     if (control.component && control.vehicle) memory::read(control.vehicle + kEntityHandle, handle);
     g_vehicle_handle.store(handle, std::memory_order_relaxed);
@@ -635,6 +668,9 @@ Engine engine() noexcept {
     e.steps = g_steps.load(std::memory_order_relaxed);
     if (!e.live) return e;
     e.simulated = g_simulated.load(std::memory_order_relaxed);
+    e.downshift = g_downshifting.load(std::memory_order_relaxed);
+    e.downshifts = g_downshifts.load(std::memory_order_acquire);
+    e.downshift_miss = g_downshift_miss.load(std::memory_order_relaxed);
     e.died = g_died.load(std::memory_order_relaxed);
     e.rpm = g_rpm.load(std::memory_order_relaxed);
     e.idle_rpm = g_idle.load(std::memory_order_relaxed);

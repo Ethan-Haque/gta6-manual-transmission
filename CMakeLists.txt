@@ -113,6 +113,7 @@ add_executable(mt_tests
     tests/probe_tests.cpp
     tests/clutch_tests.cpp
     tests/launch_tests.cpp
+    tests/downshift_tests.cpp
     tests/engine_sound_tests.cpp
     tests/free_rev_tests.cpp
     tests/drive_input_tests.cpp

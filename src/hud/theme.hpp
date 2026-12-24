@@ -3,12 +3,16 @@
 #include <imgui.h>
 
 // Shared look of the HUD and the setup panel: white and grey on dark glass, red only for the
-// redline, the shift point, a stall and other problems.
+// redline, the shift point, a stall and other problems. The other colours only light up the gauge after a
+// downshift.
 namespace theme {
 
 constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kGrey = IM_COL32(178, 182, 188, 255);
 constexpr ImU32 kRed = IM_COL32(255, 69, 64, 255);
+constexpr ImU32 kMatched = IM_COL32(40, 230, 120, 255);
+constexpr ImU32 kRevsLow = IM_COL32(50, 140, 255, 255);
+constexpr ImU32 kRevsHigh = IM_COL32(255, 145, 20, 255);
 constexpr ImU32 kGlass = IM_COL32(12, 13, 15, 178);
 
 // Text sizes are baked for the current window, so each is drawn 1:1 and stays sharp.

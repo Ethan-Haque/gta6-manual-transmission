@@ -127,6 +127,8 @@ Page feel_page() {
         [](Config& c) -> float& { return c.engine_inertia; }, 0.1f, 0.8f, 0.05f, "%.2f"));
     items.push_back(slider("Downshift Kick", "How hard a downshift without a throttle blip hits.",
         [](Config& c) -> float& { return c.flywheel; }, 1.0f, 5.0f, 0.5f, "%.1f"));
+    items.push_back(slider("Downshift Drag", "Seconds the revs take to be dragged up after a downshift without a blip.",
+        [](Config& c) -> float& { return c.downshift_time; }, 0.1f, 0.8f, 0.05f, "%.2f s"));
     items.push_back(slider("Revs Rise", "Seconds from idle to the limiter in neutral.",
         [](Config& c) -> float& { return c.rev_rise_time; }, 0.1f, 1.0f, 0.05f, "%.2f s"));
     items.push_back(slider("Revs Fall", "Seconds back to idle off the gas in neutral.",
@@ -142,6 +144,7 @@ Page feel_page() {
         c.stall_lurch = d.stall_lurch;
         c.engine_inertia = d.engine_inertia;
         c.flywheel = d.flywheel;
+        c.downshift_time = d.downshift_time;
         c.rev_rise_time = d.rev_rise_time;
         c.rev_fall_time = d.rev_fall_time;
         c.coast_sound = d.coast_sound;
@@ -167,6 +170,8 @@ Page hud_page() {
     page.items.push_back(std::move(position));
     page.items.push_back(toggle("Speed", "Unit of the speed on the gauge.",
         [](Config& c) -> bool& { return c.hud.mph; }, "mph", "km/h"));
+    page.items.push_back(toggle("Match Colour", "Lights up the gauge after a downshift. Green: matched. Blue: revs too low. Orange: too high.",
+        [](Config& c) -> bool& { return c.hud.shift_notice; }));
     const auto off = [](const Config& c) { return !c.hud.enabled; };
     for (std::size_t i = 1; i < page.items.size(); ++i) page.items[i].dim = off;
     return page;

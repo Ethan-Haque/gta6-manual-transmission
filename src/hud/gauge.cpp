@@ -1,6 +1,7 @@
 #include "hud/gauge.hpp"
 
 #include "hud/theme.hpp"
+#include "trans/downshift.hpp"
 #include "trans/gearbox.hpp"
 
 #include <algorithm>
@@ -17,7 +18,8 @@ constexpr float kRadius = 112.0f;
 constexpr float kRim = 101.0f;       // centre line of the RPM arc
 constexpr float kRimWidth = 8.0f;
 constexpr float kClutchRadius = 57.0f;
-constexpr float kMatchTolerance = 0.06f;
+constexpr float kMatchHold = 0.3f, kMatchFade = 0.6f; // seconds the dial stays lit
+constexpr float kGlow = 26.0f;                      // how far the light reaches past the dial
 constexpr float kNoticeSeconds = 2.0f;
 
 float angle(float fraction) { return kStart + kSweep * std::clamp(fraction, 0.0f, 1.0f); }
@@ -76,6 +78,23 @@ void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, 
         fade(theme::kWhite, alpha), hud.message.c_str());
 }
 
+// Lights up the whole dial after a downshift, so that it is noticed with the eyes on the road.
+void draw_match(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s) {
+    const float light = std::clamp((kMatchHold + kMatchFade - hud.match_age) / kMatchFade, 0.0f, 1.0f);
+    if (hud.match == mod::Match::None || light <= 0.0f) return;
+    const ImU32 color = hud.match == mod::Match::RevsLow ? theme::kRevsLow
+        : hud.match == mod::Match::RevsHigh ? theme::kRevsHigh : theme::kMatched;
+    const float strength = light * (hud.match == mod::Match::Good ? 0.55f : 1.0f); // a perfect one shines brighter
+    constexpr int kRings = 23;
+    for (int i = 0; i < kRings; ++i) {
+        const float out = (static_cast<float>(i) + 0.5f) / kRings;
+        draw->AddCircle(c, (kRadius + kGlow * out) * s, fade(color, strength * 0.32f * (1.0f - out) * (1.0f - out)), 96,
+            kGlow / kRings * s + 1.0f);
+    }
+    draw->AddCircleFilled(c, kRadius * s, fade(color, strength * 0.14f), 96);
+    draw->AddCircle(c, kRadius * s, fade(color, strength * 0.75f), 96, 3.0f * s);
+}
+
 } // namespace
 
 bool draw(const mod::HudState& current, const Config& config, Animation& animation) {
@@ -107,6 +126,7 @@ bool draw(const mod::HudState& current, const Config& config, Animation& animati
     // Glass, with a soft edge.
     for (int i = 1; i <= 5; ++i) draw->AddCircleFilled(c, (kRadius + static_cast<float>(i)) * s, IM_COL32(0, 0, 0, 12), 96);
     draw->AddCircleFilled(c, kRadius * s, theme::kGlass, 96);
+    draw_match(draw, hud, c, s);
 
     // RPM.
     arc(draw, c, kRim * s, 0.0f, redline, fade(theme::kWhite, 0.16f), kRimWidth * s);
@@ -121,7 +141,7 @@ bool draw(const mod::HudState& current, const Config& config, Animation& animati
     // Rev-match target: bring the arc to this mark, then release the clutch.
     if (hud.match_rpm >= 0.0f) {
         const ImVec2 at = polar(c, kRim * s, angle(hud.match_rpm));
-        const bool matched = std::fabs(hud.rpm - hud.match_rpm) < kMatchTolerance;
+        const bool matched = std::fabs(hud.rpm - hud.match_rpm) < trans::kCleanMatch;
         draw->AddCircleFilled(at, 10.0f * s, IM_COL32(12, 13, 15, 255), 32);
         if (matched) draw->AddCircleFilled(at, 7.5f * s, theme::kWhite, 32);
         else draw->AddCircle(at, 6.5f * s, theme::kWhite, 32, 2.2f * s);

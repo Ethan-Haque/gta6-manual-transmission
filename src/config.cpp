@@ -175,11 +175,17 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.clutch_bite = doc.get_float("engine", "clutch_bite", c.clutch_bite);
     c.clutch_sync_time = doc.get_float("engine", "clutch_sync_time", c.clutch_sync_time);
     c.flywheel = doc.get_float("engine", "flywheel", c.flywheel);
+    c.downshift_time = doc.get_float("engine", "downshift_time", c.downshift_time);
     c.engine_inertia = doc.get_float("engine", "engine_inertia", c.engine_inertia);
     c.stall_lurch = doc.get_float("engine", "stall_lurch", c.stall_lurch);
     c.launch_assist = doc.get_bool("engine", "launch_assist", c.launch_assist);
     c.rev_rise_time = doc.get_float("engine", "rev_rise_time", c.rev_rise_time);
     c.rev_fall_time = doc.get_float("engine", "rev_fall_time", c.rev_fall_time);
+    // The old defaults: any touch of the gas overshot a downshift.
+    if (c.rev_rise_time == 0.3f && c.rev_fall_time == 1.2f) {
+        c.rev_rise_time = Config{}.rev_rise_time;
+        c.rev_fall_time = Config{}.rev_fall_time;
+    }
     c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
     c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
     c.rollback = doc.get_bool("engine", "rollback", c.rollback);
@@ -237,6 +243,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.hud.y = doc.get_float("hud", "y", c.hud.y);
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
     c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
+    c.hud.shift_notice = doc.get_bool("hud", "shift_notice", c.hud.shift_notice);
     c.hud.hdr_nits = doc.get_float("hud", "hdr_nits", c.hud.hdr_nits);
     return c;
 }
@@ -295,6 +302,7 @@ std::string serialize_config(const Config& c) {
       << "clutch_bite = " << number(c.clutch_bite) << "     ; 0..0.9, pedal travel before the clutch grips\n"
       << "clutch_sync_time = " << number(c.clutch_sync_time) << " ; seconds to pull 2000 rpm together: lower is harsher\n"
       << "flywheel = " << number(c.flywheel) << "         ; 1..5, how hard a downshift without a blip hits\n"
+      << "downshift_time = " << number(c.downshift_time) << "   ; 0.05..2 seconds to drag the revs up 2000 rpm after a downshift without a blip\n"
       << "engine_inertia = " << number(c.engine_inertia) << "  ; 0.05..2 kg m2, heavier: longer lurch, harder to stall\n"
       << "stall_lurch = " << number(c.stall_lurch) << "     ; 1..5, how hard the car jumps when it stalls\n"
       << "launch_assist = " << yes(c.launch_assist) << "   ; with gas, slip the clutch as softly as the engine needs; false: all up to you\n"
@@ -361,6 +369,7 @@ std::string serialize_config(const Config& c) {
       << "y = " << number(c.hud.y) << "\n"
       << "scale = " << number(c.hud.scale) << "\n"
       << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
+      << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a downshift: green matched, blue revs too low, orange too high\n"
       << "hdr_nits = " << number(c.hud.hdr_nits) << " ; brightness of white with HDR on\n";
     return o.str();
 }

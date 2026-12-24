@@ -9,6 +9,7 @@
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
 #include "trans/clutch.hpp"
+#include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/pedals.hpp"
 #include "hud/overlay.hpp"
@@ -64,6 +65,8 @@ LARGE_INTEGER g_last_tick{};
 float g_scan_refresh{};
 std::string g_message;
 float g_message_age{99.0f};
+Match g_match{Match::None};
+float g_match_age{99.0f};
 std::vector<std::string> g_warnings;
 re::Automapper g_automap;
 re::AutomapResult g_automap_result;
@@ -291,6 +294,18 @@ void apply_drive_cut(float engagement) {
     }
 }
 
+// Once for every downshift made with the clutch pedal.
+void judge_downshift(const physics_hook::Engine& engine) {
+    static std::uint32_t seen = 0;
+    if (!engine.live || engine.downshifts == seen) return;
+    seen = engine.downshifts;
+    if (!g_config.hud.shift_notice) return;
+    const float miss = std::fabs(engine.downshift_miss) / engine.max_rpm;
+    g_match = miss <= trans::kPerfectMatch ? Match::Perfect : miss <= trans::kCleanMatch ? Match::Good
+        : engine.downshift_miss < 0.0f ? Match::RevsLow : Match::RevsHigh;
+    g_match_age = 0.0f;
+}
+
 void apply_gearbox_output(const trans::GearboxOutput& out) {
     const auto& d = g_config.drivetrain;
     if (out.gear > 0) g_last_forward_gear = out.gear;
@@ -350,7 +365,7 @@ bool open_csv(const wchar_t* name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,downshift_miss";
     g_csv << '\n';
     return true;
 }
@@ -393,7 +408,8 @@ void write_csv_row(float dt, float speed) {
     for (const auto& w : e.wheels)
         g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
     for (const float value : e.drive) g_csv << ',' << value;
-    g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle();
+    g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
+          << ',' << e.downshift << ',' << e.downshift_miss;
     g_csv << '\n';
 }
 
@@ -563,6 +579,8 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     hud.speed = speed;
     hud.message = g_message;
     hud.message_age = g_message_age;
+    hud.match = g_match;
+    hud.match_age = g_match_age;
     hud.drive_cut = drive_cut_name(effective_drive_cut());
     if (out) {
         hud.gear = out->gear;
@@ -652,6 +670,7 @@ void tick() {
     game_state::ticked();
     const float dt = tick_seconds();
     g_message_age += dt;
+    g_match_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
 
@@ -664,6 +683,7 @@ void tick() {
     update_menu(frame.menu, dt, in_world);
     if (paused) {
         g_message_age -= dt;
+        g_match_age -= dt;
         physics_hook::keep_control();
         publish_hidden();
         return;
@@ -767,6 +787,7 @@ void tick() {
             out->shift_light = out->gear > 0 && out->rpm >= g_config.gearbox.shift_light_rpm;
         }
         g_last_engagement = out->engagement;
+        judge_downshift(engine);
         apply_gearbox_output(*out);
     }
     const float forward = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true).y : 0.0f;
@@ -795,6 +816,7 @@ void tick() {
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
         control.flywheel = g_config.flywheel;
+        control.downshift_time = g_config.downshift_time;
         control.rev_rise_time = g_config.rev_rise_time;
         control.rev_fall_time = g_config.rev_fall_time;
         control.free_roll = rolls_freely(*out, speed);
@@ -1068,6 +1090,7 @@ void set_feel(const Feel& feel, bool save) {
         g_config.clutch_sync_time = feel.clutch_sync_time;
         g_config.clutch_button_time = feel.clutch_button_time;
         g_config.flywheel = feel.flywheel;
+        g_config.downshift_time = feel.downshift_time;
         g_config.engine_inertia = feel.engine_inertia;
         g_config.stall_lurch = feel.stall_lurch;
         g_config.rev_rise_time = feel.rev_rise_time;

@@ -76,11 +76,15 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 - A keyboard or button clutch comes back in over `clutch_button_time` (0.1 s;
   raise it to feather launches more easily).
 - With the clutch, revs are not matched for you: the game's own rev matching is switched off while
-  the clutch slips and pulls the engine to the wheels' speed. Blip the throttle on a downshift, or
-  the car lurches: `flywheel` in `[engine]` sets how hard. `clutch_sync_time` (lower is quicker) and
+  the clutch slips and pulls the engine to the wheels' speed. `clutch_sync_time` (lower is quicker) and
   `clutch_bite` tune the clutch;
   `slip_clutch = false` gives the matching back. Shifts made without the pedal
   (`auto_clutch = true`) are still matched.
+- Blip the throttle on a downshift. Too few revs and the engine is dragged up slowly while the car is held
+  back; too many shove it forward; a near match is forgiven, matched revs go in without a jolt. Gas while the clutch comes back in
+  counts too, and can send the revs past the wheels' speed. `flywheel` in `[engine]` sets how hard a miss
+  hits, `downshift_time` how long it lasts. The gauge lights up after each one: green
+  for a match (brighter when perfect), blue for too few revs, orange for too many (`shift_notice` in `[hud]`).
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
@@ -93,6 +97,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 ```
 src/trans/gearbox.*     the gearbox state machine (pure, unit tested)
 src/trans/launch.hpp    engine and clutch while pulling away, stalling
+src/trans/downshift.hpp engine and clutch after a downshift, rev matching
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields
 src/game/natives.*      native calls by hash + per-frame game-thread hook

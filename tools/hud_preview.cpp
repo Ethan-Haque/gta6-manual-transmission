@@ -127,6 +127,10 @@ std::vector<mod::HudState> hud_states() {
     list.push_back(hud(10, 0.8f, 92)); list.back().max_rpm = 8500;
     list.back().message = "Clutch!"; list.back().message_age = 1.75f;
     list.push_back(hud(6, 0.5f, 60)); list.back().max_rpm = 14000;
+    list.push_back(hud(3, 0.7f, 27)); list.back().match = mod::Match::Perfect; list.back().match_age = 0.1f;
+    list.push_back(hud(3, 0.72f, 27)); list.back().match = mod::Match::Good; list.back().match_age = 0.1f;
+    list.push_back(hud(3, 0.5f, 27)); list.back().match = mod::Match::RevsLow; list.back().match_age = 0.1f;
+    list.push_back(hud(3, 0.9f, 27)); list.back().match = mod::Match::RevsHigh; list.back().match_age = 0.1f;
     return list;
 }
 
@@ -163,8 +167,8 @@ int main(int argc, char** argv) {
                 for (std::size_t i = 0; i < states.size(); ++i) {
                     Config config = default_config();
                     config.hud.scale = scale;
-                    config.hud.x = 0.01f + 0.5f * static_cast<float>(copy) + 0.163f * static_cast<float>(i % 3);
-                    config.hud.y = 0.04f + 0.245f * static_cast<float>(i / 3);
+                    config.hud.x = 0.01f + 0.5f * static_cast<float>(copy) + 0.122f * static_cast<float>(i % 4);
+                    config.hud.y = 0.04f + 0.245f * static_cast<float>(i / 4);
                     gauge::Animation animation;
                     animation.shown = 1.0f;
                     gauge::draw(states[i], config, animation);

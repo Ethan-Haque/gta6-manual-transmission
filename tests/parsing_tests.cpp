@@ -144,6 +144,8 @@ TEST(engine_settings_round_trip) {
     c.clutch_sync_time = 0.4f;
     c.coast_sound = 0.7f;
     c.flywheel = 3.5f;
+    c.downshift_time = 0.55f;
+    c.hud.shift_notice = false;
     c.clutch_button_time = 0.2f;
     c.rev_rise_time = 0.45f;
     c.rev_fall_time = 1.7f;
@@ -157,6 +159,8 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.clutch_sync_time, 0.4f, 1e-6f);
     CHECK_NEAR(parsed.coast_sound, 0.7f, 1e-6f);
     CHECK_NEAR(parsed.flywheel, 3.5f, 1e-6f);
+    CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
+    CHECK(!parsed.hud.shift_notice);
     CHECK_NEAR(parsed.clutch_button_time, 0.2f, 1e-6f);
     CHECK_NEAR(parsed.rev_rise_time, 0.45f, 1e-6f);
     CHECK_NEAR(parsed.rev_fall_time, 1.7f, 1e-6f);
@@ -195,4 +199,13 @@ TEST(old_stall_defaults_are_replaced_but_custom_ones_kept) {
     const auto own = parse_config("[gearbox]\nstall_rpm = 0.12\nstall_time = 0.5\nlaunch_throttle = 0.45\n", nullptr);
     CHECK_NEAR(own.gearbox.stall_rpm, 0.12f, 1e-6f);
     CHECK_NEAR(own.gearbox.stall_time, 0.5f, 1e-6f);
+}
+
+TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
+    const auto old = parse_config("[engine]\nrev_rise_time = 0.3\nrev_fall_time = 1.2\n");
+    CHECK_NEAR(old.rev_rise_time, Config{}.rev_rise_time, 1e-6f);
+    CHECK_NEAR(old.rev_fall_time, Config{}.rev_fall_time, 1e-6f);
+    const auto chosen = parse_config("[engine]\nrev_rise_time = 0.3\nrev_fall_time = 1.0\n");
+    CHECK_NEAR(chosen.rev_rise_time, 0.3f, 1e-6f);
+    CHECK_NEAR(chosen.rev_fall_time, 1.0f, 1e-6f);
 }
