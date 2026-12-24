@@ -102,10 +102,23 @@ std::filesystem::path config_path() { return mtlog::data_directory() / L"mt.ini"
 
 void save_config() {
     g_save_in = -1.0f;
-    std::ofstream out(config_path(), std::ios::binary | std::ios::trunc);
+    {
+        std::lock_guard lock(g_config_mutex);
+        g_config_shared = g_config;
+    }
+    // Written beside the old file and then swapped in: a crash halfway must not cost the player their settings.
+    const auto path = config_path();
+    auto fresh = path;
+    fresh += L".tmp";
+    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
     out << serialize_config(g_config);
-    std::lock_guard lock(g_config_mutex);
-    g_config_shared = g_config;
+    out.close();
+    if (!out) {
+        mtlog::write("Settings not saved: could not write mt.ini.tmp.");
+        return;
+    }
+    if (!MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        mtlog::writef("Settings not saved: could not replace mt.ini (error %lu).", GetLastError());
 }
 
 void load_config() {
