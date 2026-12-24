@@ -44,6 +44,7 @@ struct Engine {
     Wheel wheels[kWheels]{};
     bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
     bool died{};           // and it has: switch the engine off
+    bool own_stall{};      // only that engine decides when it stalls, also while it is not simulated: Launch Assist is off
     bool downshift{};      // simulated because of a downshift, see trans::DownshiftEngine
     std::uint32_t shifts{};     // made with the clutch and judged so far
     float shift_miss{};         // of the last one: revs above (positive) or below the wheels, rpm

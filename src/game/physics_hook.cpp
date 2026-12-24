@@ -162,7 +162,7 @@ float g_slip_speed{-1.0f}; // of the engine after the last step with a slipping 
 std::atomic<bool> g_own_revs{}; // the player's clutch slips: no rev matching
 std::atomic<bool> g_open{};     // it is fully open: only the pedal moves the revs
 trans::LaunchEngine g_launch;   // only touched by the step of the player's own car
-std::atomic<bool> g_simulated{}, g_died{};
+std::atomic<bool> g_simulated{}, g_died{}, g_own_stall{};
 std::atomic<float> g_simulated_rpm{};
 trans::DownshiftEngine g_downshift; // only touched by the step of the player's own car
 int g_locked_gear{};                // the last one in which engine and wheels turned together
@@ -474,6 +474,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         const bool cranking = direct && std::fabs(wheels) >= idle_speed * kRpmPerRadian && !g_simulated.load(std::memory_order_relaxed) &&
             trans::barely_turns(engine_speed, idle_speed);
         const bool slips = direct && !cranking && g_slip_wanted.load(std::memory_order_relaxed);
+        g_own_stall.store(slips && g_engine_target && !g_launch_assist.load(std::memory_order_relaxed), std::memory_order_relaxed);
         trans::LaunchOutput launch;
         trans::DownshiftOutput down;
         trans::SlideOutput slide;
@@ -751,6 +752,7 @@ Engine engine() noexcept {
     e.slide_hold = g_slide_hold.load(std::memory_order_relaxed);
     e.slipping = g_slipping.load(std::memory_order_relaxed);
     e.died = g_died.load(std::memory_order_relaxed);
+    e.own_stall = g_own_stall.load(std::memory_order_relaxed);
     e.rpm = g_rpm.load(std::memory_order_relaxed);
     e.idle_rpm = g_idle.load(std::memory_order_relaxed);
     e.max_rpm = g_max.load(std::memory_order_relaxed);

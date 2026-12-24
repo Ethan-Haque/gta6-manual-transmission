@@ -162,6 +162,10 @@ drove off by itself. So the mod simulates the engine then (`src/trans/launch.hpp
 passes only its torque, and leaves the game's engine at idle or above. Full engagement is taken as 0.85 x peak
 torque (gearbox `+0x68`); that was 0.79 to 0.85 in recordings, and depends on the handling factor.
 
+As the wheels come down to idle with the clutch closed, that clutch passes all it can for one step (10600 Nm at the wheels, recorded
+on an 18 % hill), which throws the car back above idle: it climbed on for ever. So without Launch Assist the simulated engine
+takes over at 1.05 x idle off the gas, and hands back at 1.1.
+
 While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step
 (`0x519B420`) hands the wheels' speed to the engine throttle function (`0x519CB10`) as a target. That
 works the throttle whatever the pedal does: a built-in rev match, blips included. The target comes from

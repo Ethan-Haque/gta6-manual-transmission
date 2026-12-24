@@ -1009,7 +1009,7 @@ void tick() {
             default: break;
             }
             // While the starter turns it there is nothing to stall yet.
-            state.engine_simulated = engine.simulated || g_starter.cranking();
+            state.engine_simulated = engine.simulated || engine.own_stall || g_starter.cranking();
             state.engine_died = engine.died && !g_starter.cranking();
             for (int i = 1; i <= trans::kMaxGears; ++i) state.gear_rpm[i] = engine.gear_rpm[i] / engine.max_rpm;
             state.free_revs = g_config.direct_clutch && g_config.slip_clutch && pad_hook::latest().present;

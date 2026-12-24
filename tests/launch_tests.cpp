@@ -487,3 +487,160 @@ TEST(tyres_that_grip_while_rolling_backwards_do_not_end_the_launch) {
         CHECK(!out.died);
     }
 }
+
+namespace {
+// A car on a slope that the game drives while the launch engine is not in charge. The game never lets its engine below idle:
+// as the wheels get there, its clutch pushes with all it has for one step (recorded: 10600 Nm).
+struct Hill {
+    float idle{1000.0f}, max{8700.0f}, peak{624.0f}, radius{0.348f}, mass{1700.0f}, ratio{17.85f}; // recorded on 18 %
+    float drag{8.0f};                                                                            // of the engine, Nm
+    float slope{}, throttle{}, brake{};
+    float dt{1.0f / 140.0f};
+    float speed{}, rpm{1000.0f}, seconds{};
+    float hardest{}; // clutch engagement since the gas was let go
+    int switches{};  // between the two engines
+    LaunchEngine launch;
+    LaunchConfig config{0.15f, 0.2f, true, false, 0.06f, 3.5f}; // Hardcore
+    LaunchOutput out{};
+
+    [[nodiscard]] float wheels() const { return speed / radius * ratio * 9.5493f; }
+
+    void step(float pedal = 1.0f) {
+        const bool before = out.active;
+        const float torque = -drag + throttle * (0.7f * peak + drag);
+        const float turns = wheels();
+        out = launch.update({pedal, throttle, rpm, turns, idle, max, torque, peak, dt, false, turns, turns}, config);
+        switches += before != out.active;
+        float drive;
+        if (out.active) {
+            rpm = std::max(out.rpm, idle);
+            drive = out.engagement * 0.85f * peak * (rpm > turns ? 1.0f : rpm < turns ? -1.0f : out.rpm < idle ? 1.0f : 0.0f);
+            if (throttle <= 0.0f) hardest = std::max(hardest, out.engagement);
+        } else if (pedal < 0.5f) {
+            rpm = idle;
+            drive = 0.0f;
+        } else {
+            rpm = std::max(turns, idle);
+            drive = turns < 1.005f * idle ? 0.95f * peak : torque;
+        }
+        speed += (drive * ratio / radius / mass - 9.81f * slope - 0.1f - brake) * dt;
+        speed = std::max(speed, 0.0f);
+        seconds += dt;
+    }
+
+    // Pulls away with gas until the wheels turn at this many times idle, then lifts off.
+    void pull_away(float until = 1.4f) {
+        rpm = 2.0f * idle;
+        throttle = 0.6f;
+        for (float t = 0.0f; t < 8.0f && (wheels() < until * idle || out.active); t += dt) step(std::min(1.0f, 0.15f + t / 0.2f));
+        CHECK(!out.died);
+        CHECK(wheels() >= until * idle);
+        throttle = seconds = hardest = 0.0f;
+        switches = 0;
+    }
+    // Seconds until it died, negative if it did not.
+    float idle_along(float time) {
+        for (seconds = 0.0f; seconds < time;) {
+            step();
+            if (out.died) return seconds;
+        }
+        return -1.0f;
+    }
+};
+
+Hill reference_car() {
+    Hill car;
+    car.idle = kIdle; car.max = kMax; car.peak = kPeak; car.radius = kRadius; car.mass = kMass; car.ratio = 11.23f; car.drag = 10.5f;
+    return car;
+}
+} // namespace
+
+// Reported: up a hill in first, off the gas, it climbed on for ever.
+TEST(idling_up_a_steep_hill_drags_the_engine_down_until_it_dies) {
+    for (const float dt : kRates) {
+        Hill car;
+        car.dt = dt;
+        car.slope = 0.178f;
+        car.pull_away();
+        while (car.wheels() > car.idle * 1.04f && car.seconds < 5.0f) car.step();
+        const float t = car.idle_along(12.0f);
+        std::printf("    18 %%: died %.2f s after reaching idle, clutch at most %.2f\n", t, car.hardest);
+        CHECK(car.out.died);
+        CHECK(t > 0.8f);
+        CHECK(t < 4.0f);
+        CHECK(car.hardest < 0.3f); // no lurch
+    }
+}
+
+TEST(idling_along_on_the_flat_or_a_gentle_slope_goes_on) {
+    for (const float dt : kRates) {
+        for (const float slope : {0.0f, 0.08f}) {
+            Hill car;
+            car.dt = dt;
+            car.slope = slope;
+            car.pull_away();
+            const float t = car.idle_along(20.0f);
+            std::printf("    %.0f %%: %.0f rpm, %d switches\n", slope * 100.0f, car.wheels(), car.switches);
+            CHECK(t < 0.0f);
+            CHECK(car.wheels() > 0.85f * car.idle);
+            CHECK(car.switches <= 2);
+        }
+        Hill reference = reference_car();
+        reference.dt = dt;
+        reference.pull_away();
+        CHECK(reference.idle_along(20.0f) < 0.0f);
+
+        Hill semi;
+        semi.dt = dt;
+        semi.idle = 650.0f; semi.max = 2200.0f; semi.peak = 1850.0f; semi.radius = 0.6f; semi.mass = 13000.0f; semi.ratio = 13.81f; semi.drag = 50.0f;
+        semi.config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+        semi.pull_away();
+        CHECK(semi.idle_along(30.0f) < 0.0f);
+        std::printf("    others: %.0f of 850, semi %.0f of 650 rpm\n", reference.wheels(), semi.wheels());
+    }
+}
+
+TEST(a_high_gear_lugs_to_death_on_the_flat) {
+    for (const float dt : kRates) {
+        Hill car = reference_car();
+        car.dt = dt;
+        car.ratio = 2.6f;
+        car.drag = 20.0f;
+        car.speed = 1.3f * kIdle / 9.5493f / car.ratio * kRadius;
+        car.rpm = car.wheels();
+        const float t = car.idle_along(120.0f);
+        std::printf("    died after %.1f s\n", t);
+        CHECK(t > 0.0f);
+    }
+}
+
+TEST(gas_or_the_clutch_saves_a_lugging_engine) {
+    for (const float dt : kRates) {
+        for (const bool gas : {true, false}) {
+            Hill car;
+            car.dt = dt;
+            car.slope = 0.178f;
+            car.pull_away();
+            while (car.wheels() > 0.75f * car.idle && car.seconds < 12.0f && !car.out.died) car.step();
+            CHECK(!car.out.died);
+            CHECK(car.wheels() <= 0.75f * car.idle);
+            if (gas) car.throttle = 0.5f;
+            for (float t = 0.0f; t < 1.5f; t += dt) {
+                car.step(gas ? 1.0f : 0.0f);
+                CHECK(!car.out.died);
+            }
+            if (gas) CHECK(car.wheels() > car.idle);
+        }
+    }
+}
+
+TEST(launch_assist_keeps_idling_up_the_hill) {
+    for (const float dt : kRates) {
+        Hill car;
+        car.dt = dt;
+        car.slope = 0.178f;
+        car.config.assist = true;
+        car.pull_away();
+        CHECK(car.idle_along(12.0f) < 0.0f);
+    }
+}
