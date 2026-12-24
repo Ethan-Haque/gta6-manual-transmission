@@ -115,7 +115,20 @@ full throttle it therefore never catches, so the mod sets an engagement of up to
 Wheels: the physics step keeps each wheel's state at vehicle simulation `+0x1270 + 8 x i` (`+0x14` rotation in
 rad/s before the step, `+0x18` after, `+0x38` brake, `+0x3C` handbrake). The game draws a driven wheel from
 that rotation, but one that is not driven from the car's speed (`0x518DA30`), so only a driven wheel can
-visibly stand still. `wheel_rpm` in recordings comes from the car's speed, not from the wheels.
+visibly stand still.
+
+The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide
+it asked for 1374 rpm while the wheels turned at 6784. The mod uses the faster of the two, which is also `wheel_rpm`
+in recordings (older ones have the game's value).
+
+With the clutch closed and no gas, a sliding car's engine and wheels lose 15000 to 20000 rpm/s. The clutch can still
+slip when the two speeds are within 3 %; at engagement 1 it then stays that way in a high gear, and the game's rev
+matching cuts the throttle to the wheels' speed. The mod keeps the raised engagement until `+0x6C` clears.
+
+The clutch torque (`0x51999D0`) depends on that flag. Set: engagement x peak torque towards the engine's speed. Clear:
+only the engine's own torque, whatever the engagement, so an engine speed the mod sets does not reach the wheels.
+`0x519C6A0` updates it right after the clutch step: set, it stays set while the speeds differ or the torque is too
+much; clear, only too much torque sets it. To hold the wheels at a simulated speed the mod sets it in the clutch step.
 
 The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is at `+0x2A8`):
 
@@ -161,3 +174,11 @@ No native for the pause menu is known in this build. While the pause menu is ope
 the pad reads go on, but no vehicle's clutch step (`0x519D530`) runs, so that is how the mod tells
 (`src/game/pause_gate.hpp`). In a frame hitch the scripts stand still too. The clutch step runs only while
 some vehicle is simulated: on foot with no traffic near, the world looks paused.
+
+## Natives and the loading screen
+
+Every native takes one global lock (`+0xAAD44E0`, taken by `0x4B40`, freed by `0x4D9DAB0`) and frees it at
+its end. A native that faults inside `natives::call_guarded` keeps it, and the game can then wait forever.
+`_IS_CUTSCENE_PLAYING` (`0x5729033625EDA6F2`) does this: with no cutscene set up it looks up the running script,
+and reads through null (`+0x1D7B3B0`) if there is none, as while loading. It stopped two starts at a black
+screen, so the mod does not call it. VODKA's `launcher.log` has the backtrace of such faults.

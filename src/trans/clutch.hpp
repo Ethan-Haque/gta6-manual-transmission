@@ -43,6 +43,7 @@ struct SlipInput {
     float max_rpm{};
     float dt{};
     bool stuck{}; // the game says the two sides no longer slip; the speeds alone cannot tell under braking
+    bool slipping{}; // the game says they still do, however close the speeds are
 };
 
 // A clutch that slips. The game's one overpowers the engine at around half engagement, so the revs
@@ -71,7 +72,17 @@ public:
             || (in.stuck && last_slip_ >= 0.0f);
         last_gap_ = gap;
         if (!locked_ && met) locked_ = pedal >= kUnlockPedal;
-        if (locked_) return allowed;
+        if (locked_ && !in.slipping) held_ = true;
+        // The speeds have met, but the game still slips the clutch. At its normal strength the engine could not
+        // hold spinning wheels in a high gear, and the game would cut the throttle to match them.
+        if (locked_ && !held_ && in.wheel_rpm > kRolling * in.max_rpm) {
+            weak_ = false;
+            return full_grip(travel);
+        }
+        if (locked_) {
+            weak_ = !held_;
+            return allowed;
+        }
 
         if (last_slip_ < 0.0f) { // starts to bite
             start_slip_ = last_slip_ = slip;
@@ -92,13 +103,21 @@ public:
         // Pulling away keeps the game's strength, or letting go would stall the engine or spin the wheels.
         // At speed the soft start of the pedal would only give the engine time to flare.
         const bool rolling = in.wheel_rpm > kRolling * in.max_rpm;
-        return std::min(rolling ? travel * (1.0f + (kMaxGrip - 1.0f) * travel) : std::min(allowed, 1.0f), grip_);
+        return std::min(rolling ? full_grip(travel) : std::min(allowed, 1.0f), grip_);
     }
 
     // For shifts that are matched for the player: nothing is left to slip.
-    void lock() { locked_ = true; }
+    void lock() { locked_ = held_ = true; }
+    // Engine and wheels turn together now, but the game may still slip the clutch.
+    void meet() {
+        locked_ = true;
+        held_ = weak_ = false;
+    }
     void release() { *this = SlipClutch{}; }
-    [[nodiscard]] bool locked() const noexcept { return locked_; }
+    // The clutch holds: nothing more to do.
+    [[nodiscard]] bool locked() const noexcept { return locked_ && (held_ || weak_); }
+    // The speeds have met, whether it holds yet or not.
+    [[nodiscard]] bool joined() const noexcept { return locked_; }
 
 private:
     static constexpr float kLockedSlip = 0.03f; // of the maximum engine speed
@@ -110,7 +129,11 @@ private:
     static constexpr float kRolling = 0.2f;     // of the maximum engine speed
     static constexpr float kSmoothing = 0.02f;  // seconds
 
+    static float full_grip(float travel) { return travel * (1.0f + (kMaxGrip - 1.0f) * travel); }
+
     bool locked_{};
+    bool held_{}; // and the game has said so
+    bool weak_{}; // too slow to hold it harder: left to the game
     float grip_{kStartGrip};
     float start_slip_{};
     float last_slip_{-1.0f};

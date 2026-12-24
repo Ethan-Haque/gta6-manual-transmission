@@ -12,6 +12,7 @@
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/pedals.hpp"
+#include "trans/slide.hpp"
 #include "hud/overlay.hpp"
 #include "input/input.hpp"
 #include "re/probe.hpp"
@@ -46,6 +47,8 @@ menu::Menu g_menu;
 float g_save_in{-1.0f};     // seconds until a menu change is written, negative when saved
 float g_hint_left{};        // seconds the tip about the menu stays
 trans::Gearbox g_gearbox;
+trans::SlideAmount g_slide;
+float g_slide_now{};        // for recordings
 input::Poller g_poller;
 re::Scanner g_scanner;
 re::Snapshot g_last_snapshot;
@@ -365,7 +368,7 @@ bool open_csv(const wchar_t* name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,downshift_miss";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,downshift_miss,slide,slide_hold,slipping";
     g_csv << '\n';
     return true;
 }
@@ -409,7 +412,7 @@ void write_csv_row(float dt, float speed) {
         g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
     for (const float value : e.drive) g_csv << ',' << value;
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
-          << ',' << e.downshift << ',' << e.downshift_miss;
+          << ',' << e.downshift << ',' << e.downshift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping;
     g_csv << '\n';
 }
 
@@ -637,12 +640,13 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     g_debug = std::move(debug);
 }
 
-// Reads the natives that tell what the player is busy with, and logs their changes: the names are
-// VISE's. Seen working in the game: the three for the phone.
+// Reads the natives that tell whether the phone is out, and logs their changes. The names are VISE's.
+// Do not ask for the cutscene here: that native crashes before the first script runs, and the game
+// then never finishes loading (see natives::call_guarded).
 void update_activity(Guid ped) {
     const auto& n = g_config.natives;
     struct State {
-        bool active{}, task{}, cutscene{}, control{};
+        bool active{}, task{};
         std::int32_t phone{};
         bool operator==(const State&) const = default;
     };
@@ -651,8 +655,6 @@ void update_activity(Guid ped) {
     now.active = invoke<bool>(n.phone_active, ped);
     now.task = invoke<bool>(n.phone_task, ped, std::int32_t{0});
     now.phone = invoke<std::int32_t>(n.phone_state, ped);
-    now.cutscene = invoke<bool>(n.cutscene_playing);
-    now.control = invoke<bool>(n.player_control, std::int32_t{0});
     // The state is -1 as soon as the phone is dismissed; the task lasts 2 s longer, while it is put away.
     // The short wait is for the button that dismissed it.
     static ULONGLONG last_out = 0;
@@ -662,8 +664,7 @@ void update_activity(Guid ped) {
     g_phone = out || (last_out != 0 && time - last_out < 300);
     if (last && *last == now) return;
     last = now;
-    mtlog::writef("Activity: phone active %d, task %d, state %d; cutscene %d; player control %d.",
-        now.active, now.task, now.phone, now.cutscene, now.control);
+    mtlog::writef("Activity: phone active %d, task %d, state %d.", now.active, now.task, now.phone);
 }
 
 void tick() {
@@ -790,7 +791,9 @@ void tick() {
         judge_downshift(engine);
         apply_gearbox_output(*out);
     }
-    const float forward = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true).y : 0.0f;
+    const auto along = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true) : natives::Vec3{};
+    const float forward = along.y;
+    g_slide_now = g_slide.update(along.x, along.y, out && out->gear > 0, dt);
     // Only while the manual gearbox is working this car; otherwise the game's clutch is its own.
     physics_hook::Control control;
     if (out) {
@@ -817,6 +820,9 @@ void tick() {
         control.coast_sound = g_config.coast_sound;
         control.flywheel = g_config.flywheel;
         control.downshift_time = g_config.downshift_time;
+        control.slide = g_slide_now;
+        control.drift_momentum = g_config.drift_momentum;
+        control.forward = forward;
         control.rev_rise_time = g_config.rev_rise_time;
         control.rev_fall_time = g_config.rev_fall_time;
         control.free_roll = rolls_freely(*out, speed);
@@ -1091,6 +1097,7 @@ void set_feel(const Feel& feel, bool save) {
         g_config.clutch_button_time = feel.clutch_button_time;
         g_config.flywheel = feel.flywheel;
         g_config.downshift_time = feel.downshift_time;
+        g_config.drift_momentum = feel.drift_momentum;
         g_config.engine_inertia = feel.engine_inertia;
         g_config.stall_lurch = feel.stall_lurch;
         g_config.rev_rise_time = feel.rev_rise_time;

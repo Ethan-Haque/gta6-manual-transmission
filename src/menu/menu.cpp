@@ -129,6 +129,8 @@ Page feel_page() {
         [](Config& c) -> float& { return c.flywheel; }, 1.0f, 5.0f, 0.5f, "%.1f"));
     items.push_back(slider("Downshift Drag", "Seconds the revs take to be dragged up after a downshift without a blip.",
         [](Config& c) -> float& { return c.downshift_time; }, 0.1f, 0.8f, 0.05f, "%.2f s"));
+    items.push_back(slider("Drift Momentum", "How long the wheels keep spinning when you lift off in a drift. 0 is the game's own.",
+        [](Config& c) -> float& { return c.drift_momentum; }, 0.0f, 1.0f, 0.1f, "%.1f"));
     items.push_back(slider("Revs Rise", "Seconds from idle to the limiter in neutral.",
         [](Config& c) -> float& { return c.rev_rise_time; }, 0.1f, 1.0f, 0.05f, "%.2f s"));
     items.push_back(slider("Revs Fall", "Seconds back to idle off the gas in neutral.",
@@ -145,6 +147,7 @@ Page feel_page() {
         c.engine_inertia = d.engine_inertia;
         c.flywheel = d.flywheel;
         c.downshift_time = d.downshift_time;
+        c.drift_momentum = d.drift_momentum;
         c.rev_rise_time = d.rev_rise_time;
         c.rev_fall_time = d.rev_fall_time;
         c.coast_sound = d.coast_sound;

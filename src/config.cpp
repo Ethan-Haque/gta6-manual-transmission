@@ -176,6 +176,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.clutch_sync_time = doc.get_float("engine", "clutch_sync_time", c.clutch_sync_time);
     c.flywheel = doc.get_float("engine", "flywheel", c.flywheel);
     c.downshift_time = doc.get_float("engine", "downshift_time", c.downshift_time);
+    c.drift_momentum = doc.get_float("engine", "drift_momentum", c.drift_momentum);
     c.engine_inertia = doc.get_float("engine", "engine_inertia", c.engine_inertia);
     c.stall_lurch = doc.get_float("engine", "stall_lurch", c.stall_lurch);
     c.launch_assist = doc.get_bool("engine", "launch_assist", c.launch_assist);
@@ -235,8 +236,6 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
     read_u64(doc, "natives", "phone_state", n.phone_state);
-    read_u64(doc, "natives", "cutscene_playing", n.cutscene_playing);
-    read_u64(doc, "natives", "player_control", n.player_control);
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
@@ -303,6 +302,7 @@ std::string serialize_config(const Config& c) {
       << "clutch_sync_time = " << number(c.clutch_sync_time) << " ; seconds to pull 2000 rpm together: lower is harsher\n"
       << "flywheel = " << number(c.flywheel) << "         ; 1..5, how hard a downshift without a blip hits\n"
       << "downshift_time = " << number(c.downshift_time) << "   ; 0.05..2 seconds to drag the revs up 2000 rpm after a downshift without a blip\n"
+      << "drift_momentum = " << number(c.drift_momentum) << "   ; 0..1, how well revs and wheelspin last off the gas in a drift; 0: as the game\n"
       << "engine_inertia = " << number(c.engine_inertia) << "  ; 0.05..2 kg m2, heavier: longer lurch, harder to stall\n"
       << "stall_lurch = " << number(c.stall_lurch) << "     ; 1..5, how hard the car jumps when it stalls\n"
       << "launch_assist = " << yes(c.launch_assist) << "   ; with gas, slip the clutch as softly as the engine needs; false: all up to you\n"
@@ -360,8 +360,6 @@ std::string serialize_config(const Config& c) {
       << "phone_active = " << hex(n.phone_active) << "\n"
       << "phone_task = " << hex(n.phone_task) << "\n"
       << "phone_state = " << hex(n.phone_state) << "\n"
-      << "cutscene_playing = " << hex(n.cutscene_playing) << "\n"
-      << "player_control = " << hex(n.player_control) << "\n"
       << "\n";
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"

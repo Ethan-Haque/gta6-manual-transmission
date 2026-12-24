@@ -159,7 +159,7 @@ void draw_feel() {
     if (!dragging) {
         const auto c = mod::config_copy();
         feel = {c.clutch_button_time, c.clutch_sync_time, c.flywheel, c.rev_rise_time, c.rev_fall_time, c.coast_sound,
-                c.engine_inertia, c.stall_lurch, c.downshift_time};
+                c.engine_inertia, c.stall_lurch, c.downshift_time, c.drift_momentum};
     }
     bool changed = false, released = false;
     dragging = false;
@@ -175,6 +175,7 @@ void draw_feel() {
     slider("Engine weight pulling away", feel.engine_inertia, 0.1f, 0.8f);
     slider("Downshift lurch", feel.flywheel, 1.0f, 5.0f);
     slider("Downshift drag (s)", feel.downshift_time, 0.1f, 0.8f);
+    slider("Drift momentum", feel.drift_momentum, 0.0f, 1.0f);
     slider("Free revs up (s)", feel.rev_rise_time, 0.1f, 1.0f);
     slider("Free revs down (s)", feel.rev_fall_time, 0.3f, 3.0f);
     slider("Engine sound coasting in gear", feel.coast_sound, 0.0f, 1.0f);

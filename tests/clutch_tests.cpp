@@ -198,3 +198,31 @@ TEST(dead_engine_drags_a_moving_car_but_holds_a_standing_one) {
     CHECK_NEAR(dead_engine_clutch(0.0f, true), 0.0f, 1e-6f); // pedal pressed: nothing drags
     CHECK_NEAR(dead_engine_clutch(1.0f, false), 1.0f, 1e-6f);
 }
+
+// Recorded in a drift in 4th: 6390 rpm, 25 below the wheels, and the game still slipped it.
+TEST(met_speeds_keep_the_grip_until_the_game_holds_the_clutch) {
+    SlipClutch clutch;
+    const auto step = [&](float engine, bool slipping) {
+        return clutch.update({1.0f, engine, 5000.0f, 7100.0f, 0.007f, !slipping, slipping}, {});
+    };
+    for (int i = 0; i < 20; ++i) step(6500.0f, true);
+    for (int i = 0; i < 20; ++i) CHECK(step(5050.0f, true) > 2.0f);
+    CHECK(clutch.joined());
+    CHECK(!clutch.locked()); // no rev matching yet
+    CHECK_NEAR(step(5000.0f, false), 1.0f, 1e-6f);
+    CHECK(clutch.locked());
+    CHECK_NEAR(step(5500.0f, true), 1.0f, 1e-6f); // later on it is the game's business
+    clutch.meet(); // another model hands over
+    CHECK(step(5050.0f, true) > 2.0f);
+    clutch.lock(); // matched for the player
+    CHECK(clutch.locked());
+}
+
+TEST(met_speeds_when_pulling_away_keep_the_games_strength) {
+    SlipClutch clutch;
+    clutch.meet();
+    CHECK_NEAR(clutch.update({1.0f, 1000.0f, 990.0f, 7100.0f, 0.007f, false, true}, {}), 1.0f, 1e-6f);
+    CHECK(clutch.locked());
+    CHECK(clutch.update({1.0f, 3000.0f, 2990.0f, 7100.0f, 0.007f, false, true}, {}) > 2.0f); // and on, once it rolls
+    CHECK(!clutch.locked());
+}

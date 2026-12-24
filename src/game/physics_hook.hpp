@@ -28,7 +28,7 @@ struct Engine {
     float rpm{};
     float idle_rpm{};
     float max_rpm{};
-    float wheel_rpm{};     // engine speed the road speed asks for in the selected gear
+    float wheel_rpm{};     // engine speed the road, or driven wheels that spin faster, ask for in the selected gear
     float clutch{};        // engagement the game goes on to use, after our limit
     float game_clutch{};   // what the game had decided
     float throttle{};      // of the engine, as simulated
@@ -43,6 +43,8 @@ struct Engine {
     bool downshift{};      // simulated because of a downshift, see trans::DownshiftEngine
     std::uint32_t downshifts{}; // judged so far
     float downshift_miss{};     // of the last one: revs above (positive) or below the wheels, rpm
+    bool slide_hold{};          // simulated to keep a drift alive, see trans::SlideEngine
+    bool slipping{};            // the game slips the clutch
     float drive[3]{}; // what the clutch gives the wheels: torque, inertia, limit of their acceleration
     std::uint32_t steps{}; // physics steps seen for the player's cars
 };
@@ -73,6 +75,9 @@ struct Control {
     float rev_fall_time{0.9f};
     float flywheel{1.0f};       // how much heavier the engine feels when the clutch drags it up
     float downshift_time{0.4f}; // seconds the clutch takes to drag it up 2000 rpm after a downshift
+    float slide{};              // how much the car slides, 0..1
+    float drift_momentum{};     // how long the revs last off the gas while it does, 0: as the game
+    float forward{};            // road speed along the car, m/s
     float coast_sound{};        // load the engine sound hears off the throttle, 0 for the game's own
     bool pedals_known{};        // the player's own pedals follow
     float player_throttle{};

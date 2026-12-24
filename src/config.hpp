@@ -89,8 +89,6 @@ struct NativeHashes {
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
     std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
     std::uint64_t phone_state = 0xA0567FFC02A30D36;       // _GET_MOBILE_PHONE_STATE_FOR_PED(ped)
-    std::uint64_t cutscene_playing = 0x5729033625EDA6F2;  // _IS_CUTSCENE_PLAYING()
-    std::uint64_t player_control = 0xBF3072E0CFFAE89E;    // IS_PLAYER_CONTROL_ON(player index)
 };
 
 struct HudConfig {
@@ -114,6 +112,7 @@ struct Config {
     float clutch_sync_time = 0.15f; // [engine] seconds to pull a 2000 rpm mismatch together
     float flywheel = 2.5f;     // [engine] how hard a downshift without a blip hits, 1: as the game
     float downshift_time = 0.4f; // [engine] seconds the clutch takes to drag the revs up 2000 rpm after a downshift
+    float drift_momentum = 0.5f; // [engine] how well revs and wheelspin last off the gas in a slide, 0: as the game
     float engine_inertia = 0.25f; // [engine] kg m2; heavier: a longer lurch, harder to stall
     float stall_lurch = 3.0f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
     bool launch_assist = true; // [engine] with gas, the clutch slips as softly as the engine needs

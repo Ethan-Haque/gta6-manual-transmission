@@ -85,6 +85,9 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
   counts too, and can send the revs past the wheels' speed. `flywheel` in `[engine]` sets how hard a miss
   hits, `downshift_time` how long it lasts. The gauge lights up after each one: green
   for a match (brighter when perfect), blue for too few revs, orange for too many (`shift_notice` in `[hud]`).
+- Lifting off in a drift, the revs and the wheelspin fade instead of dying at once, so you have time to catch it or
+  shift. `drift_momentum` in `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either
+  brake or the clutch ends it, and driving straight is not affected.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
@@ -98,6 +101,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 src/trans/gearbox.*     the gearbox state machine (pure, unit tested)
 src/trans/launch.hpp    engine and clutch while pulling away, stalling
 src/trans/downshift.hpp engine and clutch after a downshift, rev matching
+src/trans/slide.hpp     engine off the gas in a drift
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields
 src/game/natives.*      native calls by hash + per-frame game-thread hook

@@ -145,6 +145,7 @@ TEST(engine_settings_round_trip) {
     c.coast_sound = 0.7f;
     c.flywheel = 3.5f;
     c.downshift_time = 0.55f;
+    c.drift_momentum = 0.8f;
     c.hud.shift_notice = false;
     c.clutch_button_time = 0.2f;
     c.rev_rise_time = 0.45f;
@@ -160,6 +161,7 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.coast_sound, 0.7f, 1e-6f);
     CHECK_NEAR(parsed.flywheel, 3.5f, 1e-6f);
     CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
+    CHECK_NEAR(parsed.drift_momentum, 0.8f, 1e-6f);
     CHECK(!parsed.hud.shift_notice);
     CHECK_NEAR(parsed.clutch_button_time, 0.2f, 1e-6f);
     CHECK_NEAR(parsed.rev_rise_time, 0.45f, 1e-6f);
