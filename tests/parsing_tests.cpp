@@ -215,10 +215,12 @@ TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
 }
 
 TEST(clutchless_setting_round_trips) {
-    CHECK(default_config().gearbox.clutchless_shifts);
     auto config = default_config();
-    config.gearbox.clutchless_shifts = false;
-    CHECK(!parse_config(serialize_config(config)).gearbox.clutchless_shifts);
+    config.gearbox.clutchless_shifts = !config.gearbox.clutchless_shifts;
+    config.per_car_engine = false;
+    const auto saved = parse_config(serialize_config(config));
+    CHECK_EQ(saved.gearbox.clutchless_shifts, config.gearbox.clutchless_shifts);
+    CHECK(!saved.per_car_engine);
 }
 
 TEST(rumble_setting_round_trips) {

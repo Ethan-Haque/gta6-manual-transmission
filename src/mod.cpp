@@ -8,6 +8,7 @@
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
+#include "trans/car_feel.hpp"
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
@@ -93,6 +94,8 @@ float g_csv_time{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
+trans::PeakTorque g_peak_torque;
+std::filesystem::path g_csv_path;
 
 // --- shared with the overlay thread ---
 std::mutex g_publish_mutex;
@@ -391,10 +394,11 @@ FieldSpec drivetrain_float(std::uint32_t offset) {
     return {false, kDrivetrainComponent, offset, ValueType::F32};
 }
 
-bool open_csv(const wchar_t* name) {
+bool open_csv(const std::wstring& name) {
     g_csv.close();
     g_csv.clear();
-    g_csv.open(mtlog::data_directory() / name, std::ios::trunc);
+    g_csv_path = mtlog::data_directory() / name;
+    g_csv.open(g_csv_path, std::ios::trunc);
     g_csv_time = 0.0f;
     if (!g_csv) { notify("Could not write the test file"); return false; }
     g_csv << "t,phase,manual,mod_gear,engagement,pad,rt,lt,game_gear,next_gear,speed,"
@@ -508,7 +512,7 @@ void stop_tests(const char* reason) {
     const char* what = was_probe ? "Engine test" : "Recording";
     notify(std::string(what) + (reason ? " stopped: " : " finished") + (reason ? reason : ""));
     mtlog::writef("%s %s%s. Data: %s", what, reason ? "stopped: " : "finished", reason ? reason : "",
-        (mtlog::data_directory() / (was_probe ? L"clutch-test.csv" : L"telemetry.csv")).string().c_str());
+        g_csv_path.string().c_str());
 }
 
 void run_probe(float dt, float speed) {
@@ -553,8 +557,8 @@ std::string engine_status(const physics_hook::Engine& engine) {
     if (!physics_hook::installed()) return "clutch hook not installed (see mt.log)";
     if (!engine.live) return "clutch hook installed, waiting (drive with manual mode on)";
     char text[128];
-    std::snprintf(text, sizeof(text), "%.0f rpm (idle %.0f, max %.0f), clutch %.2f, game's clutch %.2f, type %d",
-        engine.rpm, engine.idle_rpm, engine.max_rpm, engine.clutch, engine.game_clutch, engine.clutch_type);
+    std::snprintf(text, sizeof(text), "%.0f rpm (idle %.0f, max %.0f, %.0f Nm), clutch %.2f, game's clutch %.2f, type %d",
+        engine.rpm, engine.idle_rpm, engine.max_rpm, engine.peak_torque, engine.clutch, engine.game_clutch, engine.clutch_type);
     return text;
 }
 
@@ -850,6 +854,7 @@ void tick() {
         g_gearbox.reset(true);
         g_last_forward_gear = 1;
         g_engine_logged = false;
+        g_peak_torque.reset();
         if (g_automap.active()) {
             g_automap.stop();
             g_automap_result = {};
@@ -932,7 +937,10 @@ void tick() {
         control.stalling = pedal && g_config.gearbox.stalling;
         control.launch_assist = !pedal || g_config.launch_assist;
         control.launch_throttle = pedal ? g_config.gearbox.launch_throttle : trans::kAutoClutchThrottle;
-        control.engine_inertia = g_config.engine_inertia;
+        const auto engine = physics_hook::engine();
+        const auto feel = g_config.per_car_engine && engine.live
+            ? trans::car_feel(g_peak_torque.update(engine.peak_torque), engine.max_rpm) : trans::CarFeel{};
+        control.engine_inertia = g_config.engine_inertia * feel.inertia;
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
@@ -941,8 +949,8 @@ void tick() {
         control.slide = g_slide_now;
         control.drift_momentum = g_config.drift_momentum;
         control.forward = forward;
-        control.rev_rise_time = g_config.rev_rise_time;
-        control.rev_fall_time = g_config.rev_fall_time;
+        control.rev_rise_time = g_config.rev_rise_time * feel.rev_time;
+        control.rev_fall_time = g_config.rev_fall_time * feel.rev_time;
         control.free_roll = rolls_freely(*out, speed);
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
@@ -1187,7 +1195,12 @@ void record_start() {
     queue([] {
         if (!g_vehicle_object) { notify("Get in a car first"); return; }
         stop_tests("restarted");
-        if (!open_csv(L"telemetry.csv")) return;
+        // Each has its own file, or the next one would overwrite it.
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        wchar_t name[48];
+        swprintf_s(name, L"telemetry-%04u%02u%02u-%02u%02u%02u.csv", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+        if (!open_csv(name)) return;
         g_record_left = 30.0f;
         mtlog::write("Recording 30 s of driving.");
     });

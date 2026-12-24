@@ -24,7 +24,7 @@ struct GearboxConfig {
     float idle_rpm = 0.2f;
     float shift_light_rpm = 0.9f;
     float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
-    bool clutchless_shifts = true;       // without the pedal a gear goes in once the revs match it
+    bool clutchless_shifts = false;      // without the pedal a gear goes in once the revs match it
 };
 
 struct DriverInput {

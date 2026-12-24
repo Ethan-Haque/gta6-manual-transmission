@@ -93,7 +93,7 @@ Page developer_page(const DebugState& state) {
     if (state.test_status.empty()) {
         items.push_back(button("Engine Test", car ? "Park on flat, open ground with the engine running, then hands off for about 20 seconds."
             : "Get in a car first.", {Kind::EngineTest}, car));
-        items.push_back(button("Record 30 s", car ? "Writes 30 seconds of driving to telemetry.csv." : "Get in a car first.",
+        items.push_back(button("Record 30 s", car ? "Writes 30 seconds of driving to a new telemetry file." : "Get in a car first.",
             {Kind::Record}, car));
         items.push_back(button("Rumble Test", "Shakes the controller for a second.",
             {Kind::RumbleTest}));

@@ -160,6 +160,7 @@ std::atomic<ULONGLONG> g_limit_tick{};
 // Written by the physics step.
 std::atomic<float> g_rpm{}, g_idle{}, g_max{}, g_wheel{}, g_clutch{}, g_game_clutch{};
 std::atomic<float> g_engine_throttle{}, g_engine_torque{};
+std::atomic<float> g_peak_torque{};
 std::atomic<int> g_type{}, g_top_gear{};
 std::atomic<float> g_brake_used{};
 std::atomic<float> g_inputs[kInputValues]{};
@@ -571,6 +572,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         g_wheel.store(wheels, std::memory_order_relaxed);
         g_game_clutch.store(game.smooth, std::memory_order_relaxed);
         g_clutch.store(used.smooth, std::memory_order_relaxed);
+        g_peak_torque.store(field(gearbox, kPeakTorque), std::memory_order_relaxed);
         g_type.store(*reinterpret_cast<const int*>(gearbox + kClutchType), std::memory_order_relaxed);
         g_top_gear.store(integer(gearbox, kGearCount) - 1, std::memory_order_relaxed);
         g_steps.fetch_add(1, std::memory_order_relaxed);
@@ -761,6 +763,7 @@ Engine engine() noexcept {
     e.game_clutch = g_game_clutch.load(std::memory_order_relaxed);
     e.throttle = g_engine_throttle.load(std::memory_order_relaxed);
     e.torque = g_engine_torque.load(std::memory_order_relaxed);
+    e.peak_torque = g_peak_torque.load(std::memory_order_relaxed);
     e.top_gear = g_top_gear.load(std::memory_order_relaxed);
     for (int i = 0; i < kInputValues; ++i) e.inputs[i] = g_inputs[i].load(std::memory_order_relaxed);
     e.brake = g_brake_used.load(std::memory_order_relaxed);

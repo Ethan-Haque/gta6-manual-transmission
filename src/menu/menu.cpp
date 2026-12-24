@@ -105,9 +105,8 @@ const std::vector<Preset>& presets() {
     static const std::vector<Preset> list = [] {
         const Config d;
         return std::vector<Preset>{
-            {"Easy", 0.2f, 2.0f, 0.4f, 1.5f, 0.25f, true, false},
-            {"Miata", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist,
-                d.gearbox.clutchless_shifts},
+            {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist,
+                d.gearbox.clutchless_shifts}, // the defaults
             {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true}};
     }();
     return list;
@@ -125,11 +124,11 @@ int preset_of(const Config& c) {
 }
 
 Item preset_item() {
-    Item item{"Preset", "Easy forgives, Miata is the normal feel, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
+    Item item{"Preset", "Easy forgives nearly everything, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
     item.value = [](const Config& c) { const int i = preset_of(c); return std::string(i < 0 ? "Custom" : presets()[static_cast<std::size_t>(i)].name); };
     item.change = [](Config& c, int direction) {
         const int count = static_cast<int>(presets().size()), now = preset_of(c);
-        const int next = now < 0 ? 1 : (now + (direction < 0 ? count - 1 : 1)) % count; // from your own to the normal one
+        const int next = now < 0 ? (direction < 0 ? count - 1 : 0) : (now + (direction < 0 ? count - 1 : 1)) % count;
         const auto& p = presets()[static_cast<std::size_t>(next)];
         c.clutch_sync_time = p.sync_time;
         c.stall_lurch = p.stall_lurch;
@@ -201,6 +200,8 @@ Page feel_page() {
         [](Config& c) -> float& { return c.rev_fall_time; }, 0.3f, 3.0f, 0.1f, "%.1f s"));
     items.push_back(slider("Coasting Sound", "How loud the engine stays when you coast in gear.",
         [](Config& c) -> float& { return c.coast_sound; }, 0.0f, 1.0f, 0.05f, "%.2f"));
+    items.push_back(toggle("Per-Car Engine", "Bigger engines are a little heavier and slower to rev, small ones lighter.",
+        [](Config& c) -> bool& { return c.per_car_engine; }));
     Item reset{"Reset to Defaults", "Puts everything on this page back."};
     reset.select_only = true;
     reset.change = [](Config& c, int) {
@@ -215,6 +216,7 @@ Page feel_page() {
         c.rev_rise_time = d.rev_rise_time;
         c.rev_fall_time = d.rev_fall_time;
         c.coast_sound = d.coast_sound;
+        c.per_car_engine = d.per_car_engine;
     };
     items.push_back(std::move(reset));
     return page;

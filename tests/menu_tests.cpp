@@ -119,7 +119,7 @@ TEST(menu_has_the_downshift_settings) {
     while (m.view(c).cursor < 6) tap(m, c, key(&Input::down));
     CHECK(m.view(c).rows[6].label == "Downshift Drag");
     tap(m, c, key(&Input::right));
-    CHECK_NEAR(c.downshift_time, 0.45f, 1e-5f);
+    CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f);
     tap(m, c, key(&Input::down));
     CHECK(m.view(c).rows[7].label == "Drift Momentum");
     tap(m, c, key(&Input::right));
@@ -471,17 +471,17 @@ TEST(presets_change_the_feel_and_nothing_else) {
     Menu m = opened(c);
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
-    CHECK(m.view(c).rows[0].value == "Miata"); // the defaults
+    CHECK(m.view(c).rows[0].value == "Easy"); // the defaults
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Hardcore");
-    CHECK(!c.launch_assist);
-    CHECK(c.flywheel > Config{}.flywheel);
+    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts);
+    CHECK(c.flywheel > 3.0f * Config{}.flywheel);
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Easy");
     CHECK(c.launch_assist && !c.gearbox.clutchless_shifts);
     c.flywheel = 4.0f;
     CHECK(m.view(c).rows[0].value == "Custom");
     tap(m, c, key(&Input::left));
-    CHECK(m.view(c).rows[0].value == "Miata");
+    CHECK(m.view(c).rows[0].value == "Hardcore");
     CHECK_NEAR(c.rumble, 0.9f, 1e-6f);
 }

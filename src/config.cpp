@@ -196,6 +196,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         c.rev_rise_time = Config{}.rev_rise_time;
         c.rev_fall_time = Config{}.rev_fall_time;
     }
+    c.per_car_engine = doc.get_bool("engine", "per_car_engine", c.per_car_engine);
     c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
     c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
     c.rollback = doc.get_bool("engine", "rollback", c.rollback);
@@ -321,6 +322,7 @@ std::string serialize_config(const Config& c) {
       << "launch_assist = " << yes(c.launch_assist) << "   ; with gas, slip the clutch as softly as the engine needs; false: all up to you\n"
       << "rev_rise_time = " << number(c.rev_rise_time) << "    ; neutral or clutch in: seconds from idle to the limiter\n"
       << "rev_fall_time = " << number(c.rev_fall_time) << "    ; and back to idle off the throttle\n"
+      << "per_car_engine = " << yes(c.per_car_engine) << "  ; bigger engines are heavier and rev more slowly than set here, smaller ones less\n"
       << "coast_sound = " << number(c.coast_sound) << "      ; 0..1, engine sound off the throttle in gear; 0: the game's own\n"
       << "hold_gear = " << yes(c.hold_gear) << "       ; leave out the game's automatic shifts\n"
       << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"

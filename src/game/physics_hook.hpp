@@ -34,6 +34,7 @@ struct Engine {
     float game_clutch{};   // what the game had decided
     float throttle{};      // of the engine, as simulated
     float torque{};
+    float peak_torque{};   // Nm, of this car now
     int clutch_type{};
     int top_gear{};        // forward gears in this car's box, 0 when unknown
     float brake{};         // brake the simulation gets

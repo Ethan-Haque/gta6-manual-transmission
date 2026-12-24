@@ -426,7 +426,9 @@ VehicleSnapshot rolling(float rpm) {
     return v;
 }
 
-Gearbox in_third(GearboxConfig config = {}) {
+GearboxConfig clutchless() { GearboxConfig c; c.clutchless_shifts = true; return c; }
+
+Gearbox in_third(GearboxConfig config = clutchless()) {
     Gearbox box(config);
     box.reset();
     for (int i = 0; i < 3; ++i) box.update(kDt, up(), rolling(0.6f));
@@ -504,7 +506,7 @@ TEST(clutchless_shifts_are_refused_when_they_cannot_work) {
     auto strict = in_third(off);
     CHECK_EQ(strict.update(kDt, up(0.0f), rolling(0.6f)).event, Event::ShiftRefused);
 
-    Gearbox standing;
+    Gearbox standing(clutchless());
     standing.reset();
     auto still = at(0);
     still.free_revs = true;

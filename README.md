@@ -71,8 +71,8 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 
 ### How it drives
 
-**Driving Feel > Preset** sets how much is forgiven: Easy, Miata (the default) or Hardcore. Easy turns clutchless shifts off,
-Hardcore turns Launch Assist off. Anything you change yourself makes it Custom.
+**Driving Feel > Preset** sets how much is forgiven: Easy (the default) or Hardcore. Hardcore turns
+Launch Assist off and clutchless shifts on. Anything you change yourself makes it Custom.
 
 - With **Clutch: Automatic** (`auto_clutch = true`) it is a sequential box: you only shift. The engine never
   stalls, the car waits in gear until you give gas, and LB and D-pad right stay the game's. The rest of this
@@ -111,12 +111,14 @@ Hardcore turns Launch Assist off. Anything you change yourself makes it Custom.
   stalling off the wheels only lock for a moment.
 - Without the clutch, lift off the gas and shift: the car drops into neutral, and the gear goes in once the revs match it
   (the mark on the gauge). Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you
-  stay in neutral, and the next shift counts from the gear you came from. `clutchless_shifts = false` in `[gearbox]`
-  turns this off.
+  stay in neutral, and the next shift counts from the gear you came from. **Clutchless Shifts** in the menu
+  (`clutchless_shifts` in `[gearbox]`) turns this on; it is off by default.
 - Upshifts light the gauge as well: orange means the clutch came in well before the revs had fallen. It has no other effect.
 - The controller rumbles where the clutch bites, when the engine struggles below idle, and for a stall, a missed downshift, a
   refused gear and a money shift. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu
   sets the strength, 0 is off. The game's own rumble goes on.
+- Bigger engines are a little heavier and rev more slowly, small ones the other way round. `per_car_engine = false` in
+  `[engine]` makes all cars alike.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
@@ -131,6 +133,7 @@ src/trans/gearbox.*     the gearbox state machine (pure, unit tested)
 src/trans/launch.hpp    engine and clutch while pulling away, stalling
 src/trans/downshift.hpp engine and clutch after a downshift, rev matching
 src/trans/rumble.hpp    what the controller's motors tell
+src/trans/car_feel.hpp  bigger engines are heavier
 src/trans/slide.hpp     engine off the gas in a drift
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields

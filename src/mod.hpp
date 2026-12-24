@@ -64,7 +64,7 @@ void reload_config();
 void automap_start();
 void automap_stop();
 void automap_apply();
-// Diagnostics, written next to mt.ini: telemetry.csv (30 s of driving) and clutch-test.csv.
+// Diagnostics, written next to mt.ini: telemetry-<date>-<time>.csv (30 s of driving) and clutch-test.csv.
 void record_start();
 void engine_test_start();
 void rumble_test_start();
