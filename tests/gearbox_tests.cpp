@@ -1,7 +1,9 @@
 #include "test.hpp"
 
+#include "trans/free_rev.hpp"
 #include "trans/gearbox.hpp"
 
+#include <cstdio>
 #include <string_view>
 
 using namespace trans;
@@ -563,4 +565,25 @@ TEST(automatic_clutch_refuses_a_money_shift_from_neutral_too) {
     first.select = 1;
     CHECK_EQ(box.update(kDt, first, rolling(0.6f)).event, Event::TooFastForGear);
     CHECK_EQ(box.gear(), kNeutral);
+}
+
+// A semi's revs take 1.9 s to fall: first to second must still go in without the clutch, in time.
+TEST(clutchless_upshifts_work_with_a_trucks_slow_revs) {
+    for (const float from : {1400.0f, 1800.0f, 2200.0f}) {
+        auto box = in_third();
+        float rpm = from, t = 0.0f;
+        auto state = [&] {
+            auto v = rolling(rpm / 2200.0f);
+            v.gear_rpm[3] = from / 2200.0f;
+            v.gear_rpm[4] = 0.69f * from / 2200.0f; // the ratios of first and second
+            return v;
+        };
+        auto out = box.update(kDt, up(0.0f), state());
+        for (; t < 3.0f && out.pending != kNeutral; t += kDt) {
+            rpm += trans::free_rev_rate(rpm, 0.0f, 650.0f, 2200.0f, {0.75f, 1.9f}) * kDt;
+            out = box.update(kDt, {}, state());
+        }
+        std::printf("    from %.0f rpm: in after %.2f s\n", from, t);
+        CHECK_EQ(out.gear, 4);
+    }
 }

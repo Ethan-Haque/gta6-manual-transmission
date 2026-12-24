@@ -96,6 +96,7 @@ float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
 trans::PeakTorque g_peak_torque;
+trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
 std::filesystem::path g_csv_path;
 
@@ -890,6 +891,8 @@ void tick() {
         state.speed = speed;
         state.forward = invoke<natives::Vec3>(n.speed_vector, vehicle, true).y;
         const auto engine = physics_hook::engine();
+        g_feel = g_config.per_car_engine && engine.live
+            ? trans::car_feel(g_peak_torque.update(engine.peak_torque), engine.max_rpm) : trans::CarFeel{};
         if (engine.live && engine.max_rpm > 0.0f) {
             state.game_rpm = engine.rpm / engine.max_rpm;
             if (!d.top_gear && engine.top_gear > 0) state.game_top_gear = engine.top_gear;
@@ -961,10 +964,7 @@ void tick() {
         control.stalling = pedal && g_config.gearbox.stalling;
         control.launch_assist = !pedal || g_config.launch_assist;
         control.launch_throttle = pedal ? g_config.gearbox.launch_throttle : trans::kAutoClutchThrottle;
-        const auto engine = physics_hook::engine();
-        const auto feel = g_config.per_car_engine && engine.live
-            ? trans::car_feel(g_peak_torque.update(engine.peak_torque), engine.max_rpm) : trans::CarFeel{};
-        control.engine_inertia = g_config.engine_inertia * feel.inertia;
+        control.engine_inertia = g_config.engine_inertia * g_feel.inertia;
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
@@ -973,8 +973,8 @@ void tick() {
         control.slide = g_slide_now;
         control.drift_momentum = g_config.drift_momentum;
         control.forward = forward;
-        control.rev_rise_time = g_config.rev_rise_time * feel.rev_time;
-        control.rev_fall_time = g_config.rev_fall_time * feel.rev_time;
+        control.rev_rise_time = g_config.rev_rise_time * g_feel.rev_time;
+        control.rev_fall_time = g_config.rev_fall_time * g_feel.fall_time;
         control.free_roll = rolls_freely(*out, speed);
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;

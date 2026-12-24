@@ -8,8 +8,9 @@
 namespace trans {
 
 struct CarFeel {
-    float inertia{1.0f};  // both are factors on the settings
-    float rev_time{1.0f};
+    float inertia{1.0f};  // all are factors on the settings
+    float rev_time{1.0f}; // up
+    float fall_time{1.0f};
 };
 
 constexpr float kReferenceTorque = 386.0f; // Nm, of the car the settings were tuned on
@@ -20,8 +21,10 @@ inline CarFeel car_feel(float peak_torque, float max_rpm) {
     const float torque = peak_torque / kReferenceTorque;
     // A truck's engine makes up for its low revs with a flywheel many times as heavy (a semi's is about 3 kg m2). With a
     // car's it would hold so little energy that the clutch kills it before the truck moves, whatever the gas.
+    // Its revs also fall slowly, a semi's over about 1.9 s (2.5 felt slow): wait for them between gears. No car turns as slowly as that.
+    const float rev_time = std::clamp(std::pow(torque, 0.25f) * std::sqrt(kReferenceRpm / max_rpm), 0.8f, 1.5f);
     return {std::clamp(std::sqrt(torque) * std::pow(kReferenceRpm / max_rpm, 1.5f), 0.6f, 15.0f),
-        std::clamp(std::pow(torque, 0.25f) * std::sqrt(kReferenceRpm / max_rpm), 0.8f, 1.5f)};
+        rev_time, rev_time * std::clamp(4000.0f / max_rpm, 1.0f, 1.4f)};
 }
 
 // The peak torque of one car goes up and down while it drives (362 to 507 Nm in one recording), but its engine does not
