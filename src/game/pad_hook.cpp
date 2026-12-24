@@ -5,6 +5,7 @@
 #include "core/memory.hpp"
 #include "game/game_state.hpp"
 #include "input/runner_keys.hpp"
+#include "input/wheel.hpp"
 
 #include <Windows.h>
 #include <Xinput.h>
@@ -350,7 +351,8 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
             // The keys are read here, not in the tick: a press must not slip through between two frames.
             const auto hidden = runner_keys::hidden(g_hidden_buttons.load(std::memory_order_relaxed),
                 g_own_keys.load(std::memory_order_relaxed), g_keys.update(runner_keys::held_keys(key_held), GetTickCount64()));
-            state->buttons &= ~to_gameinput(static_cast<std::uint16_t>(hidden | g_blocked_buttons.load(std::memory_order_relaxed)));
+            state->buttons &= ~to_gameinput(static_cast<std::uint16_t>(hidden | g_blocked_buttons.load(std::memory_order_relaxed) |
+                wheel::claimed_echo_buttons()));
             passed = &g_passed_routed;
             g_handbrake.store(routed.handbrake, std::memory_order_relaxed);
             g_held_brake.store(routed.handbrake ? player_brake : 0.0f, std::memory_order_relaxed);

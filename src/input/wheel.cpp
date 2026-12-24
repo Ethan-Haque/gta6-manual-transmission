@@ -20,6 +20,7 @@ GetRawInputDataFn g_original{};
 std::atomic<long> g_in_flight{};
 std::atomic<std::uint16_t> g_claimed{}, g_flicked{};
 std::atomic<bool> g_logged{};
+std::atomic<std::uint64_t> g_moved{}, g_moved_claimed{}; // when, for echo()
 std::mutex g_mutex; // guards what follows
 Flicks g_flicks;
 HRAWINPUT g_last_input{};
@@ -47,7 +48,10 @@ UINT WINAPI get_raw_input_data_hook(HRAWINPUT input, UINT command, LPVOID data, 
         auto& raw = *static_cast<RAWINPUT*>(data);
         if (raw.header.dwType == RIM_TYPEMOUSE && (raw.data.mouse.usButtonFlags & RI_MOUSE_WHEEL)) {
             if (!g_logged.exchange(true)) mtlog::write("Mouse wheel seen.");
+            const auto now = GetTickCount64();
+            g_moved.store(now, std::memory_order_relaxed);
             if (claim_movement(input, static_cast<SHORT>(raw.data.mouse.usButtonData))) {
+                g_moved_claimed.store(now, std::memory_order_relaxed);
                 raw.data.mouse.usButtonFlags &= static_cast<USHORT>(~RI_MOUSE_WHEEL);
                 raw.data.mouse.usButtonData = 0;
             }
@@ -91,5 +95,9 @@ void claim(std::uint16_t directions) noexcept {
 }
 
 std::uint16_t take() noexcept { return g_flicked.exchange(0, std::memory_order_relaxed); }
+
+std::uint16_t echo_buttons() noexcept { return echo(g_moved.load(std::memory_order_relaxed), GetTickCount64()); }
+
+std::uint16_t claimed_echo_buttons() noexcept { return echo(g_moved_claimed.load(std::memory_order_relaxed), GetTickCount64()); }
 
 } // namespace wheel

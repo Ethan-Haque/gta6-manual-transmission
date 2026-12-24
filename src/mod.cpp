@@ -1140,7 +1140,7 @@ const char* field_name(Field field) {
     return "?";
 }
 
-// Loaded from VODKA's mods folder the mod is there before the game: wait until the game has set up its
+// Loaded from a runner's mods folder the mod is there before the game: wait until the game has set up its
 // input and its entity types. False when the mod is unloaded first.
 bool wait_for_game(HANDLE unload, memory::Image& image) {
     const auto& game = g_config.game;
@@ -1160,6 +1160,9 @@ bool wait_for_game(HANDLE unload, memory::Image& image) {
 
 bool start(void* unload_event) {
     mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", build_time().c_str());
+    char program[MAX_PATH]{};
+    GetModuleFileNameA(nullptr, program, MAX_PATH);
+    mtlog::writef("Runner: %s", program);
     load_config();
     g_manual_enabled = g_config.enabled;
 

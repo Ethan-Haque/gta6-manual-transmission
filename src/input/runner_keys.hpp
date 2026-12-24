@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-// VODKA turns the keyboard into a virtual controller, so many keys also arrive as pad buttons. This tells
+// The runners turn the keyboard into a virtual controller, so many keys also arrive as pad buttons. This tells
 // those apart from a real controller. Pure logic, unit tested.
 namespace runner_keys {
 
@@ -17,7 +17,7 @@ struct Key {
     std::uint16_t buttons; // XINPUT_GAMEPAD_* masks it can become
 };
 
-// VODKA's default bindings.ini.
+// The default keys of all runners together: VODKA's bindings.ini, and where others differ.
 inline constexpr std::array kKeys{
     Key{0xA0, 0x1000}, Key{0xA1, 0x1000}, Key{0x0D, 0x1000}, // Shift, Enter: A
     Key{0x20, 0x1000 | 0x4000},                              // Space: A (handbrake) in a car, X elsewhere
@@ -30,7 +30,7 @@ inline constexpr std::array kKeys{
     Key{0x14, 0x00C0}, Key{0x05, 0x00C0},                    // Caps Lock, Mouse4: LS + RS
     Key{0x1B, 0x0010}, Key{'V', 0x0020},                     // Esc: Menu, V: View
     Key{0x26, 0x0001}, Key{0x28, 0x0002}, Key{0x25, 0x0004}, Key{0x27, 0x0008}, // arrows: D-pad
-    Key{'E', 0x0008},                                        // E: D-pad right
+    Key{'E', 0x0008 | 0x0200},                               // E: D-pad right, in LARP RB
 };
 static_assert(kKeys.size() <= 32);
 

@@ -22,6 +22,12 @@ TEST(the_mods_keys_are_hidden_from_the_game) {
     CHECK_EQ(runner_keys::hidden(kLb | kB, own, 0), kLb | kB); // a real controller
 }
 
+TEST(e_is_another_button_in_larp) {
+    constexpr std::uint16_t kRight = 0x0008;
+    CHECK_EQ(runner_keys::hidden(0, keys_of("E"), keys_of("E")), kRight | kRb);
+    CHECK_EQ(runner_keys::hidden(kRight, keys_of("Q"), keys_of("E")), 0); // the game's own E
+}
+
 TEST(the_games_own_keys_still_reach_it) {
     const auto own = keys_of("LSHIFT, E, Q, X");
     CHECK_EQ(runner_keys::hidden(0, own, keys_of("LSHIFT, SPACE")) & kA, 0); // handbrake with the clutch in

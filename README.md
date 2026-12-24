@@ -7,6 +7,23 @@ and keyboard + Xbox (XInput) controller support.
 Supports the **Scarlett 1.0.2.1** image under VODKA, the same build as
 [GTA6Master](https://github.com/dliedke/gta6master-vodka). The two can run together.
 
+Other runners with the same image should work. Not all are tested yet:
+
+| Runner | Program | Loading the mod | State |
+|---|---|---|---|
+| VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested |
+| LARP (larp-amd) | `larp.exe` | `mt-inject`, or `install_mod_larp` (`LARP_DIR`) | works, partly tested (4.6.1) |
+| LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mt-inject` | tested (0.8.1); for the keyboard see below |
+| VIctory Bogdy | `victory-amd.exe` | `mt-inject`, or `install_mod_victory` (`VICTORY_DIR`) | untested |
+
+LMB gives gas and brakes with the mouse buttons by default. For W and S, turn on **Keyboard driving** in its settings and restart the
+game: the mod takes W for the gas.
+
+If `mt-inject` fails with error 5, the game runs as administrator (a launcher started that way passes it on): run `mt-inject` as
+administrator too, or start the runner without it.
+
+For any other one, start the game and run `mt-inject attach <pid>`. The first lines of `mt.log` name the runner.
+
 ## Build
 
 Needs Visual Studio 2022 (or Build Tools) with the C++ desktop workload. CMake fetches MinHook
@@ -153,7 +170,7 @@ src/re/scanner.*        value scanner used to map fields
 src/game/natives.*      native calls by hash + per-frame game-thread hook
 src/game/entity.*       vehicle resolver and ECS component lookup
 src/game/drivetrain.*   read/write mapped fields, memory snapshots
-src/input/runner_keys.hpp  which keys VODKA turns into which buttons (pure, unit tested)
+src/input/runner_keys.hpp  which keys the runners turn into which buttons (pure, unit tested)
 src/input/wheel.*         the mouse wheel, taken from VODKA's raw input
 src/input/*             keyboard + XInput, edge detection, clutch ramp
 src/game/game_state.*   in the world or in a menu (physics stand still while paused)

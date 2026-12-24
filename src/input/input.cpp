@@ -105,6 +105,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
             pad = read_pad();
         }
     }
+    pad.pad.wButtons &= static_cast<WORD>(~wheel::echo_buttons()); // before anything takes it for the controller
     const auto flicked = wheel::take();
     pad.wheel = focused ? flicked : std::uint16_t{};
     frame.controller_connected = pad.connected;

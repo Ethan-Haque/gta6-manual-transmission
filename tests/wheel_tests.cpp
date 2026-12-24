@@ -24,3 +24,10 @@ TEST(a_fine_wheel_needs_a_whole_notch) {
     CHECK_EQ(f.add(60, 1020), 1);
     CHECK_EQ(f.add(60, 2000), 0);
 }
+
+TEST(wheel_echo_ends) {
+    CHECK_EQ(wheel::echo(0, 100), 0); // never moved
+    CHECK_EQ(wheel::echo(1000, 1000), wheel::kEchoButtons);
+    CHECK_EQ(wheel::echo(1000, 1090), wheel::kEchoButtons); // 40 ms late, held for 50
+    CHECK_EQ(wheel::echo(1000, 1000 + wheel::kEchoMs), 0);  // the controller's own D-pad works again
+}

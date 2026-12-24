@@ -33,6 +33,14 @@ private:
 // Directions the mod wants, as bits (the codes of keys::Kind::Wheel).
 constexpr std::uint16_t kUp = 1, kDown = 2;
 
+// LMB also makes a short press of D-pad left or right of the wheel, some 40 ms later, whatever the hook below hides.
+// The buttons not to believe, for a wheel that last moved at `moved` (0: never). Pure, unit tested.
+constexpr std::uint16_t kEchoButtons = 0x0004 | 0x0008; // XINPUT_GAMEPAD_DPAD_LEFT, _RIGHT
+constexpr std::uint64_t kEchoMs = 150;
+constexpr std::uint16_t echo(std::uint64_t moved, std::uint64_t now) {
+    return moved && now < moved + kEchoMs ? kEchoButtons : std::uint16_t{};
+}
+
 // VODKA reads the mouse with GetRawInputData. Hooking that shows the wheel to the mod and keeps it from
 // VODKA, which would switch weapons. After MinHook is initialized.
 bool install();
@@ -42,5 +50,8 @@ bool uninstall();
 void claim(std::uint16_t directions) noexcept;
 // The direction flicked since the last call, 0 for none.
 std::uint16_t take() noexcept;
+// Pad buttons that may be the wheel right now: after any movement, and after one the mod took from the game.
+std::uint16_t echo_buttons() noexcept;
+std::uint16_t claimed_echo_buttons() noexcept;
 
 } // namespace wheel

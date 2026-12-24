@@ -93,6 +93,7 @@ target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
 target_compile_options(gta6_mt PRIVATE /EHa)
 
 add_executable(mt-inject src/injector/main.cpp)
+target_include_directories(mt-inject PRIVATE src)
 
 # Dev only: renders the HUD and menu with sample data to PNG files, without the game.
 #   cmake --build build --config Release --target hud_preview
@@ -127,18 +128,26 @@ add_executable(mt_tests
     tests/gear_hold_tests.cpp
     tests/menu_tests.cpp
     tests/runner_keys_tests.cpp
+    tests/runners_tests.cpp
     tests/wheel_tests.cpp
     tests/device_tests.cpp
     tests/hdr_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 add_test(NAME mt_tests COMMAND mt_tests)
 
-# Puts the mod where VODKA loads it with the game (close the game first).
+# Puts the mod where a runner loads it with the game (close the game first).
 set(VODKA_DIR "$ENV{LOCALAPPDATA}/VODKA" CACHE PATH "Folder with vodka.exe")
-add_custom_target(install_mod
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${VODKA_DIR}/mods"
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gta6_mt> "${VODKA_DIR}/mods/gta6_mt.dll"
-    DEPENDS gta6_mt VERBATIM)
+set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
+set(VICTORY_DIR "$ENV{LOCALAPPDATA}/VIctoryBogdy" CACHE PATH "Folder with victory-amd.exe")
+function(add_install_mod target directory)
+    add_custom_target(${target}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${directory}/mods"
+        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gta6_mt> "${directory}/mods/gta6_mt.dll"
+        DEPENDS gta6_mt VERBATIM)
+endfunction()
+add_install_mod(install_mod "${VODKA_DIR}")
+add_install_mod(install_mod_larp "${LARP_DIR}")
+add_install_mod(install_mod_victory "${VICTORY_DIR}")
 
 # Hot reload: swaps the mod in the running game for this build. A failed build leaves the old one in.
 add_custom_target(reload

@@ -1,10 +1,12 @@
-// mt-inject: loads gta6_mt.dll into vodka.exe, or unloads it again.
-//   mt-inject                 attach to the only running vodka.exe
-//   mt-inject list            list vodka.exe processes
+// mt-inject: loads gta6_mt.dll into the runner that has the game (runners.hpp), or unloads it again.
+//   mt-inject                 attach to the only running runner
+//   mt-inject list            list the running ones
 //   mt-inject attach <pid>
 //   mt-inject detach [pid]
 //   mt-inject reload [pid]    swap the loaded mod for the DLL next to mt-inject.exe
 // The game gets a copy of the DLL, so the build can replace the original at any time.
+#include "injector/runners.hpp"
+
 #include <Windows.h>
 #include <TlHelp32.h>
 
@@ -17,18 +19,22 @@
 
 namespace {
 
-constexpr wchar_t kGameProcess[] = L"vodka.exe";
 constexpr wchar_t kDllName[] = L"gta6_mt.dll";
 
-std::vector<DWORD> game_processes() {
-    std::vector<DWORD> pids;
+struct GameProcess {
+    DWORD pid{};
+    std::wstring name;
+};
+
+std::vector<GameProcess> game_processes() {
+    std::vector<GameProcess> found;
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return pids;
+    if (snapshot == INVALID_HANDLE_VALUE) return found;
     PROCESSENTRY32W entry{sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
-        if (_wcsicmp(entry.szExeFile, kGameProcess) == 0) pids.push_back(entry.th32ProcessID);
+        if (runners::is_runner(entry.szExeFile)) found.push_back({entry.th32ProcessID, entry.szExeFile});
     CloseHandle(snapshot);
-    return pids;
+    return found;
 }
 
 std::filesystem::path dll_path() {
@@ -42,7 +48,7 @@ struct LoadedMod {
     std::filesystem::path path;
 };
 
-// The mod in the game, whether VODKA's mods folder or mt-inject loaded it: gta6_mt.dll or gta6_mt-<number>.dll.
+// The mod in the game, whether a runner's mods folder or mt-inject loaded it: gta6_mt.dll or gta6_mt-<number>.dll.
 LoadedMod loaded_mod(DWORD pid) {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snapshot == INVALID_HANDLE_VALUE) return {};
@@ -187,10 +193,16 @@ int reload(DWORD pid) {
 }
 
 DWORD only_game_process() {
-    const auto pids = game_processes();
-    if (pids.size() == 1) return pids[0];
-    std::fwprintf(stderr, pids.empty() ? L"vodka.exe is not running.\n"
-                                       : L"Several vodka.exe processes: pass a PID (mt-inject list).\n");
+    const auto games = game_processes();
+    if (games.size() == 1) return games[0].pid;
+    if (games.empty()) {
+        std::fwprintf(stderr, L"The game is not running. Looked for:");
+        for (const auto program : runners::kPrograms) std::fwprintf(stderr, L" %ls", program.data());
+        std::fwprintf(stderr, L"\nWith another runner, pass its PID: mt-inject attach <pid>\n");
+    } else {
+        std::fwprintf(stderr, L"Several are running: pass a PID.\n");
+        for (const auto& game : games) std::fwprintf(stderr, L"%lu  %ls\n", game.pid, game.name.c_str());
+    }
     return 0;
 }
 
@@ -200,7 +212,7 @@ int wmain(int argc, wchar_t** argv) {
     const std::wstring command = argc > 1 ? argv[1] : L"attach";
     DWORD pid = argc > 2 ? static_cast<DWORD>(std::wcstoul(argv[2], nullptr, 10)) : 0;
     if (command == L"list") {
-        for (const auto p : game_processes()) std::wprintf(L"%lu  %ls\n", p, kGameProcess);
+        for (const auto& game : game_processes()) std::wprintf(L"%lu  %ls\n", game.pid, game.name.c_str());
         return 0;
     }
     if (command == L"attach" || command == L"detach" || command == L"reload") {
