@@ -80,6 +80,14 @@ TEST(reverse_only_near_standstill) {
     CHECK_EQ(out.gear, 1);
 }
 
+TEST(reverse_goes_in_while_rolling_slowly) {
+    Gearbox box;
+    box.reset();
+    auto slow = at(4.0f);
+    slow.forward = 4.0f;
+    CHECK_EQ(box.update(kDt, down(), slow).gear, kReverse);
+}
+
 TEST(neutral_key_needs_no_clutch) {
     Gearbox box;
     box.reset();
@@ -287,20 +295,27 @@ TEST(shift_just_after_letting_go_of_the_clutch_still_counts) {
     CHECK_EQ(box.update(kDt, up(0.0f), at(10)).event, Event::ShiftRefused);
 }
 
-TEST(engine_that_still_pulls_the_car_does_not_stall) {
+TEST(a_bit_of_gas_prevents_a_stall_but_none_does_not) {
     Gearbox box;
     box.reset();
     box.update(kDt, up(), at(0));
-    auto slow = at(4.8f);
-    slow.wheel_rpm = 0.083f; // recorded: 430 of 5200 rpm in 4th, idling and still gaining speed
-    run_for(box, 3.0f, {}, slow);
-    CHECK(!box.stalled());
-    slow.wheel_rpm = 0.03f;
-    run_for(box, 0.5f, {}, slow); // a moment to catch it
-    CHECK(!box.stalled());
     DriverInput light;
     light.throttle = 0.2f;
-    run_for(box, 3.0f, light, slow);
+    run_for(box, 3.0f, light, at(0));
     CHECK(!box.stalled());
-    CHECK_EQ(run_for(box, 1.0f, {}, slow).event, Event::Stalled);
+    CHECK_EQ(run_for(box, 0.5f, {}, at(0)).event, Event::Stalled);
+}
+
+TEST(simulated_engine_decides_when_it_stalls) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, up(), at(0));
+    auto vehicle = at(0);
+    vehicle.engine_simulated = true;
+    run_for(box, 2.0f, {}, vehicle); // the timer is out of it
+    CHECK(!box.stalled());
+    vehicle.engine_died = true;
+    const auto out = box.update(kDt, {}, vehicle);
+    CHECK_EQ(out.event, Event::Stalled);
+    CHECK(!out.engine_on);
 }

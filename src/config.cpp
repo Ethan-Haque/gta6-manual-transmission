@@ -134,14 +134,20 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
     g.stall_time = doc.get_float("gearbox", "stall_time", g.stall_time);
     g.launch_throttle = doc.get_float("gearbox", "launch_throttle", g.launch_throttle);
-    // The first defaults stalled far too easily, and every saved mt.ini holds them.
-    if (g.stall_rpm == 0.12f && g.stall_time == 0.35f && g.launch_throttle == 0.45f) {
+    // Saved mt.ini files hold earlier defaults: the first needed too much throttle, the second hardly stalled,
+    // the third stalled on light gas, and the fourth never did.
+    const auto saved = [&g](float rpm, float time, float throttle) {
+        return g.stall_rpm == rpm && g.stall_time == time && g.launch_throttle == throttle;
+    };
+    if (saved(0.12f, 0.35f, 0.45f) || saved(0.06f, 0.8f, 0.15f) || saved(0.12f, 0.4f, 0.15f) ||
+        saved(0.12f, 0.4f, 0.04f)) {
         const trans::GearboxConfig defaults;
         g.stall_rpm = defaults.stall_rpm;
         g.stall_time = defaults.stall_time;
         g.launch_throttle = defaults.launch_throttle;
     }
     g.reverse_max_speed = doc.get_float("gearbox", "reverse_max_speed", g.reverse_max_speed);
+    if (g.reverse_max_speed == 2.0f) g.reverse_max_speed = trans::GearboxConfig{}.reverse_max_speed; // the old default
     g.top_speed = doc.get_float("gearbox", "top_speed_estimate", g.top_speed);
     g.idle_rpm = doc.get_float("gearbox", "idle_rpm", g.idle_rpm);
     g.shift_light_rpm = doc.get_float("gearbox", "shift_light_rpm", g.shift_light_rpm);
@@ -160,6 +166,9 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.clutch_bite = doc.get_float("engine", "clutch_bite", c.clutch_bite);
     c.clutch_sync_time = doc.get_float("engine", "clutch_sync_time", c.clutch_sync_time);
     c.flywheel = doc.get_float("engine", "flywheel", c.flywheel);
+    c.engine_inertia = doc.get_float("engine", "engine_inertia", c.engine_inertia);
+    c.stall_lurch = doc.get_float("engine", "stall_lurch", c.stall_lurch);
+    c.launch_assist = doc.get_bool("engine", "launch_assist", c.launch_assist);
     c.rev_rise_time = doc.get_float("engine", "rev_rise_time", c.rev_rise_time);
     c.rev_fall_time = doc.get_float("engine", "rev_fall_time", c.rev_fall_time);
     c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
@@ -249,10 +258,11 @@ std::string serialize_config(const Config& c) {
       << "stalling = " << (g.stalling ? "true" : "false") << "\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
-      << "stall_rpm = " << number(g.stall_rpm) << "\n"
+      << "stall_rpm = " << number(g.stall_rpm) << "      ; stall_rpm and stall_time: only without the clutch hook or slip_clutch"
+      << "\n"
       << "stall_time = " << number(g.stall_time) << "\n"
-      << "launch_throttle = " << number(g.launch_throttle) << "\n"
-      << "reverse_max_speed = " << number(g.reverse_max_speed) << "  ; m/s\n"
+      << "launch_throttle = " << number(g.launch_throttle) << " ; up to this much gas pulling away can stall; full help from twice this\n"
+      << "reverse_max_speed = " << number(g.reverse_max_speed) << "  ; m/s, reverse goes in below this while rolling forwards\n"
       << "top_speed_estimate = " << number(g.top_speed) << " ; m/s\n"
       << "idle_rpm = " << number(g.idle_rpm) << "\n"
       << "shift_light_rpm = " << number(g.shift_light_rpm) << "\n"
@@ -265,6 +275,9 @@ std::string serialize_config(const Config& c) {
       << "clutch_bite = " << number(c.clutch_bite) << "     ; 0..0.9, pedal travel before the clutch grips\n"
       << "clutch_sync_time = " << number(c.clutch_sync_time) << " ; seconds to pull 2000 rpm together: lower is harsher\n"
       << "flywheel = " << number(c.flywheel) << "         ; 1..5, how hard a downshift without a blip hits\n"
+      << "engine_inertia = " << number(c.engine_inertia) << "  ; 0.05..2 kg m2, heavier: longer lurch, harder to stall\n"
+      << "stall_lurch = " << number(c.stall_lurch) << "     ; 1..5, how hard the car jumps when it stalls\n"
+      << "launch_assist = " << yes(c.launch_assist) << "   ; with gas, slip the clutch as softly as the engine needs; false: all up to you\n"
       << "rev_rise_time = " << number(c.rev_rise_time) << "    ; neutral or clutch in: seconds from idle to the limiter\n"
       << "rev_fall_time = " << number(c.rev_fall_time) << "    ; and back to idle off the throttle\n"
       << "coast_sound = " << number(c.coast_sound) << "      ; 0..1, engine sound off the throttle in gear; 0: the game's own\n"

@@ -139,11 +139,33 @@ TEST(engine_settings_round_trip) {
     CHECK(parse_config("", nullptr).hold_gear); // older settings files get the defaults
 }
 
+TEST(launch_settings_round_trip) {
+    Config c = default_config();
+    c.engine_inertia = 0.4f;
+    c.stall_lurch = 3.5f;
+    c.launch_assist = false;
+    const auto back = parse_config(serialize_config(c), nullptr);
+    CHECK_NEAR(back.engine_inertia, 0.4f, 1e-6f);
+    CHECK_NEAR(back.stall_lurch, 3.5f, 1e-6f);
+    CHECK(!back.launch_assist);
+    CHECK_NEAR(back.gearbox.launch_throttle, c.gearbox.launch_throttle, 1e-6f); // has a comment behind it
+    CHECK_NEAR(back.gearbox.stall_rpm, c.gearbox.stall_rpm, 1e-6f);
+}
+
+TEST(old_reverse_limit_is_replaced_but_custom_ones_kept) {
+    CHECK_NEAR(parse_config("[gearbox]\nreverse_max_speed = 2\n", nullptr).gearbox.reverse_max_speed, 4.5f, 1e-6f);
+    CHECK_NEAR(parse_config("[gearbox]\nreverse_max_speed = 3\n", nullptr).gearbox.reverse_max_speed, 3.0f, 1e-6f);
+}
+
 TEST(old_stall_defaults_are_replaced_but_custom_ones_kept) {
-    const auto old = parse_config("[gearbox]\nstall_rpm = 0.12\nstall_time = 0.35\nlaunch_throttle = 0.45\n", nullptr);
-    CHECK_NEAR(old.gearbox.stall_rpm, 0.06f, 1e-6f);
-    CHECK_NEAR(old.gearbox.stall_time, 0.8f, 1e-6f);
-    CHECK_NEAR(old.gearbox.launch_throttle, 0.15f, 1e-6f);
+    for (const char* text : {"[gearbox]\nstall_rpm = 0.12\nstall_time = 0.35\nlaunch_throttle = 0.45\n",
+                             "[gearbox]\nstall_rpm = 0.06\nstall_time = 0.8\nlaunch_throttle = 0.15\n",
+                             "[gearbox]\nstall_rpm = 0.12\nstall_time = 0.4\nlaunch_throttle = 0.15\n"}) {
+        const auto old = parse_config(text, nullptr);
+        CHECK_NEAR(old.gearbox.stall_rpm, 0.12f, 1e-6f);
+        CHECK_NEAR(old.gearbox.stall_time, 0.4f, 1e-6f);
+        CHECK_NEAR(old.gearbox.launch_throttle, 0.06f, 1e-6f);
+    }
     const auto own = parse_config("[gearbox]\nstall_rpm = 0.12\nstall_time = 0.5\nlaunch_throttle = 0.45\n", nullptr);
     CHECK_NEAR(own.gearbox.stall_rpm, 0.12f, 1e-6f);
     CHECK_NEAR(own.gearbox.stall_time, 0.5f, 1e-6f);

@@ -38,6 +38,8 @@ struct Engine {
     float brake{};         // brake the simulation gets
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
     Wheel wheels[kWheels]{};
+    bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
+    bool died{};           // and it has: switch the engine off
     float drive[3]{}; // what the clutch gives the wheels: torque, inertia, limit of their acceleration
     std::uint32_t steps{}; // physics steps seen for the player's cars
 };
@@ -58,6 +60,12 @@ struct Control {
                                 // and wheels turn together
     float clutch_bite{};
     float clutch_sync_time{};
+    bool stalling{};            // pulling away, see trans::LaunchConfig
+    bool launch_assist{};
+    float launch_throttle{};
+    float engine_inertia{0.25f};
+    float stall_lurch{1.0f};
+    bool rolling_against{};     // the car rolls against the selected gear
     float rev_rise_time{0.3f};  // free revs, idle to limiter and back, in seconds
     float rev_fall_time{1.2f};
     float flywheel{1.0f};       // how much heavier the engine feels when the clutch drags it up

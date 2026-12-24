@@ -14,10 +14,11 @@ struct GearboxConfig {
     bool stalling = true;
     float clutch_shift_threshold = 0.6f; // pedal travel needed to change gear
     float stall_engagement = 0.75f;      // clutch engagement at which the engine is coupled to the wheels
-    float stall_rpm = 0.06f;             // wheel-coupled RPM below which the engine lugs
-    float stall_time = 0.8f;             // seconds of lugging before the engine stalls
-    float launch_throttle = 0.15f;       // throttle at or above which a launch does not stall
-    float reverse_max_speed = 2.0f;      // m/s; reverse is refused above this
+    float stall_rpm = 0.12f;             // wheel-coupled RPM below which the engine lugs
+    float stall_time = 0.4f;             // seconds of lugging before the engine stalls
+                                         // (both only while the engine is not simulated, see launch.hpp)
+    float launch_throttle = 0.06f;       // up to this throttle pulling away can stall
+    float reverse_max_speed = 4.5f;      // m/s; reverse is refused above this
     float top_speed = 55.0f;             // m/s; starting estimate, raised as faster speeds are seen
     float idle_rpm = 0.2f;
     float shift_light_rpm = 0.9f;
@@ -38,6 +39,8 @@ struct VehicleSnapshot {
     float speed{};         // m/s, magnitude
     float game_rpm{-1.0f}; // 0..1 when the game's RPM field is known, otherwise negative
     float wheel_rpm{-1.0f}; // 0..1: engine speed the wheels ask for in this gear, negative when unknown
+    bool engine_simulated{}; // launch.hpp decides when the engine stalls
+    bool engine_died{};      // and it has
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
 };
 

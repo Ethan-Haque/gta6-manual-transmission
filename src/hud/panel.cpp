@@ -158,7 +158,8 @@ void draw_feel() {
     static bool dragging{};
     if (!dragging) {
         const auto c = mod::config_copy();
-        feel = {c.clutch_button_time, c.clutch_sync_time, c.flywheel, c.rev_rise_time, c.rev_fall_time, c.coast_sound};
+        feel = {c.clutch_button_time, c.clutch_sync_time, c.flywheel, c.rev_rise_time, c.rev_fall_time, c.coast_sound,
+                c.engine_inertia, c.stall_lurch};
     }
     bool changed = false, released = false;
     dragging = false;
@@ -170,11 +171,13 @@ void draw_feel() {
     };
     slider("Clutch button release (s)", feel.clutch_button_time, 0.0f, 0.5f);
     slider("Clutch catch (s)", feel.clutch_sync_time, 0.05f, 0.6f);
+    slider("Lurch when stalling", feel.stall_lurch, 1.0f, 5.0f);
+    slider("Engine weight pulling away", feel.engine_inertia, 0.1f, 0.8f);
     slider("Downshift lurch", feel.flywheel, 1.0f, 5.0f);
     slider("Free revs up (s)", feel.rev_rise_time, 0.1f, 1.0f);
     slider("Free revs down (s)", feel.rev_fall_time, 0.3f, 3.0f);
     slider("Engine sound coasting in gear", feel.coast_sound, 0.0f, 1.0f);
-    note("For the times, lower is quicker. The lurch is for downshifts without a blip. Free revs are in neutral or with the clutch in. "
+    note("For the times, lower is quicker. A heavier engine lurches longer before it dies. The lurch is for downshifts without a blip. Free revs are in neutral or with the clutch in. "
          "Coasting sound 0 is the game's own.");
     if (changed || released) mod::set_feel(feel, released);
 }

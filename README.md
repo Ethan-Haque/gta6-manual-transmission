@@ -55,10 +55,16 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 ### How it drives
 
 - Shifting into a gear needs the clutch, unless `auto_clutch = true`. Dropping into neutral
-  doesn't. Reverse is only allowed near a standstill.
-- Releasing the clutch in gear with too little speed or throttle **stalls** the engine. A car
-  that is still rolling then slows down against the dead engine, with its wheels turning.
-  `stall_rpm`, `stall_time` and `launch_throttle` in `[gearbox]` set how easily it stalls.
+  doesn't. Reverse goes in below about 16 km/h (`reverse_max_speed`), also while still rolling forwards.
+- Pulling away, the clutch loads the engine as in a real car. Let it out without gas and the car
+  lurches, the revs drop and the engine **stalls**. With gas, the pull follows the pedal; rev first for
+  a harder launch. With a little gas, or some revs before letting go, the clutch is slipped for you as
+  softly as the engine needs, so it does not stall (`launch_throttle` in `[gearbox]`: how little gas is
+  too little). `launch_assist = false` in `[engine]` turns that help off. `stall_lurch` sets how hard
+  the car jumps when it stalls.
+- Already rolling, the car keeps rolling at idle without gas. Braking to a stop in gear without the
+  clutch stalls. A car that is still rolling then slows
+  down against the dead engine, with its wheels turning.
   To restart, press the start key with the clutch in or in neutral. You always start in neutral
   when you get in a car.
 - A keyboard or button clutch comes back in over `clutch_button_time` (0.1 s;
@@ -80,6 +86,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 
 ```
 src/trans/gearbox.*     the gearbox state machine (pure, unit tested)
+src/trans/launch.hpp    engine and clutch while pulling away, stalling
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields
 src/game/natives.*      native calls by hash + per-frame game-thread hook

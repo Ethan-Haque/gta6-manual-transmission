@@ -130,6 +130,12 @@ The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is 
 The clutch can carry a torque proportional to its smoothed engagement (`0x5199BB0`), which beats the
 engine from about half engagement.
 
+Below idle road speed the engine step holds the engine at idle whatever the clutch takes from it. In first,
+one car's clutch passed 3680 Nm to the wheels at any throttle, while the engine made 22 to 258 Nm: the car
+drove off by itself. So the mod simulates the engine then (`src/trans/launch.hpp`), sets the engagement that
+passes only its torque, and leaves the game's engine at idle or above. Full engagement is taken as 0.85 x peak
+torque (gearbox `+0x68`); that was 0.79 to 0.85 in recordings, and depends on the handling factor.
+
 While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step
 (`0x519B420`) hands the wheels' speed to the engine throttle function (`0x519CB10`) as a target. That
 works the throttle whatever the pedal does: a built-in rev match, blips included. The target comes from

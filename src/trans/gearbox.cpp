@@ -101,7 +101,13 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     const int top = top_gear(vehicle);
     const float coupled = vehicle.wheel_rpm >= 0.0f ? vehicle.wheel_rpm : wheel_rpm(vehicle.speed, gear_, top);
 
-    if (!stalled_ && config_.stalling && gear_ != kNeutral && engagement >= config_.stall_engagement &&
+    if (vehicle.engine_simulated) {
+        lug_timer_ = 0.0f;
+        if (vehicle.engine_died && !stalled_ && config_.stalling && gear_ != kNeutral) {
+            stalled_ = true;
+            out.event = Event::Stalled;
+        }
+    } else if (!stalled_ && config_.stalling && gear_ != kNeutral && engagement >= config_.stall_engagement &&
         coupled < config_.stall_rpm && throttle < config_.launch_throttle) {
         lug_timer_ += dt;
         if (lug_timer_ >= config_.stall_time) {

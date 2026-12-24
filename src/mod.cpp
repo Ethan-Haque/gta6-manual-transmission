@@ -34,6 +34,7 @@ using natives::invoke;
 
 constexpr std::size_t kCandidatePreview = 200;
 constexpr float kScanRefreshSeconds = 0.25f;
+constexpr float kRollingAgainst = 0.2f; // m/s
 constexpr float kAutomapSampleSeconds = 1.0f / 30.0f;
 constexpr float kAutomapResultSeconds = 0.5f;
 
@@ -338,7 +339,7 @@ bool open_csv(const wchar_t* name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle";
     g_csv << '\n';
     return true;
 }
@@ -381,6 +382,7 @@ void write_csv_row(float dt, float speed) {
     for (const auto& w : e.wheels)
         g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
     for (const float value : e.drive) g_csv << ',' << value;
+    g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle();
     g_csv << '\n';
 }
 
@@ -630,6 +632,8 @@ void tick() {
             state.game_rpm = engine.rpm / engine.max_rpm;
             if (!d.top_gear && engine.top_gear > 0) state.game_top_gear = engine.top_gear;
             state.wheel_rpm = engine.wheel_rpm / engine.max_rpm;
+            state.engine_simulated = engine.simulated;
+            state.engine_died = engine.died;
             if (!g_engine_logged) {
                 g_engine_logged = true;
                 mtlog::writef("Clutch hook is live on this car: %s.", engine_status(engine).c_str());
@@ -650,6 +654,7 @@ void tick() {
         g_last_engagement = out->engagement;
         apply_gearbox_output(*out);
     }
+    const float forward = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true).y : 0.0f;
     // Only while the manual gearbox is working this car; otherwise the game's clutch is its own.
     physics_hook::Control control;
     if (out) {
@@ -666,6 +671,12 @@ void tick() {
         }
         control.clutch_bite = g_config.clutch_bite;
         control.clutch_sync_time = g_config.clutch_sync_time;
+        control.stalling = g_config.gearbox.stalling;
+        control.launch_assist = g_config.launch_assist;
+        control.launch_throttle = g_config.gearbox.launch_throttle;
+        control.engine_inertia = g_config.engine_inertia;
+        control.stall_lurch = g_config.stall_lurch;
+        control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
         control.flywheel = g_config.flywheel;
         control.rev_rise_time = g_config.rev_rise_time;
@@ -923,6 +934,8 @@ void set_feel(const Feel& feel, bool save) {
         g_config.clutch_sync_time = feel.clutch_sync_time;
         g_config.clutch_button_time = feel.clutch_button_time;
         g_config.flywheel = feel.flywheel;
+        g_config.engine_inertia = feel.engine_inertia;
+        g_config.stall_lurch = feel.stall_lurch;
         g_config.rev_rise_time = feel.rev_rise_time;
         g_config.rev_fall_time = feel.rev_fall_time;
         g_config.coast_sound = feel.coast_sound;
