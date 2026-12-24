@@ -149,6 +149,9 @@ inline float dead_engine_clutch(float engagement, bool moving) {
     return moving ? std::min(engagement, kDeadEngineGrip) : engagement;
 }
 
+// The starter is still turning it, or it is dead: it cannot hold spinning wheels, nor have its revs judged.
+inline bool barely_turns(float engine_rpm, float idle_rpm) { return !(engine_rpm >= 0.5f * idle_rpm); } // also NaN
+
 // The game's engines have hardly any flywheel, so pulling one up to speed barely slows the car. While the
 // clutch drags the engine up, its speed gains only a part of what the game gives it: the car has to put
 // `weight` times the work in. (Not downwards: that would make upshifts surge.)

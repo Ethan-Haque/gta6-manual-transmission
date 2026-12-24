@@ -162,6 +162,10 @@ private:
 // Misses up to these, of the maximum engine speed: the first takes practice, the second any decent blip.
 constexpr float kPerfectMatch = 0.03f;
 constexpr float kCleanMatch = 0.08f;
+// The same for upshifts. The revs need time to fall, so even a good quick shift lets the clutch in with some to spare:
+// recorded ones were 0.19 to 0.38 above.
+constexpr float kPerfectUpshift = 0.10f;
+constexpr float kCleanUpshift = 0.25f;
 
 // How well the revs had fallen when the clutch came halfway in after an upshift. It only watches: the car is not
 // pushed, as the game's light engines would make every upshift surge.

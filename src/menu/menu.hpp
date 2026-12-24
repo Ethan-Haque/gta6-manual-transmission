@@ -31,7 +31,7 @@ struct Input {
 
 struct DevAction {
     enum class Kind { AutomapStart, AutomapApply, AutomapStop, EngineTest, Record, StopTest, AssignField, ClearField,
-        ScanStart, ScanFilter, ScanClear, Freeze, Unfreeze, ReloadSettings };
+        ScanStart, ScanFilter, ScanClear, Freeze, Unfreeze, ReloadSettings, RumbleTest };
     Kind kind{};
     mod::Field field{};                          // AssignField, ClearField
     FieldSpec spec;                              // AssignField, Freeze, Unfreeze

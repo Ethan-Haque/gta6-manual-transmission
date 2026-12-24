@@ -188,6 +188,7 @@ std::atomic<bool> g_downshifting{};
 trans::UpshiftJudge g_upshift;      // only touched by the step of the player's own car
 std::atomic<std::uint32_t> g_shifts{}, g_money_shifts{};
 std::atomic<float> g_shift_miss{};
+std::atomic<bool> g_shift_up{};
 std::atomic<float> g_gear_rpm[trans::kMaxGears + 1]{};
 trans::SlideEngine g_slide_engine; // only touched by the step of the player's own car
 std::atomic<bool> g_slide_hold{}, g_slipping{};
@@ -463,7 +464,10 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         const float driven = driven_rpm(gearbox);
         const float wheels = std::fabs(driven) > std::fabs(wheel_speed) * kRpmPerRadian ? driven : wheel_speed * kRpmPerRadian;
         const bool slipping = *reinterpret_cast<const std::uint8_t*>(gearbox + kClutchSlipping) != 0;
-        const bool slips = direct && g_slip_wanted.load(std::memory_order_relaxed);
+        // Restarted while rolling, with the clutch let out before the engine runs: it drags like a stalled one.
+        const bool cranking = direct && std::fabs(wheels) >= idle_speed * kRpmPerRadian && !g_simulated.load(std::memory_order_relaxed) &&
+            trans::barely_turns(engine_speed, idle_speed);
+        const bool slips = direct && !cranking && g_slip_wanted.load(std::memory_order_relaxed);
         trans::LaunchOutput launch;
         trans::DownshiftOutput down;
         trans::SlideOutput slide;
@@ -512,6 +516,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
                 idle_speed * kRpmPerRadian);
         if (miss) {
             g_shift_miss.store(*miss, std::memory_order_relaxed);
+            g_shift_up.store(!down.judged, std::memory_order_relaxed);
             g_shifts.fetch_add(1, std::memory_order_release);
         }
         if (down.money_shift) g_money_shifts.fetch_add(1, std::memory_order_release);
@@ -541,6 +546,9 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
             engagement = g_slip.update({limit, engine_speed * kRpmPerRadian, wheels,
                                         max_speed * kRpmPerRadian, dt, !slipping, slipping},
                 {g_bite.load(std::memory_order_relaxed), g_sync_time.load(std::memory_order_relaxed)});
+        } else if (cranking) {
+            g_slip.release();
+            engagement = trans::dead_engine_clutch(limit, true);
         } else {
             g_slip.lock();
         }
@@ -739,6 +747,7 @@ Engine engine() noexcept {
     e.downshift = g_downshifting.load(std::memory_order_relaxed);
     e.shifts = g_shifts.load(std::memory_order_acquire);
     e.shift_miss = g_shift_miss.load(std::memory_order_relaxed);
+    e.shift_up = g_shift_up.load(std::memory_order_relaxed);
     e.money_shifts = g_money_shifts.load(std::memory_order_acquire);
     for (int i = 1; i <= trans::kMaxGears; ++i) e.gear_rpm[i] = g_gear_rpm[i].load(std::memory_order_relaxed);
     e.slide_hold = g_slide_hold.load(std::memory_order_relaxed);

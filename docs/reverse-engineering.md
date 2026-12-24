@@ -131,6 +131,9 @@ only the engine's own torque, whatever the engagement, so an engine speed the mo
 `0x519C6A0` updates it right after the clutch step: set, it stays set while the speeds differ or the torque is too
 much; clear, only too much torque sets it. To hold the wheels (in a slide, or locked by a money shift) at a simulated speed the mod sets it in the clutch step.
 
+After `SET_VEHICLE_ENGINE_ON` the engine stands at 0 rpm while the starter turns it, for about 0.4 s in one recording. A
+clutch at full engagement locks the driven wheels in that time, so the mod only lets it drag then.
+
 The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is at `+0x2A8`):
 
 | Offset | Value |

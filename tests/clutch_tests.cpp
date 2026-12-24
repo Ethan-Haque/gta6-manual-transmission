@@ -226,3 +226,9 @@ TEST(met_speeds_when_pulling_away_keep_the_games_strength) {
     CHECK(clutch.update({1.0f, 3000.0f, 2990.0f, 7100.0f, 0.007f, false, true}, {}) > 2.0f); // and on, once it rolls
     CHECK(!clutch.locked());
 }
+
+TEST(an_engine_that_is_still_being_started_barely_turns) {
+    CHECK(barely_turns(0.0f, 800.0f));
+    CHECK(barely_turns(std::numeric_limits<float>::quiet_NaN(), 800.0f));
+    CHECK(!barely_turns(780.0f, 800.0f));
+}

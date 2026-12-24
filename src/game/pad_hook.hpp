@@ -26,6 +26,9 @@ bool uninstall();
 
 RawPad latest() noexcept;
 
+// Drives the controller's motors (0..1) through the game's own GameInput. False if that is not possible.
+bool set_rumble(float low, float high) noexcept;
+
 // Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.
 void set_routing(bool active, const trans::PedalContext& context, std::uint16_t hidden_xinput_buttons,
                  bool hide_left_trigger, bool hide_right_trigger) noexcept;

@@ -19,6 +19,7 @@
 #include "trans/gearbox.hpp"
 
 #include <Windows.h>
+#include <Xinput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -90,6 +91,8 @@ bool g_burnout_on{};        // SET_VEHICLE_BURNOUT is on because of us
 std::ofstream g_csv;
 float g_csv_time{};
 float g_record_left{};
+float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
+int g_rumble_step{};
 
 // --- shared with the overlay thread ---
 std::mutex g_publish_mutex;
@@ -322,7 +325,9 @@ void judge_shift(const physics_hook::Engine& engine) {
     seen = engine.shifts;
     if (!g_config.hud.shift_notice) return;
     const float miss = std::fabs(engine.shift_miss) / engine.max_rpm;
-    g_match = miss <= trans::kPerfectMatch ? Match::Perfect : miss <= trans::kCleanMatch ? Match::Good
+    const float perfect = engine.shift_up ? trans::kPerfectUpshift : trans::kPerfectMatch;
+    const float clean = engine.shift_up ? trans::kCleanUpshift : trans::kCleanMatch;
+    g_match = miss <= perfect ? Match::Perfect : miss <= clean ? Match::Good
         : engine.shift_miss < 0.0f ? Match::RevsLow : Match::RevsHigh;
     g_match_age = 0.0f;
 }
@@ -454,6 +459,44 @@ void set_burnout(bool on) {
     g_burnout_on = on;
 }
 
+// Which way reaches the controller's motors is not known under VODKA: try both, one after the other.
+bool rumble_xinput(float strength) {
+    const auto speed = static_cast<WORD>(strength * 65535.0f);
+    bool sent = false;
+    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
+        XINPUT_VIBRATION vibration{speed, speed};
+        sent |= XInputSetState(slot, &vibration) == ERROR_SUCCESS;
+    }
+    return sent;
+}
+
+void stop_rumble_test() {
+    if (g_rumble_time < 0.0f) return;
+    g_rumble_time = -1.0f;
+    rumble_xinput(0.0f);
+    pad_hook::set_rumble(0.0f, 0.0f);
+}
+
+void run_rumble_test(float dt) {
+    if (g_rumble_time < 0.0f) return;
+    g_rumble_time += dt;
+    const float t = g_rumble_time;
+    const int step = t < 1.5f ? 0 : t < 3.0f ? 1 : t < 4.5f ? 2 : t < 6.0f ? 3 : 4; // wait, XInput, wait, GameInput, done
+    const bool changed = step != g_rumble_step;
+    g_rumble_step = step;
+    if (step == 1) { // again in every frame: the game may set the motors too
+        const bool sent = rumble_xinput(0.8f);
+        if (changed) mtlog::writef("Rumble test 1, XInput: %s.", sent ? "sent" : "no controller");
+    } else if (step == 2 && changed) {
+        rumble_xinput(0.0f);
+    } else if (step == 3) {
+        const bool sent = pad_hook::set_rumble(0.8f, 0.8f);
+        if (changed) mtlog::writef("Rumble test 2, GameInput: %s.", sent ? "sent" : "not possible");
+    } else if (step == 4) {
+        stop_rumble_test();
+    }
+}
+
 // Ends a test or recording and undoes everything it applied. `reason` is null when it finished.
 void stop_tests(const char* reason) {
     if (!g_probe_running && !g_csv.is_open()) return;
@@ -534,7 +577,10 @@ std::string build_time() {
 
 std::string test_status() {
     char text[96]{};
-    if (g_probe_running)
+    if (g_rumble_time >= 0.0f)
+        std::snprintf(text, sizeof(text), "%s", g_rumble_step == 1 ? "Rumble 1 now: XInput" : g_rumble_step == 3
+            ? "Rumble 2 now: GameInput" : "Rumble test: hold the controller");
+    else if (g_probe_running)
         std::snprintf(text, sizeof(text), "Engine test: %s. Hands off.", re::probe_phase_name(g_probe.phase()));
     else if (g_csv.is_open())
         std::snprintf(text, sizeof(text), "Recording: %.0f s left. Drive and shift.", g_record_left);
@@ -580,6 +626,7 @@ void run_dev_action(const menu::DevAction& action) {
     case Kind::AutomapStop: automap_stop(); break;
     case Kind::EngineTest: engine_test_start(); break;
     case Kind::Record: record_start(); break;
+    case Kind::RumbleTest: rumble_test_start(); break;
     case Kind::StopTest: test_stop(); break;
     case Kind::AssignField: assign_field(action.field, action.spec); break;
     case Kind::ClearField: clear_field(action.field); break;
@@ -750,6 +797,7 @@ void tick() {
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     update_menu(frame.menu, dt, in_world);
     if (paused) {
+        stop_rumble_test();
         g_message_age -= dt;
         g_match_age -= dt;
         g_money_shift_age -= dt;
@@ -762,6 +810,8 @@ void tick() {
         config_changed();
         notify(g_manual_enabled ? "Manual transmission ON" : "Manual transmission OFF");
     }
+
+    run_rumble_test(dt);
 
     if (!pad_hook::installed())
         pad_hook::install(g_image_base, g_config.game.gameinput_getter_rva, g_config.game.gameinput_global_rva);
@@ -988,6 +1038,7 @@ bool stop() {
     // Give the car back before unhooking: the next tick runs this, then we wait for it.
     queue([] {
         stop_tests("mod unloaded");
+        stop_rumble_test();
         g_stopping = true;
         physics_hook::set_control({});
         restore_power();
@@ -1143,6 +1194,10 @@ void record_start() {
     });
 }
 
+void rumble_test_start() {
+    queue([] { g_rumble_time = 0.0f; g_rumble_step = 0; });
+}
+
 void engine_test_start() {
     queue([] {
         if (!g_vehicle_object) { notify("Get in a car first"); return; }
@@ -1163,7 +1218,7 @@ void engine_test_start() {
 }
 
 void test_stop() {
-    queue([] { stop_tests("stopped by you"); });
+    queue([] { stop_rumble_test(); stop_tests("stopped by you"); });
 }
 
 void reload_config() {

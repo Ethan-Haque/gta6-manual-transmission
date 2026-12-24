@@ -258,6 +258,10 @@ TEST(menu_developer_tests_need_a_car_and_close_the_menu) {
     CHECK(!tap(m, c, s, &Input::right).action); // only select starts it
     CHECK(is(tap(m, c, s, &Input::select), Kind::Record));
     CHECK(!m.is_open());
+    mod::DebugState on_foot;
+    m = dev_opened(c, on_foot);
+    CHECK(is(pick(m, c, on_foot, "Rumble Test"), Kind::RumbleTest));
+    CHECK(!m.is_open());
     s.test_status = "Recording";
     m = dev_opened(c, s);
     CHECK(is(pick(m, c, s, "Stop"), Kind::StopTest));

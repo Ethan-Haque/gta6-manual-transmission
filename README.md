@@ -109,7 +109,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
   (the mark on the gauge). Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you
   stay in neutral, and the next shift counts from the gear you came from. `clutchless_shifts = false` in `[gearbox]`
   turns this off.
-- Upshifts light the gauge as well: orange means the clutch came in before the revs had fallen. It has no other effect.
+- Upshifts light the gauge as well: orange means the clutch came in well before the revs had fallen. It has no other effect.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the

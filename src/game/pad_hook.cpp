@@ -23,7 +23,9 @@ constexpr std::array<std::uint8_t, 12> kGetterCode{0x56, 0x48, 0x83, 0xEC, 0x30,
 constexpr std::uint32_t kGameInputKindGamepad = 0x40000;
 constexpr std::size_t kGetCurrentReadingSlot = 4;
 constexpr std::size_t kReleaseSlot = 2;
+constexpr std::size_t kGetDeviceSlot = 6;
 constexpr std::size_t kGetGamepadStateSlot = 22;
+constexpr std::size_t kSetRumbleStateSlot = 10; // of IGameInputDevice
 
 struct GamepadState {
     std::uint32_t buttons;
@@ -36,6 +38,20 @@ static_assert(sizeof(GamepadState) == 28);
 using GetGamepadStateFn = bool (*)(void*, GamepadState*);
 using GetCurrentReadingFn = long (*)(void*, std::uint32_t, void*, void**);
 using ReleaseFn = unsigned long (*)(void*);
+struct RumbleParams { float low, high, left_trigger, right_trigger; };
+using GetDeviceFn = void (*)(void*, void**);
+using SetRumbleStateFn = void (*)(void*, const RumbleParams*);
+
+// A method of a COM object, null when it does not look like one.
+template<typename F>
+F method(void* object, std::size_t slot) {
+    std::uintptr_t table{};
+    F function{};
+    if (!object || !memory::read(reinterpret_cast<std::uintptr_t>(object), table) ||
+        !memory::read(table + slot * sizeof(void*), function) ||
+        !memory::executable(reinterpret_cast<std::uintptr_t>(function))) return nullptr;
+    return function;
+}
 
 // GameInputGamepadButtons <-> XInput buttons.
 constexpr std::pair<std::uint32_t, int> kButtonMap[]{ // XINPUT_GAMEPAD_* are ints
@@ -57,6 +73,7 @@ struct alignas(16) Stub {
 static_assert(offsetof(Stub, target) == 8);
 
 void** g_slot{};
+void* g_game_input{}; // the game's IGameInput
 Stub* g_stub{};
 std::atomic<GetGamepadStateFn> g_original{};
 std::atomic<long> g_in_flight{};
@@ -244,6 +261,7 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
         return false;
     }
     g_slot = slot;
+    g_game_input = reinterpret_cast<void*>(game_input);
     mtlog::write("Pad hook installed: pedals are routed through the manual gearbox.");
     return true;
 }
@@ -261,6 +279,27 @@ bool uninstall() {
     Sleep(50); // a game thread may have read the slot just before it was restored
     mtlog::write("Pad hook removed.");
     return g_in_flight.load(std::memory_order_acquire) == 0;
+}
+
+bool set_rumble(float low, float high) noexcept {
+    const auto get_reading = method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
+    if (!get_reading) return false;
+    bool sent = false;
+    const bool ran = fault_guard::guarded([&] {
+        void* reading{};
+        if (get_reading(g_game_input, kGameInputKindGamepad, nullptr, &reading) < 0 || !reading) return;
+        void* device{};
+        if (const auto get_device = method<GetDeviceFn>(reading, kGetDeviceSlot)) get_device(reading, &device);
+        if (const auto release = method<ReleaseFn>(reading, kReleaseSlot)) release(reading);
+        if (!device) return;
+        if (const auto set = method<SetRumbleStateFn>(device, kSetRumbleStateSlot)) {
+            const RumbleParams params{std::clamp(low, 0.0f, 1.0f), std::clamp(high, 0.0f, 1.0f), 0.0f, 0.0f};
+            set(device, &params);
+            sent = true;
+        }
+        if (const auto release = method<ReleaseFn>(device, kReleaseSlot)) release(device);
+    });
+    return ran && sent;
 }
 
 float player_throttle() noexcept { return g_player_throttle.load(std::memory_order_relaxed); }
