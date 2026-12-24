@@ -119,6 +119,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.clutch_button_time = doc.get_float("general", "clutch_button_time", c.clutch_button_time);
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
 
+    c.rumble = doc.get_float("general", "rumble", c.rumble);
+
     read_bindings(doc, "shift_up", c.bindings.shift_up, warnings);
     read_bindings(doc, "shift_down", c.bindings.shift_down, warnings);
     read_bindings(doc, "neutral", c.bindings.neutral, warnings);
@@ -269,7 +271,8 @@ std::string serialize_config(const Config& c) {
       << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics pages to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
-      << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n\n";
+      << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
+      << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";
     o << "[controls]\n"
       << "shift_up = " << keys::format_list(b.shift_up) << "\n"
       << "shift_down = " << keys::format_list(b.shift_down) << "\n"

@@ -110,6 +110,9 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
   stay in neutral, and the next shift counts from the gear you came from. `clutchless_shifts = false` in `[gearbox]`
   turns this off.
 - Upshifts light the gauge as well: orange means the clutch came in well before the revs had fallen. It has no other effect.
+- The controller rumbles where the clutch bites, when the engine struggles below idle, and for a stall, a missed downshift, a
+  refused gear and a money shift. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu
+  sets the strength, 0 is off. The game's own rumble goes on.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
@@ -123,6 +126,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 src/trans/gearbox.*     the gearbox state machine (pure, unit tested)
 src/trans/launch.hpp    engine and clutch while pulling away, stalling
 src/trans/downshift.hpp engine and clutch after a downshift, rev matching
+src/trans/rumble.hpp    what the controller's motors tell
 src/trans/slide.hpp     engine off the gas in a drift
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields

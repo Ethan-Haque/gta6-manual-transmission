@@ -95,7 +95,7 @@ Page developer_page(const DebugState& state) {
             : "Get in a car first.", {Kind::EngineTest}, car));
         items.push_back(button("Record 30 s", car ? "Writes 30 seconds of driving to telemetry.csv." : "Get in a car first.",
             {Kind::Record}, car));
-        items.push_back(button("Rumble Test", "Shakes the controller in two ways, one after the other. Note which ones you feel.",
+        items.push_back(button("Rumble Test", "Shakes the controller for a second.",
             {Kind::RumbleTest}));
         items.back().closes = true;
         items[1].closes = items[2].closes = true;

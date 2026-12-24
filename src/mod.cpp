@@ -12,6 +12,7 @@
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/pedals.hpp"
+#include "trans/rumble.hpp"
 #include "trans/slide.hpp"
 #include "hud/overlay.hpp"
 #include "input/input.hpp"
@@ -19,7 +20,6 @@
 #include "trans/gearbox.hpp"
 
 #include <Windows.h>
-#include <Xinput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -92,7 +92,7 @@ std::ofstream g_csv;
 float g_csv_time{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
-int g_rumble_step{};
+trans::RumbleMixer g_rumble;
 
 // --- shared with the overlay thread ---
 std::mutex g_publish_mutex;
@@ -323,8 +323,10 @@ void judge_shift(const physics_hook::Engine& engine) {
     static std::uint32_t seen = 0;
     if (!engine.live || engine.shifts == seen) return;
     seen = engine.shifts;
-    if (!g_config.hud.shift_notice) return;
     const float miss = std::fabs(engine.shift_miss) / engine.max_rpm;
+    // Upshifts are only shown: nothing jolts the car then, and quick ones are rarely clean.
+    if (!engine.shift_up) g_rumble.missed_match(miss, trans::kCleanMatch);
+    if (!g_config.hud.shift_notice) return;
     const float perfect = engine.shift_up ? trans::kPerfectUpshift : trans::kPerfectMatch;
     const float clean = engine.shift_up ? trans::kCleanUpshift : trans::kCleanMatch;
     g_match = miss <= perfect ? Match::Perfect : miss <= clean ? Match::Good
@@ -337,6 +339,7 @@ void notice_money_shift(const physics_hook::Engine& engine) {
     if (!engine.live || engine.money_shifts == seen) return;
     seen = engine.money_shifts;
     g_money_shift_age = 0.0f;
+    g_rumble.money_shift();
     notify("MONEY SHIFT");
     mtlog::writef("Money shift into %d.", g_gearbox.gear());
 }
@@ -355,6 +358,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
 
     switch (out.event) {
     case trans::Event::Stalled:
+        g_rumble.stall();
         set_engine(g_vehicle, false, true, true);
         g_engine_held_off = true;
         notify(g_money_shift_age < 1.0f ? "MONEY SHIFT  -  clutch in + start" : "STALLED  -  clutch in + start");
@@ -365,11 +369,11 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
         g_engine_held_off = false;
         notify("Engine started");
         break;
-    case trans::Event::ShiftRefused: notify("Clutch!"); break;
+    case trans::Event::ShiftRefused: g_rumble.grind(false); notify("Clutch!"); break;
     case trans::Event::TooFastForReverse: notify("Too fast for R: brake first"); break;
     case trans::Event::OnTheGas: notify("Clutch, or lift off the gas!"); break;
     case trans::Event::TooFastForGear: notify("Too fast for that gear"); break;
-    case trans::Event::Ground: notify("Missed it: revs did not match"); break;
+    case trans::Event::Ground: g_rumble.grind(true); notify("Missed it: revs did not match"); break;
     case trans::Event::StartRefused: notify("Clutch in or neutral to start"); break;
     default: break;
     }
@@ -459,42 +463,30 @@ void set_burnout(bool on) {
     g_burnout_on = on;
 }
 
-// Which way reaches the controller's motors is not known under VODKA: try both, one after the other.
-bool rumble_xinput(float strength) {
-    const auto speed = static_cast<WORD>(strength * 65535.0f);
-    bool sent = false;
-    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
-        XINPUT_VIBRATION vibration{speed, speed};
-        sent |= XInputSetState(slot, &vibration) == ERROR_SUCCESS;
+// Every tick, also with nothing to feel: that stops the motors. `out` is null unless the player drives.
+void update_rumble(const trans::GearboxOutput* out, float dt) {
+    if (g_rumble_time >= 0.0f) { // the test
+        g_rumble_time += dt;
+        if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
+        pad_hook::set_rumble(0.8f, 0.8f);
+        return;
     }
-    return sent;
-}
-
-void stop_rumble_test() {
-    if (g_rumble_time < 0.0f) return;
-    g_rumble_time = -1.0f;
-    rumble_xinput(0.0f);
-    pad_hook::set_rumble(0.0f, 0.0f);
-}
-
-void run_rumble_test(float dt) {
-    if (g_rumble_time < 0.0f) return;
-    g_rumble_time += dt;
-    const float t = g_rumble_time;
-    const int step = t < 1.5f ? 0 : t < 3.0f ? 1 : t < 4.5f ? 2 : t < 6.0f ? 3 : 4; // wait, XInput, wait, GameInput, done
-    const bool changed = step != g_rumble_step;
-    g_rumble_step = step;
-    if (step == 1) { // again in every frame: the game may set the motors too
-        const bool sent = rumble_xinput(0.8f);
-        if (changed) mtlog::writef("Rumble test 1, XInput: %s.", sent ? "sent" : "no controller");
-    } else if (step == 2 && changed) {
-        rumble_xinput(0.0f);
-    } else if (step == 3) {
-        const bool sent = pad_hook::set_rumble(0.8f, 0.8f);
-        if (changed) mtlog::writef("Rumble test 2, GameInput: %s.", sent ? "sent" : "not possible");
-    } else if (step == 4) {
-        stop_rumble_test();
+    if (!out) {
+        g_rumble.reset();
+        pad_hook::set_rumble(0.0f, 0.0f);
+        return;
     }
+    const auto engine = physics_hook::engine();
+    trans::RumbleInput in;
+    in.engagement = out->engagement;
+    in.bite = g_config.clutch_bite;
+    in.rpm = engine.live && out->engine_on ? engine.rpm : 0.0f;
+    in.wheel_rpm = engine.wheel_rpm;
+    in.idle_rpm = engine.idle_rpm;
+    in.max_rpm = engine.max_rpm;
+    in.in_gear = out->gear != trans::kNeutral && !g_config.gearbox.auto_clutch;
+    const auto motors = g_rumble.update(in, g_config.rumble, dt);
+    pad_hook::set_rumble(motors.low, motors.high);
 }
 
 // Ends a test or recording and undoes everything it applied. `reason` is null when it finished.
@@ -577,10 +569,7 @@ std::string build_time() {
 
 std::string test_status() {
     char text[96]{};
-    if (g_rumble_time >= 0.0f)
-        std::snprintf(text, sizeof(text), "%s", g_rumble_step == 1 ? "Rumble 1 now: XInput" : g_rumble_step == 3
-            ? "Rumble 2 now: GameInput" : "Rumble test: hold the controller");
-    else if (g_probe_running)
+    if (g_probe_running)
         std::snprintf(text, sizeof(text), "Engine test: %s. Hands off.", re::probe_phase_name(g_probe.phase()));
     else if (g_csv.is_open())
         std::snprintf(text, sizeof(text), "Recording: %.0f s left. Drive and shift.", g_record_left);
@@ -797,7 +786,8 @@ void tick() {
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     update_menu(frame.menu, dt, in_world);
     if (paused) {
-        stop_rumble_test();
+        g_rumble_time = -1.0f;
+        update_rumble(nullptr, dt);
         g_message_age -= dt;
         g_match_age -= dt;
         g_money_shift_age -= dt;
@@ -810,8 +800,6 @@ void tick() {
         config_changed();
         notify(g_manual_enabled ? "Manual transmission ON" : "Manual transmission OFF");
     }
-
-    run_rumble_test(dt);
 
     if (!pad_hook::installed())
         pad_hook::install(g_image_base, g_config.game.gameinput_getter_rva, g_config.game.gameinput_global_rva);
@@ -957,6 +945,7 @@ void tick() {
         }
     }
     physics_hook::set_control(control);
+    update_rumble(out && in_world ? &*out : nullptr, dt);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);
     if (!g_probe_running) route_input(out ? &*out : nullptr, speed); // the test works the handbrake itself
     if (g_vehicle_object) {
@@ -1038,7 +1027,8 @@ bool stop() {
     // Give the car back before unhooking: the next tick runs this, then we wait for it.
     queue([] {
         stop_tests("mod unloaded");
-        stop_rumble_test();
+        g_rumble_time = -1.0f;
+        update_rumble(nullptr, 0.0f);
         g_stopping = true;
         physics_hook::set_control({});
         restore_power();
@@ -1195,7 +1185,7 @@ void record_start() {
 }
 
 void rumble_test_start() {
-    queue([] { g_rumble_time = 0.0f; g_rumble_step = 0; });
+    queue([] { g_rumble_time = 0.0f; });
 }
 
 void engine_test_start() {
@@ -1218,7 +1208,7 @@ void engine_test_start() {
 }
 
 void test_stop() {
-    queue([] { stop_rumble_test(); stop_tests("stopped by you"); });
+    queue([] { stop_tests("stopped by you"); });
 }
 
 void reload_config() {

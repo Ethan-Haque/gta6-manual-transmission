@@ -26,7 +26,9 @@ bool uninstall();
 
 RawPad latest() noexcept;
 
-// Drives the controller's motors (0..1) through the game's own GameInput. False if that is not possible.
+// Drives the controller's motors (0..1) through the game's own GameInput; XInput does not reach them under VODKA.
+// The game's own rumble goes on: the stronger one wins. Refresh it: it ends after half a second without a call.
+// False if it is not possible.
 bool set_rumble(float low, float high) noexcept;
 
 // Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.

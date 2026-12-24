@@ -167,6 +167,8 @@ Page controls_page() {
     add("Clutch", "Hold it while you shift, start or stop.", &Bindings::clutch);
     add("Neutral", "Straight into neutral.", &Bindings::neutral);
     add("Start Engine", "With the clutch in, or in neutral.", &Bindings::engine_start);
+    page.items.push_back(slider("Rumble", "Feel the clutch bite, a struggling engine and missed shifts in the controller. 0 is off.",
+        [](Config& c) -> float& { return c.rumble; }, 0.0f, 1.0f, 0.1f, "%.1f"));
     return page;
 }
 

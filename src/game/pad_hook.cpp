@@ -138,6 +138,99 @@ float ease_throttle(float pressed) {
     return value;
 }
 
+bool write_slot(void** slot, void* value) {
+    DWORD old{};
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    InterlockedExchangePointer(slot, value);
+    VirtualProtect(slot, sizeof(void*), old, &old);
+    return true;
+}
+
+// The motors. Written by the tick (ours) and by whichever thread of the game sets its own.
+void** g_rumble_slot{};
+Stub* g_rumble_stub{};
+bool g_rumble_failed{};
+std::atomic<SetRumbleStateFn> g_rumble_original{};
+std::atomic<float> g_low{}, g_high{};
+std::atomic<float> g_game_low{}, g_game_high{}, g_game_left{}, g_game_right{};
+std::atomic<bool> g_rumbling{};
+std::atomic<ULONGLONG> g_rumble_tick{};
+constexpr ULONGLONG kRumbleStaleMs = 500;
+
+RumbleParams mixed_rumble() {
+    return {std::max(g_low.load(std::memory_order_relaxed), g_game_low.load(std::memory_order_relaxed)),
+        std::max(g_high.load(std::memory_order_relaxed), g_game_high.load(std::memory_order_relaxed)),
+        g_game_left.load(std::memory_order_relaxed), g_game_right.load(std::memory_order_relaxed)};
+}
+
+void set_rumble_state_hook(void* device, const RumbleParams* params) {
+    g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    const RumbleParams game = params ? *params : RumbleParams{}; // null stops the motors
+    g_game_low.store(clean(game.low), std::memory_order_relaxed);
+    g_game_high.store(clean(game.high), std::memory_order_relaxed);
+    g_game_left.store(clean(game.left_trigger), std::memory_order_relaxed);
+    g_game_right.store(clean(game.right_trigger), std::memory_order_relaxed);
+    if (const auto original = g_rumble_original.load(std::memory_order_acquire)) {
+        const RumbleParams used = mixed_rumble();
+        original(device, &used);
+    }
+    g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
+}
+
+// Makes a slot of a method table point at `hook`, through a stub that outlives this DLL.
+bool patch_slot(void** slot, Stub*& stub, void* hook) {
+    if (!stub) {
+        stub = static_cast<Stub*>(VirtualAlloc(nullptr, sizeof(Stub), MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        if (!stub) return false;
+        constexpr std::uint8_t jump[8]{0xFF, 0x25, 0x02, 0x00, 0x00, 0x00, 0xCC, 0xCC};
+        std::memcpy(stub->code, jump, sizeof(jump));
+    }
+    stub->target = hook;
+    FlushInstructionCache(GetCurrentProcess(), stub, sizeof(Stub));
+    return write_slot(slot, stub);
+}
+
+// Without this the game's rumble and ours would overwrite each other. Only once, on the tick.
+void hook_rumble(void* device, SetRumbleStateFn set) {
+    if (g_rumble_slot || g_rumble_failed) return;
+    std::uintptr_t table{};
+    if (!memory::read(reinterpret_cast<std::uintptr_t>(device), table)) return;
+    auto** const slot = reinterpret_cast<void**>(table + kSetRumbleStateSlot * sizeof(void*));
+    g_rumble_original.store(set, std::memory_order_release);
+    if (patch_slot(slot, g_rumble_stub, reinterpret_cast<void*>(&set_rumble_state_hook))) {
+        g_rumble_slot = slot;
+        mtlog::write("Rumble hook installed.");
+    } else {
+        g_rumble_failed = true;
+        mtlog::write("Rumble hook: could not be installed; the game's own rumble may cut in.");
+    }
+}
+
+// Sends what the motors should do now.
+bool send_rumble() noexcept {
+    const auto get_reading = method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
+    if (!get_reading) return false;
+    bool sent = false;
+    const bool ran = fault_guard::guarded([&] {
+        void* reading{};
+        if (get_reading(g_game_input, kGameInputKindGamepad, nullptr, &reading) < 0 || !reading) return;
+        void* device{};
+        if (const auto get_device = method<GetDeviceFn>(reading, kGetDeviceSlot)) get_device(reading, &device);
+        if (const auto release = method<ReleaseFn>(reading, kReleaseSlot)) release(reading);
+        if (!device) return;
+        if (const auto set = method<SetRumbleStateFn>(device, kSetRumbleStateSlot)) {
+            hook_rumble(device, set);
+            // Never through the table once it is hooked: our own hook would take this for the game's rumble.
+            const auto use = g_rumble_slot ? g_rumble_original.load(std::memory_order_acquire) : set;
+            const RumbleParams params = mixed_rumble();
+            use(device, &params);
+            sent = true;
+        }
+        if (const auto release = method<ReleaseFn>(device, kReleaseSlot)) release(device);
+    });
+    return ran && sent;
+}
+
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
@@ -147,6 +240,10 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         g_raw_left.store(clean(state->left_trigger), std::memory_order_relaxed);
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
         g_raw_tick.store(GetTickCount64(), std::memory_order_release);
+
+        // The tick stands still, as while loading: the motors must not go on.
+        if (g_rumbling.load(std::memory_order_relaxed) &&
+            GetTickCount64() - g_rumble_tick.load(std::memory_order_relaxed) > kRumbleStaleMs) set_rumble(0.0f, 0.0f);
 
         // In the pause menu every button and pedal is the game's.
         const bool paused = game_state::paused();
@@ -179,14 +276,6 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     }
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
     return result;
-}
-
-bool write_slot(void** slot, void* value) {
-    DWORD old{};
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
-    InterlockedExchangePointer(slot, value);
-    VirtualProtect(slot, sizeof(void*), old, &old);
-    return true;
 }
 
 } // namespace
@@ -245,17 +334,9 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
 
     auto* slot = reinterpret_cast<void**>(reading_table + kGetGamepadStateSlot * sizeof(void*));
     g_original.store(original, std::memory_order_release);
-    if (!g_stub) {
-        g_stub = static_cast<Stub*>(VirtualAlloc(nullptr, sizeof(Stub), MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-        if (!g_stub) { g_gave_up = true; return false; }
-        constexpr std::uint8_t jump[8]{0xFF, 0x25, 0x02, 0x00, 0x00, 0x00, 0xCC, 0xCC};
-        std::memcpy(g_stub->code, jump, sizeof(jump));
-    }
-    g_stub->target = reinterpret_cast<void*>(&get_gamepad_state_hook);
-    FlushInstructionCache(GetCurrentProcess(), g_stub, sizeof(Stub));
     // Another mod (GTA6Master) may already have hooked this slot: we then call its stub as
     // our "original", and both filters apply.
-    if (!write_slot(slot, g_stub)) {
+    if (!patch_slot(slot, g_stub, reinterpret_cast<void*>(&get_gamepad_state_hook))) {
         g_gave_up = true;
         mtlog::write("Pad hook: could not patch the gamepad reading table.");
         return false;
@@ -271,6 +352,13 @@ bool uninstall() {
     g_override.store(false, std::memory_order_release);
     g_captured_buttons.store(0, std::memory_order_relaxed);
     if (!g_slot) return true;
+    set_rumble(0.0f, 0.0f);
+    if (g_rumble_slot) {
+        auto* const rumble = reinterpret_cast<void*>(g_rumble_original.load(std::memory_order_acquire));
+        InterlockedExchangePointer(const_cast<void**>(&g_rumble_stub->target), rumble);
+        if (*g_rumble_slot == g_rumble_stub) write_slot(g_rumble_slot, rumble);
+        g_rumble_slot = nullptr;
+    }
     auto* const original = reinterpret_cast<void*>(g_original.load(std::memory_order_acquire));
     InterlockedExchangePointer(const_cast<void**>(&g_stub->target), original);
     if (*g_slot == g_stub) write_slot(g_slot, original);
@@ -282,24 +370,15 @@ bool uninstall() {
 }
 
 bool set_rumble(float low, float high) noexcept {
-    const auto get_reading = method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
-    if (!get_reading) return false;
-    bool sent = false;
-    const bool ran = fault_guard::guarded([&] {
-        void* reading{};
-        if (get_reading(g_game_input, kGameInputKindGamepad, nullptr, &reading) < 0 || !reading) return;
-        void* device{};
-        if (const auto get_device = method<GetDeviceFn>(reading, kGetDeviceSlot)) get_device(reading, &device);
-        if (const auto release = method<ReleaseFn>(reading, kReleaseSlot)) release(reading);
-        if (!device) return;
-        if (const auto set = method<SetRumbleStateFn>(device, kSetRumbleStateSlot)) {
-            const RumbleParams params{std::clamp(low, 0.0f, 1.0f), std::clamp(high, 0.0f, 1.0f), 0.0f, 0.0f};
-            set(device, &params);
-            sent = true;
-        }
-        if (const auto release = method<ReleaseFn>(device, kReleaseSlot)) release(device);
-    });
-    return ran && sent;
+    low = std::clamp(clean(low), 0.0f, 1.0f);
+    high = std::clamp(clean(high), 0.0f, 1.0f);
+    const bool on = low > 0.0f || high > 0.0f;
+    g_rumble_tick.store(GetTickCount64(), std::memory_order_relaxed);
+    g_low.store(low, std::memory_order_relaxed);
+    g_high.store(high, std::memory_order_relaxed);
+    // Silent before and still: nothing to send. Otherwise once more, so that the motors stop.
+    if (!g_rumbling.exchange(on, std::memory_order_acq_rel) && !on) return true;
+    return send_rumble();
 }
 
 float player_throttle() noexcept { return g_player_throttle.load(std::memory_order_relaxed); }

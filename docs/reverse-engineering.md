@@ -172,6 +172,12 @@ Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 write
 low byte work the same. `GET_PED_IN_VEHICLE_SEAT` returns no ped for any seat in this build,
 so the mod treats the player in a car as its driver.
 
+## Controller
+
+Under VODKA the controller's motors do not answer to `XInputSetState` (no controller in any slot), only to the game's own
+GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
+hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
+
 ## Menus
 
 No native for the pause menu is known in this build. While the pause menu is open the script update and

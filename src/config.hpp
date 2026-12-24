@@ -126,6 +126,7 @@ struct Config {
     bool key_throttle_ramp = true; // [engine] ease a throttle key in and out
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
+    float rumble = 0.7f; // strength of the clutch and engine in the controller, 0: off
     Bindings bindings;
     trans::GearboxConfig gearbox;
     DrivetrainLayout drivetrain;

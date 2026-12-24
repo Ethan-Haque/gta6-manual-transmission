@@ -220,3 +220,9 @@ TEST(clutchless_setting_round_trips) {
     config.gearbox.clutchless_shifts = false;
     CHECK(!parse_config(serialize_config(config)).gearbox.clutchless_shifts);
 }
+
+TEST(rumble_setting_round_trips) {
+    auto config = default_config();
+    config.rumble = 0.3f;
+    CHECK_NEAR(parse_config(serialize_config(config)).rumble, 0.3f, 1e-5f);
+}
