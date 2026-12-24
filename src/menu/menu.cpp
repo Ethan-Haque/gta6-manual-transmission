@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <tuple>
 
 namespace menu {
 namespace {
 
 constexpr float kComboSeconds = 0.2f;
+constexpr float kListenSeconds = 5.0f, kSettleSeconds = 0.05f;
 constexpr float kRepeatDelay = 0.4f, kRepeatEvery = 0.09f;
 
 std::string readable(std::string text) {
@@ -54,6 +56,92 @@ Item slider(std::string label, std::string help, std::function<float&(Config&)> 
     return item;
 }
 
+// What a key or button can be bound to on the controls pages. The throttle is the game's.
+struct Action {
+    std::string label;
+    std::vector<keys::Binding>* list;
+};
+
+std::string gear_name(std::size_t gear) { return gear == 0 ? "Reverse" : "Gear " + std::to_string(gear); }
+
+std::vector<Action> driving_actions(Bindings& b) {
+    std::vector<Action> out{{"Shift Up", &b.shift_up}, {"Shift Down", &b.shift_down}, {"Clutch", &b.clutch},
+        {"Neutral", &b.neutral}, {"Start Engine", &b.engine_start}, {"the on/off key", &b.toggle_mod}};
+    for (std::size_t i = 0; i < b.gears.size(); ++i) out.push_back({gear_name(i), &b.gears[i]});
+    return out;
+}
+
+bool contains(const std::vector<keys::Binding>& list, const keys::Binding& b) {
+    return std::find(list.begin(), list.end(), b) != list.end();
+}
+
+// Why this one cannot be a driving control, empty if it can.
+std::string refusal(const Bindings& b, const keys::Binding& wanted) {
+    static const auto menu_keys = keys::parse_list("UP, DOWN, LEFT, RIGHT, ENTER, PAD_START");
+    if (contains(menu_keys, wanted) || (wanted.kind == keys::Kind::Key && (contains(b.open_menu, wanted) || contains(b.toggle_panel, wanted))))
+        return readable(keys::format_list({wanted})) + " belongs to the menu.";
+    if (contains(b.throttle, wanted)) return readable(keys::format_list({wanted})) + " is the throttle.";
+    return {};
+}
+
+// Replaces what the same device had for this action; the other device keeps its own. Returns what to tell the player.
+std::string set_binding(Bindings& bindings, std::vector<keys::Binding>& list, const keys::Binding& wanted) {
+    std::string note;
+    for (auto& action : driving_actions(bindings))
+        if (action.list != &list && std::erase(*action.list, wanted) > 0) note = "Taken from " + action.label + ".";
+    const bool key = wanted.kind == keys::Kind::Key;
+    std::erase_if(list, [key](const keys::Binding& b) { return (b.kind == keys::Kind::Key) == key; });
+    list.insert(key ? list.begin() : list.end(), wanted);
+    return note;
+}
+
+struct Preset {
+    const char* name;
+    float sync_time, stall_lurch, inertia, flywheel, downshift_time;
+    bool launch_assist, clutchless;
+};
+
+const std::vector<Preset>& presets() {
+    static const std::vector<Preset> list = [] {
+        const Config d;
+        return std::vector<Preset>{
+            {"Easy", 0.2f, 2.0f, 0.4f, 1.5f, 0.25f, true, false},
+            {"Miata", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist,
+                d.gearbox.clutchless_shifts},
+            {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true}};
+    }();
+    return list;
+}
+
+int preset_of(const Config& c) {
+    const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    for (std::size_t i = 0; i < presets().size(); ++i) {
+        const auto& p = presets()[i];
+        if (same(c.clutch_sync_time, p.sync_time) && same(c.stall_lurch, p.stall_lurch) && same(c.engine_inertia, p.inertia) &&
+            same(c.flywheel, p.flywheel) && same(c.downshift_time, p.downshift_time) && c.launch_assist == p.launch_assist &&
+            c.gearbox.clutchless_shifts == p.clutchless) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+Item preset_item() {
+    Item item{"Preset", "Easy forgives, Miata is the normal feel, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
+    item.value = [](const Config& c) { const int i = preset_of(c); return std::string(i < 0 ? "Custom" : presets()[static_cast<std::size_t>(i)].name); };
+    item.change = [](Config& c, int direction) {
+        const int count = static_cast<int>(presets().size()), now = preset_of(c);
+        const int next = now < 0 ? 1 : (now + (direction < 0 ? count - 1 : 1)) % count; // from your own to the normal one
+        const auto& p = presets()[static_cast<std::size_t>(next)];
+        c.clutch_sync_time = p.sync_time;
+        c.stall_lurch = p.stall_lurch;
+        c.engine_inertia = p.inertia;
+        c.flywheel = p.flywheel;
+        c.downshift_time = p.downshift_time;
+        c.launch_assist = p.launch_assist;
+        c.gearbox.clutchless_shifts = p.clutchless;
+    };
+    return item;
+}
+
 struct Spot { const char* name; float x, y; };
 constexpr Spot kSpots[]{{"Bottom right", 0.86f, 0.78f}, {"Bottom centre", 0.46f, 0.78f}, {"Top right", 0.86f, 0.04f}};
 
@@ -92,6 +180,7 @@ Page main_page(const Config& config) {
 Page feel_page() {
     Page page{"Driving Feel", {}};
     auto& items = page.items;
+    items.push_back(preset_item());
     items.push_back(slider("Clutch Release", "Seconds for the clutch to come back in after you let go of the button.",
         [](Config& c) -> float& { return c.clutch_button_time; }, 0.0f, 0.5f, 0.05f, "%.2f s"));
     items.push_back(slider("Clutch Grab", "How quickly the clutch pulls engine and wheels together. Lower is harsher.",
@@ -155,20 +244,39 @@ Page hud_page() {
     return page;
 }
 
+void add_binding(Page& page, std::string label, const char* help, std::function<std::vector<keys::Binding>&(Bindings&)> list) {
+    Item item{std::move(label), std::string(help) + " Select to change it."};
+    item.value = [list](const Config& c) { return keys_text(list(const_cast<Config&>(c).bindings)); };
+    item.binding = std::move(list);
+    page.items.push_back(std::move(item));
+}
+
 Page controls_page() {
     Page page{"Controls", {}};
-    const auto add = [&page](const char* label, const char* help, std::vector<keys::Binding> Bindings::*list) {
-        Item item{label, std::string(help) + " Change it in mt.ini."};
-        item.value = [list](const Config& c) { return keys_text(c.bindings.*list); };
-        page.items.push_back(std::move(item));
-    };
-    add("Shift Up", "Next gear.", &Bindings::shift_up);
-    add("Shift Down", "Previous gear, then neutral and reverse.", &Bindings::shift_down);
-    add("Clutch", "Hold it while you shift, start or stop.", &Bindings::clutch);
-    add("Neutral", "Straight into neutral.", &Bindings::neutral);
-    add("Start Engine", "With the clutch in, or in neutral.", &Bindings::engine_start);
+    add_binding(page, "Shift Up", "Next gear.", [](Bindings& b) -> auto& { return b.shift_up; });
+    add_binding(page, "Shift Down", "Previous gear, then neutral and reverse.", [](Bindings& b) -> auto& { return b.shift_down; });
+    add_binding(page, "Clutch", "Hold it while you shift, start or stop.", [](Bindings& b) -> auto& { return b.clutch; });
+    add_binding(page, "Neutral", "Straight into neutral.", [](Bindings& b) -> auto& { return b.neutral; });
+    add_binding(page, "Start Engine", "With the clutch in, or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
+    page.items.push_back(link("Gear Keys", "A key or button for each gear, to skip the ones between.", kGears));
     page.items.push_back(slider("Rumble", "Feel the clutch bite, a struggling engine and missed shifts in the controller. 0 is off.",
         [](Config& c) -> float& { return c.rumble; }, 0.0f, 1.0f, 0.1f, "%.1f"));
+    Item reset{"Reset Controls", "Puts all keys and buttons back, also the gear keys."};
+    reset.select_only = true;
+    reset.change = [](Config& c, int) {
+        auto defaults = default_config().bindings;
+        const auto from = driving_actions(defaults), to = driving_actions(c.bindings);
+        for (std::size_t i = 0; i < to.size(); ++i) *to[i].list = *from[i].list;
+    };
+    page.items.push_back(std::move(reset));
+    return page;
+}
+
+Page gears_page() {
+    Page page{"Gear Keys", {}};
+    for (std::size_t i = 0; i < std::tuple_size_v<decltype(Bindings::gears)>; ++i)
+        add_binding(page, gear_name(i), "Straight into this gear. The clutch works as for any shift.",
+            [i](Bindings& b) -> auto& { return b.gears[i]; });
     return page;
 }
 
@@ -178,6 +286,7 @@ Page build(const Place& place, const ScanSettings& scan, const Config& config, c
     case kFeel: return feel_page();
     case kHud: return hud_page();
     case kControls: return controls_page();
+    case kGears: return gears_page();
     default: return main_page(config);
     }
 }
@@ -203,7 +312,44 @@ bool Menu::shows_candidates() const noexcept {
     return is_open() && (stack_.back().page == kCandidates || stack_.back().page == kCandidate);
 }
 
-void Menu::close() { stack_.clear(); }
+void Menu::close() {
+    stack_.clear();
+    note_.clear();
+}
+
+// True when a binding changed.
+bool Menu::update_listening(const Input& input, float dt, Config& config) {
+    listen_time_ += dt;
+    if (listen_ == Listen::Drain || listen_ == Listen::Release) {
+        // A stuck button must not lock the menu.
+        if (!input.held.empty() && listen_time_ < kListenSeconds) return false;
+        listen_ = listen_ == Listen::Drain || !input.held.empty() ? Listen::No : Listen::Press;
+        listen_time_ = 0.0f;
+        return false;
+    }
+    const auto key = std::find_if(input.held.begin(), input.held.end(), [](const auto& b) { return b.kind == keys::Kind::Key; });
+    if (listen_ == Listen::Press) {
+        if (input.held.empty()) {
+            if (listen_time_ >= kListenSeconds) listen_ = Listen::No;
+            return false;
+        }
+        heard_ = key != input.held.end() ? *key : input.held.front();
+        listen_ = Listen::Settle;
+        listen_time_ = 0.0f;
+        return false;
+    }
+    if (key != input.held.end()) heard_ = *key;
+    if (listen_time_ < kSettleSeconds) return false;
+    listen_ = Listen::Drain;
+    listen_time_ = 0.0f;
+    static const auto cancel = keys::parse_one("BACKSPACE");
+    if (heard_ == *cancel) return false;
+    note_ = refusal(config.bindings, heard_);
+    if (!note_.empty()) return false;
+    const Page page = build(stack_.back(), scan_, config, {});
+    note_ = set_binding(config.bindings, page.items[static_cast<std::size_t>(stack_.back().cursor)].binding(config.bindings), heard_);
+    return true;
+}
 
 Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& config, const mod::DebugState& state) {
     Result result;
@@ -235,6 +381,9 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
 
     if (!allowed) {
         close();
+        listen_ = Listen::No;
+    } else if (listening()) {
+        result.changed = update_listening(input, dt, config);
     } else if (open_pressed || combo_pressed) {
         if (is_open()) {
             close();
@@ -265,6 +414,7 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
         auto& cursor = stack_.back().cursor;
         const int count = static_cast<int>(page.items.size());
         cursor = std::clamp(cursor, 0, count - 1); // live lists get shorter
+        if (act & (kUp | kDown | kA | kB)) note_.clear();
         if (act & kUp) cursor = (cursor + count - 1) % count;
         else if (act & kDown) cursor = (cursor + 1) % count;
         else if (act & kB) stack_.pop_back();
@@ -272,7 +422,11 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
             const auto& item = page.items[static_cast<std::size_t>(cursor)];
             const int direction = act & kLeft ? -1 : act & kRight ? 1 : 0;
             const bool worked = act & kA || (direction && item.adjustable);
-            if (act & kA && item.page >= 0) stack_.push_back({item.page, 0, item.field, item.spec});
+            if (act & kA && item.binding) {
+                listen_ = Listen::Release;
+                listen_time_ = 0.0f;
+            }
+            else if (act & kA && item.page >= 0) stack_.push_back({item.page, 0, item.field, item.spec});
             else if (item.tune && worked) item.tune(scan_, direction);
             else if (item.act && worked) {
                 result.action = item.act(direction);
@@ -292,6 +446,7 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
         if (pad_mode_) wanted |= kA | kB | kX | kY;
         else wanted |= static_cast<std::uint16_t>((input.select ? kA : 0) | (input.back ? kB : 0));
     }
+    if (listening()) wanted = 0xFFFF; // any of them can be the new one
     if (open_combo_.held && allowed) wanted |= input.open_combo;
     if (dev_combo_.held && allowed) wanted |= input.open_dev_combo;
     captured_ = static_cast<std::uint16_t>(allowed ? wanted | (captured_ & input.pad) : 0);
@@ -317,6 +472,12 @@ View Menu::view(const Config& config, const mod::DebugState& state) const {
         row.opens = item.page >= 0;
         row.dim = item.dim && item.dim(config);
         view.rows.push_back(std::move(row));
+    }
+    auto& selected = view.rows[static_cast<std::size_t>(view.cursor)];
+    if (!note_.empty()) selected.help = note_;
+    if (listening() && listen_ != Listen::Drain) {
+        selected.value = "Press a key or button";
+        selected.help = "Backspace cancels.";
     }
     return view;
 }

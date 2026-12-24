@@ -82,7 +82,7 @@ bool game_has_focus() noexcept {
 }
 
 
-Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
+Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool listening) {
     Frame frame;
     const bool focused = game_has_focus();
     // Prefer the pad as the game reads it (GameInput via VODKA: every controller type, and
@@ -115,6 +115,9 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
         frame.menu.open_dev_key = digital_held(config.bindings.toggle_panel, pad, true);
         for (const auto& b : config.bindings.open_dev_pad)
             if (b.kind == keys::Kind::PadButton) frame.menu.open_dev_combo |= b.code;
+        if (listening)
+            for (const auto& b : keys::all())
+                if (value({b}, pad, true, config.trigger_deadzone) >= 0.5f) frame.menu.held.push_back(b);
     }
     pad.pad.wButtons &= static_cast<WORD>(~captured);
     const float dz = config.trigger_deadzone;
@@ -125,6 +128,8 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
     frame.driver.shift_down = down_.rising(held(b.shift_down));
     frame.driver.neutral = neutral_.rising(held(b.neutral));
     frame.driver.engine_start = engine_.rising(held(b.engine_start));
+    for (std::size_t i = 0; i < gears_.size(); ++i)
+        if (gears_[i].rising(held(b.gears[i]))) frame.driver.select = i == 0 ? trans::kReverse : static_cast<int>(i);
     frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
     frame.key_throttle = digital_held(b.throttle, pad, focused);
     frame.driver.throttle = value(b.throttle, pad, focused, dz);

@@ -28,6 +28,8 @@ void read_bindings(const ini::Document& doc, const char* key, std::vector<keys::
     if (warnings) for (const auto& name : unknown) warnings->push_back(std::string("Unknown key '") + name + "' in controls." + key);
 }
 
+std::string gear_key(std::size_t gear) { return gear == 0 ? "gear_reverse" : "gear_" + std::to_string(gear); }
+
 void read_field(const ini::Document& doc, const char* key, std::optional<FieldSpec>& out,
                 std::vector<std::string>* warnings) {
     const auto value = doc.get("drivetrain", key);
@@ -126,6 +128,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "neutral", c.bindings.neutral, warnings);
     read_bindings(doc, "clutch", c.bindings.clutch, warnings);
     read_bindings(doc, "engine_start", c.bindings.engine_start, warnings);
+    for (std::size_t i = 0; i < c.bindings.gears.size(); ++i)
+        read_bindings(doc, gear_key(i).c_str(), c.bindings.gears[i], warnings);
     read_bindings(doc, "throttle", c.bindings.throttle, warnings);
     read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
@@ -278,8 +282,9 @@ std::string serialize_config(const Config& c) {
       << "shift_down = " << keys::format_list(b.shift_down) << "\n"
       << "neutral = " << keys::format_list(b.neutral) << "\n"
       << "clutch = " << keys::format_list(b.clutch) << "\n"
-      << "engine_start = " << keys::format_list(b.engine_start) << "\n"
-      << "throttle = " << keys::format_list(b.throttle) << "\n"
+      << "engine_start = " << keys::format_list(b.engine_start) << "\n";
+    for (std::size_t i = 0; i < b.gears.size(); ++i) o << gear_key(i) << " = " << keys::format_list(b.gears[i]) << "\n";
+    o << "throttle = " << keys::format_list(b.throttle) << "\n"
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
       << "open_menu = " << keys::format_list(b.open_menu) << "\n"

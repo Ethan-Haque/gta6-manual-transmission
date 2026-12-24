@@ -7,6 +7,7 @@ namespace trans {
 constexpr int kReverse = -1;
 constexpr int kNeutral = 0;
 constexpr int kMaxGears = 10;
+constexpr int kNoGear = -2; // nothing selected
 
 struct GearboxConfig {
     int top_gear = 6;                    // used when the game does not report one
@@ -31,6 +32,7 @@ struct DriverInput {
     bool shift_down{};
     bool neutral{};
     bool engine_start{};
+    int select{kNoGear};   // straight to this gear
     float clutch_pedal{};  // 0 released (engaged) .. 1 fully pressed (disengaged)
     float throttle{};      // 0..1
 };

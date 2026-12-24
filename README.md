@@ -64,11 +64,15 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 | Open the menu | F4 | RB + D-pad down (hold) |
 | Developer pages (`developer_tools` only) | `toggle_panel`, empty | RB + D-pad up (hold) |
 
-All rebindable in `[controls]`. `toggle_mod` can hold a key that switches manual mode directly; it is
+Change them in the menu under **Controls**, or in `[controls]` in `mt.ini`. **Gear Keys** there gives each gear its own key or
+button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers are not supported. `toggle_mod` can hold a key that switches manual mode directly; it is
 empty by default. A button can also be a trigger (`PAD_LT`) for an analog
 clutch. The game still sees the buttons you press, so pick ones it doesn't use while driving.
 
 ### How it drives
+
+**Driving Feel > Preset** sets how much is forgiven: Easy, Miata (the default) or Hardcore. Easy turns clutchless shifts off,
+Hardcore turns Launch Assist off. Anything you change yourself makes it Custom.
 
 - With **Clutch: Automatic** (`auto_clutch = true`) it is a sequential box: you only shift. The engine never
   stalls, the car waits in gear until you give gas, and LB and D-pad right stay the game's. The rest of this

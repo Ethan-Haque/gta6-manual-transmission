@@ -76,6 +76,18 @@ std::vector<Binding> parse_list(std::string_view text, std::vector<std::string>*
     return result;
 }
 
+const std::vector<Binding>& all() {
+    static const std::vector<Binding> list = [] {
+        std::vector<Binding> out;
+        for (const auto& named : kNames) out.push_back(named.binding);
+        for (std::uint16_t c = 'A'; c <= 'Z'; ++c) out.push_back({Kind::Key, c});
+        for (std::uint16_t c = '0'; c <= '9'; ++c) out.push_back({Kind::Key, c});
+        for (std::uint16_t f = 0x70; f <= 0x87; ++f) out.push_back({Kind::Key, f}); // F1-F24
+        return out;
+    }();
+    return list;
+}
+
 std::string format_list(const std::vector<Binding>& bindings) {
     std::string out;
     for (const auto& binding : bindings) {

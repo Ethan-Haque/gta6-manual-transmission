@@ -529,3 +529,36 @@ TEST(only_the_clutch_pedal_allows_a_money_shift) {
     CHECK_EQ(out.event, Event::TooFastForGear);
     CHECK_EQ(out.gear, before);
 }
+
+TEST(gears_can_be_selected_directly) {
+    auto box = in_third();
+    DriverInput fifth = clutch_in();
+    fifth.select = 5;
+    CHECK_EQ(box.update(kDt, fifth, rolling(0.6f)).gear, 5);
+    fifth.select = 6; // it has five
+    CHECK_EQ(box.update(kDt, fifth, rolling(0.6f)).gear, 5);
+    fifth.select = kReverse;
+    CHECK_EQ(box.update(kDt, fifth, rolling(0.6f)).event, Event::TooFastForReverse);
+    CHECK_EQ(box.gear(), 5);
+    for (int i = 0; i < 20; ++i) box.update(kDt, {}, rolling(0.35f));
+    DriverInput second; // without the clutch it waits for the revs
+    second.select = 2;
+    CHECK_EQ(box.update(kDt, second, rolling(0.35f)).pending, 2);
+    CHECK_EQ(box.update(kDt, {}, rolling(0.9f)).gear, 2);
+    CHECK_EQ(box.update(kDt, fifth, at(0.0f)).gear, kReverse);
+}
+
+TEST(automatic_clutch_refuses_a_money_shift_from_neutral_too) {
+    GearboxConfig config;
+    config.auto_clutch = true;
+    Gearbox box(config);
+    box.reset();
+    DriverInput n;
+    n.neutral = true;
+    box.update(kDt, n, rolling(0.6f));
+    CHECK_EQ(box.gear(), kNeutral);
+    DriverInput first;
+    first.select = 1;
+    CHECK_EQ(box.update(kDt, first, rolling(0.6f)).event, Event::TooFastForGear);
+    CHECK_EQ(box.gear(), kNeutral);
+}

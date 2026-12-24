@@ -83,10 +83,12 @@ TEST(menu_pages_open_and_go_back) {
     tap(m, c, key(&Input::select));
     CHECK(m.view(c).title == "Driving Feel");
     CHECK_EQ(m.view(c).depth, 1);
+    tap(m, c, key(&Input::down)); // past the preset
     const float before = c.clutch_button_time;
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.clutch_button_time, before + 0.05f, 1e-5f);
     CHECK(!tap(m, c, key(&Input::select)).changed); // select does nothing on a slider
+    tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up));                     // wraps to the reset
     CHECK(!tap(m, c, key(&Input::right)).changed);
     CHECK(tap(m, c, key(&Input::select)).changed);
@@ -102,6 +104,7 @@ TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
     Menu m = opened(c);
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
+    tap(m, c, key(&Input::down));
     for (int i = 0; i < 300; ++i) m.update(key(&Input::right), kFrame, true, c);
     CHECK_NEAR(c.clutch_button_time, 0.5f, 1e-5f);
     for (int i = 0; i < 300; ++i) m.update(key(&Input::left), kFrame, true, c);
@@ -113,12 +116,12 @@ TEST(menu_has_the_downshift_settings) {
     Menu m = opened(c);
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
-    while (m.view(c).cursor < 5) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[5].label == "Downshift Drag");
+    while (m.view(c).cursor < 6) tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[6].label == "Downshift Drag");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.downshift_time, 0.45f, 1e-5f);
     tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[6].label == "Drift Momentum");
+    CHECK(m.view(c).rows[7].label == "Drift Momentum");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.drift_momentum, 0.6f, 1e-5f);
     tap(m, c, key(&Input::up));
@@ -348,4 +351,137 @@ TEST(menu_fields_can_be_cleared) {
     const auto clear = pick(m, c, s, "Clear");
     CHECK(is(clear, Kind::ClearField));
     CHECK(clear.action && clear.action->field == mod::Field::NextGear);
+}
+
+namespace {
+// On the controls page, with the cursor on this row.
+Menu on_controls(Config& c, int row) {
+    Menu m = opened(c);
+    for (int i = 0; i < 7; ++i) tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::select));
+    CHECK(m.view(c).title == "Controls");
+    for (int i = 0; i < row; ++i) tap(m, c, key(&Input::down));
+    return m;
+}
+
+Input holding(const char* names) {
+    Input in;
+    in.held = keys::parse_list(names);
+    for (const auto& b : in.held) if (b.kind == keys::Kind::PadButton) in.pad |= b.code;
+    return in;
+}
+
+// Holds these for a while, then lets go; true if a setting changed.
+bool press(Menu& m, Config& c, const Input& in, int frames = 10) {
+    bool changed = false;
+    for (int i = 0; i < frames; ++i) changed |= m.update(in, kFrame, true, c).changed;
+    changed |= m.update({}, kFrame, true, c).changed;
+    changed |= m.update({}, kFrame, true, c).changed;
+    return changed;
+}
+
+std::string list(const std::vector<keys::Binding>& b) { return keys::format_list(b); }
+} // namespace
+
+TEST(controls_can_be_bound_per_device) {
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    tap(m, c, key(&Input::select));
+    CHECK(m.listening());
+    CHECK_EQ(m.captured(), 0xFFFF);
+    CHECK(m.view(c).rows[0].value == "Press a key or button");
+    m.update({}, kFrame, true, c);
+    CHECK(press(m, c, holding("E")));
+    CHECK(!m.listening());
+    CHECK(list(c.bindings.shift_up) == "E, PAD_B"); // the button stays
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    CHECK(press(m, c, holding("PAD_Y")));
+    CHECK(list(c.bindings.shift_up) == "E, PAD_Y");
+    CHECK(m.is_open());
+}
+
+TEST(a_new_binding_is_taken_from_other_actions) {
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    CHECK(press(m, c, holding("Z"))); // the clutch
+    CHECK(list(c.bindings.shift_up) == "Z, PAD_B");
+    CHECK(list(c.bindings.clutch) == "PAD_LB");
+    CHECK(m.view(c).rows[0].help == "Taken from Clutch.");
+}
+
+TEST(binding_prefers_the_key_over_the_button_made_of_it) {
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    m.update(holding("PAD_Y"), kFrame, true, c); // comes a frame earlier
+    CHECK(press(m, c, holding("PAD_Y, Q")));
+    CHECK(list(c.bindings.shift_up) == "Q, PAD_B");
+}
+
+TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
+    for (const char* name : {"BACKSPACE", "UP", "F4", "W", "PAD_RT", "PAD_START"}) {
+        Config c = default_config();
+        Menu m = on_controls(c, 0);
+        tap(m, c, key(&Input::select));
+        m.update({}, kFrame, true, c);
+        CHECK(!press(m, c, holding(name)));
+        CHECK(!m.listening());
+        CHECK(m.is_open());
+        CHECK(list(c.bindings.shift_up) == "LSHIFT, PAD_B");
+    }
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    tap(m, c, key(&Input::select));
+    for (int i = 0; i < 6 * 60; ++i) m.update({}, kFrame, true, c);
+    CHECK(!m.listening());
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, false, c); // the pause menu
+    CHECK(!m.listening());
+}
+
+TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
+    Config c = default_config();
+    Menu m = on_controls(c, 5);
+    tap(m, c, key(&Input::select));
+    CHECK(m.view(c).title == "Gear Keys");
+    for (int i = 0; i < 3; ++i) tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[3].label == "Gear 3");
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    CHECK(press(m, c, holding("N"))); // was neutral
+    CHECK(list(c.bindings.gears[3]) == "N");
+    CHECK(c.bindings.neutral.empty());
+    const auto saved = parse_config(serialize_config(c));
+    CHECK(saved.bindings.gears == c.bindings.gears);
+    tap(m, c, key(&Input::back));
+    tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::down));
+    CHECK(tap(m, c, key(&Input::select)).changed);
+    CHECK(c.bindings.gears[3].empty());
+    CHECK(list(c.bindings.neutral) == "N");
+}
+
+TEST(presets_change_the_feel_and_nothing_else) {
+    Config c = default_config();
+    c.rumble = 0.9f;
+    Menu m = opened(c);
+    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::select));
+    CHECK(m.view(c).rows[0].value == "Miata"); // the defaults
+    tap(m, c, key(&Input::right));
+    CHECK(m.view(c).rows[0].value == "Hardcore");
+    CHECK(!c.launch_assist);
+    CHECK(c.flywheel > Config{}.flywheel);
+    tap(m, c, key(&Input::right));
+    CHECK(m.view(c).rows[0].value == "Easy");
+    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts);
+    c.flywheel = 4.0f;
+    CHECK(m.view(c).rows[0].value == "Custom");
+    tap(m, c, key(&Input::left));
+    CHECK(m.view(c).rows[0].value == "Miata");
+    CHECK_NEAR(c.rumble, 0.9f, 1e-6f);
 }

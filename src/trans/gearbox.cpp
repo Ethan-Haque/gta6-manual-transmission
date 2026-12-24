@@ -47,23 +47,27 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
     int target = gear_;
     if (input.neutral) {
         target = kNeutral;
+    } else if (input.select != kNoGear) {
+        if (input.select > top) return Event::None; // this car has no such gear
+        target = input.select;
     } else if (input.shift_up) {
         target = from == kReverse ? kNeutral : std::min(from + 1, top);
     } else if (input.shift_down) {
         if (from == kNeutral) {
-            // Already rolling backwards it slips in at any speed.
-            if (std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f) return Event::TooFastForReverse;
             target = kReverse;
         } else if (from > 0) {
             target = from - 1;
         }
     }
+    // Already rolling backwards it slips in at any speed.
+    if (target == kReverse && gear_ != kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f)
+        return Event::TooFastForReverse;
     if (target == gear_) {
         forget_pending();
         return Event::None;
     }
     // Without a pedal nobody can mean this, or save it.
-    if (config_.auto_clutch && target > 0 && target < from && target <= kMaxGears && vehicle.gear_rpm[target] > kOverRev)
+    if (config_.auto_clutch && target > 0 && (from <= kNeutral || target < from) && target <= kMaxGears && vehicle.gear_rpm[target] > kOverRev)
         return Event::TooFastForGear;
 
     // Pulling it out of gear into neutral needs no clutch; selecting a gear does.
@@ -143,7 +147,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     since_clutch_ = pedal >= config_.clutch_shift_threshold ? 0.0f : since_clutch_ + dt;
     const bool clutch_ready = since_clutch_ <= (config_.auto_clutch ? 0.0f : kLateShift);
 
-    if (input.shift_up || input.shift_down || input.neutral) out.event = try_shift(input, vehicle, clutch_ready);
+    if (input.shift_up || input.shift_down || input.neutral || input.select != kNoGear) out.event = try_shift(input, vehicle, clutch_ready);
     else out.event = update_pending(dt, vehicle, clutch_ready);
 
     if (config_.auto_clutch && stalled_) { // stalled before the clutch was set to automatic

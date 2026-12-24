@@ -271,6 +271,7 @@ void route_input(const trans::GearboxOutput* out, float speed) {
     // Without a clutch pedal and stalling, those buttons stay the game's.
     const bool pedal = !g_config.gearbox.auto_clutch;
     std::uint16_t hidden = pad_buttons(b.shift_up) | pad_buttons(b.shift_down) | pad_buttons(b.neutral);
+    for (const auto& gear : b.gears) hidden |= pad_buttons(gear);
     if (pedal) hidden |= pad_buttons(b.clutch) | pad_buttons(b.engine_start);
     if (g_phone) hidden = 0;
     pad_hook::set_routing(true, context, hidden, pedal && binds(b.clutch, keys::Kind::PadLeftTrigger),
@@ -779,12 +780,19 @@ void tick() {
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
 
     // Presses made in the pause menu are read here too, so that none of them counts as new afterwards.
-    auto frame = g_poller.poll(g_config, dt, g_menu.captured());
+    auto frame = g_poller.poll(g_config, dt, g_menu.captured(), g_menu.listening());
     const float raw_throttle = frame.driver.throttle;
     const bool paused = game_state::paused();
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
+    const bool rebinding = g_menu.listening();
     update_menu(frame.menu, dt, in_world);
+    if (rebinding || g_menu.listening()) { // these presses are for the menu, whatever they are bound to
+        const float throttle = frame.driver.throttle;
+        frame.driver = {};
+        frame.driver.throttle = throttle;
+        frame.toggle_mod = false;
+    }
     if (paused) {
         g_rumble_time = -1.0f;
         update_rumble(nullptr, dt);
@@ -813,6 +821,7 @@ void tick() {
     }
     // The poller has seen these presses, so the B that puts the phone away does not shift afterwards.
     if (g_phone) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
+    if (g_phone) frame.driver.select = trans::kNoGear;
     // GET_PED_IN_VEHICLE_SEAT is only "likely" identified for this build, and GTA 6 may number
     // the driver's seat differently, so accept seat -1 or 0. (Only whole GUIDs are compared:
     // the low half is shared by every entity.) In Scarlett 1.0.2.1 under VODKA it returns

@@ -4,6 +4,8 @@
 #include "menu/menu.hpp"
 #include "trans/gearbox.hpp"
 
+#include <array>
+
 namespace input {
 
 struct Frame {
@@ -18,8 +20,9 @@ struct Frame {
 // key shifts once. Reads nothing while another process's window is in the foreground.
 class Poller {
 public:
-    // Pad buttons in `captured` belong to the menu and do not reach the gearbox.
-    Frame poll(const Config& config, float dt, std::uint16_t captured);
+    // Pad buttons in `captured` belong to the menu and do not reach the gearbox. `listening`: the menu
+    // waits for a new binding, and wants to know everything that is held.
+    Frame poll(const Config& config, float dt, std::uint16_t captured, bool listening);
 
 private:
     struct Edge {
@@ -27,6 +30,7 @@ private:
         bool rising(bool now) { const bool r = now && !previous; previous = now; return r; }
     };
     Edge up_, down_, neutral_, engine_, toggle_mod_;
+    std::array<Edge, std::tuple_size_v<decltype(Bindings::gears)>> gears_;
     float keyboard_clutch_{};
 };
 

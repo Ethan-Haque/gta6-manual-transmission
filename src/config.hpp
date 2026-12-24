@@ -4,6 +4,7 @@
 #include "input/keys.hpp"
 #include "trans/gearbox.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@ struct Bindings {
     std::vector<keys::Binding> neutral;
     std::vector<keys::Binding> clutch;
     std::vector<keys::Binding> engine_start;
+    std::array<std::vector<keys::Binding>, 7> gears; // straight into a gear: reverse, then 1 to 6
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;
     std::vector<keys::Binding> toggle_panel;  // opens the developer pages
@@ -126,7 +128,7 @@ struct Config {
     bool key_throttle_ramp = true; // [engine] ease a throttle key in and out
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
-    float rumble = 0.7f; // strength of the clutch and engine in the controller, 0: off
+    float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
     Bindings bindings;
     trans::GearboxConfig gearbox;
     DrivetrainLayout drivetrain;

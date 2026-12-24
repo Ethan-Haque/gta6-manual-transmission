@@ -10,7 +10,7 @@
 // How the menu's pages are described. Only for menu.cpp and dev_pages.cpp.
 namespace menu {
 
-enum PageId { kMain, kFeel, kHud, kControls,
+enum PageId { kMain, kFeel, kHud, kControls, kGears,
     kDeveloper, kAutomap, kFields, kField, kScanner, kCandidates, kCandidate, kFrozen, kDiagnostics };
 
 struct Item {
@@ -24,6 +24,7 @@ struct Item {
     int field{};                                // ... about this field
     FieldSpec spec;                             // ... or this value
     bool select_only{};
+    std::function<std::vector<keys::Binding>&(Bindings&)> binding; // select waits for a new key or button
     // Developer pages: what a press asks the mod to do, or changes in the scanner's own settings.
     std::function<std::optional<DevAction>(int)> act;
     std::function<void(ScanSettings&, int)> tune;

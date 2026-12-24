@@ -27,6 +27,7 @@ struct Input {
     std::uint16_t open_combo{};                           // buttons that open the menu together, 0 for none
     bool open_dev_key{};                                  // these two open the developer pages
     std::uint16_t open_dev_combo{};
+    std::vector<keys::Binding> held;                      // everything held, only filled while listening()
 };
 
 struct DevAction {
@@ -90,7 +91,14 @@ public:
     // button stays captured until it is let go, so the press that closes the menu does nothing else.
     [[nodiscard]] std::uint16_t captured() const noexcept { return captured_; }
 
+    // Waiting for a new key or button, or for it to be let go: nothing pressed now is for driving.
+    [[nodiscard]] bool listening() const noexcept { return listen_ != Listen::No; }
+
 private:
+    // Release: until everything is let go. Press: for something new. Settle: for a key that comes a moment after the
+    // pad button the runner makes of it. Drain: until the new one is let go.
+    enum class Listen { No, Release, Press, Settle, Drain };
+    bool update_listening(const Input& input, float dt, Config& config);
     // Buttons held together for a moment; true once per hold.
     struct Combo {
         float time{};
@@ -104,6 +112,10 @@ private:
     std::uint16_t captured_{};
     bool open_key_held_{}, dev_key_held_{}, pad_mode_{};
     float repeat_{};
+    Listen listen_{};
+    float listen_time_{};
+    keys::Binding heard_{};
+    std::string note_;            // shown instead of the help until the cursor moves
 };
 
 } // namespace menu

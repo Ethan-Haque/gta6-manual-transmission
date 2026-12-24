@@ -21,6 +21,8 @@ struct Binding {
 std::optional<Binding> parse_one(std::string_view name);
 // Comma-separated; unknown names are reported through `unknown` and skipped.
 std::vector<Binding> parse_list(std::string_view text, std::vector<std::string>* unknown = nullptr);
+// Every key and button that has a name.
+const std::vector<Binding>& all();
 std::string format_list(const std::vector<Binding>& bindings);
 
 } // namespace keys
