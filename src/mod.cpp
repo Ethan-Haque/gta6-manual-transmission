@@ -99,6 +99,8 @@ trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
 trans::ParkingBrake g_parking;
+trans::RestHold g_rest;
+bool g_rest_now{};          // for recordings
 Guid g_left{};            // the car the player got out of
 bool g_left_braked{};
 float g_left_time{};      // seconds since
@@ -514,8 +516,8 @@ bool open_csv(const std::string& name) {
         g_csv << text;
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
-        for (const char* value : {"driven", "speed", "radius", "brake", "handbrake"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending";
+        for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold";
     g_csv << '\n';
     return true;
 }
@@ -556,11 +558,11 @@ void write_csv_row(float dt, float speed) {
     for (auto offset = kFirstFloat; offset <= kLastFloat; offset += 4)
         g_csv << ',' << drivetrain::read(g_vehicle_object, drivetrain_float(offset)).value_or(-99.0);
     for (const auto& w : e.wheels)
-        g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake;
+        g_csv << ',' << w.driven << ',' << w.speed << ',' << w.radius << ',' << w.brake << ',' << w.handbrake << ',' << w.drag;
     for (const float value : e.drive) g_csv << ',' << value;
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
           << ',' << e.downshift << ',' << e.shift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping
-          << ',' << e.money_shifts << ',' << g_pending;
+          << ',' << e.money_shifts << ',' << g_pending << ',' << g_rest_now;
     g_csv << '\n';
 }
 
@@ -1074,6 +1076,8 @@ void tick() {
         control.rev_rise_time = g_config.rev_rise_time * g_feel.rev_time;
         control.rev_fall_time = g_config.rev_fall_time * g_feel.fall_time;
         control.free_roll = rolls_freely(*out, speed);
+        g_rest_now = g_rest.update(speed, invoke<natives::Vec3>(n.forward_vector, vehicle).z, control.engagement) && control.free_roll;
+        control.hold = g_rest_now;
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
         control.player_throttle = out->engine_on ? pad_hook::player_throttle() : 0.0f;
@@ -1085,6 +1089,10 @@ void tick() {
             control.hold_reverse = out->gear == trans::kReverse;
             if (!control.hold_reverse) control.hold_gear = g_last_forward_gear;
         }
+    }
+    if (!out) {
+        g_rest.release();
+        g_rest_now = false;
     }
     physics_hook::set_control(control);
     update_rumble(out && in_world ? &*out : nullptr, dt);

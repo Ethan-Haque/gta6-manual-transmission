@@ -23,6 +23,7 @@ struct Wheel {
     float radius{};
     float brake{};   // brake torque
     float handbrake{};
+    float drag{};    // a third torque that can stop it, of unknown origin
 };
 
 struct Engine {
@@ -94,6 +95,7 @@ struct Control {
     float key_drive{};
     bool reverse{};             // R is selected: engage it before the throttle is pressed
     bool free_roll{};           // no automatic parking brake: gravity moves the car
+    bool hold{};                // except now: it stands on nearly flat ground, see trans::RestHold
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input
     bool hold_reverse{};        // hold reverse, whatever pedal the game sees
     int hold_gear{};            // forward gear to hold instead of shifting automatically, 0 for none

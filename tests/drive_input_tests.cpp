@@ -32,6 +32,16 @@ TEST(automatic_parking_brake_is_released_but_the_players_handbrake_is_not) {
     CHECK_NEAR(apply_intent({0.0f, 0.0f, 0.13f}, {true, false, 0.5f}).handbrake, 0.13f, 1e-6f); // braking
 }
 
+TEST(a_resting_car_is_held_lightly) {
+    DriveIntent rest{true};
+    rest.hold = true;
+    CHECK_NEAR(apply_intent({0.0f, 0.0f, 0.0f}, rest).handbrake, kHoldHandbrake, 1e-6f);
+    CHECK_NEAR(apply_intent({0.8f, 0.0f, 0.0f}, rest).handbrake, kHoldHandbrake, 1e-6f); // revving in neutral
+    CHECK_NEAR(apply_intent({0.0f, 0.0f, 1.0f}, rest).handbrake, 1.0f, 1e-6f);           // the player's own
+    rest.free_roll = false;
+    CHECK_NEAR(apply_intent({0.0f, 0.0f, 0.0f}, rest).handbrake, 0.0f, 1e-9f);
+}
+
 namespace {
 DriveIntent rolling(bool reverse, float throttle, float brake) { return {true, reverse, 0.0f, true, throttle, brake}; }
 }

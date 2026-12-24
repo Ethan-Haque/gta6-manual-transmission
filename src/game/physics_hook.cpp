@@ -12,6 +12,7 @@
 #include "trans/free_rev.hpp"
 #include "trans/gear_hold.hpp"
 #include "trans/launch.hpp"
+#include "trans/parking.hpp"
 #include "trans/slide.hpp"
 
 #include <algorithm>
@@ -38,10 +39,9 @@ constexpr std::uintptr_t kGearJump = 0x55; // `jmp` to the stepped logic, in the
 constexpr std::uintptr_t kStepEntity = 0x08;                       // low 4 bits are flags
 constexpr std::uintptr_t kInputThrottle = 0x10, kInputBrake = 0x14, kInputHandbrake = 0x1C; // the first of kInputValues floats
 
-// kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). Cars always get a brake of 0.1 g there, more than
-// most hills pull; a nonzero `special` argument leaves it out.
+// kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). Cars always get a small brake there; a nonzero
+// `special` argument leaves it out. `brake` is the pedal: what it does depends on the car's brakes.
 constexpr std::uintptr_t kStepVehicle = 0x10, kVehicleGearbox = 0x2A8;
-constexpr float kRollingResistance = 0.015f; // what is left of it: a car's tyres on tarmac
 
 // kStepEnginePattern: engine and clutch step, Scarlett 1.0.2.1 (RVA 0x5198890), the last thing both of the game's vehicle
 // solvers do to the engine.
@@ -71,7 +71,10 @@ constexpr std::uintptr_t kGearboxOffset = 0x10;
 // The step's wheels: settings at step +0x08, state in the vehicle simulation. Same layout in both solvers.
 constexpr std::uintptr_t kStepSettings = 0x08, kWheelCount = 0x64, kWheelList = 0x2E8, kWheelStates = 0x1270,
     kWheelProfile = 0x1188, kWheelRadius = 0x1290, kProfileDriven = 0x08,
-    kStateSpeed = 0x18, kStateBrake = 0x38, kStateHandbrake = 0x3C;
+    kStateNextSpeed = 0x14, kStateSpeed = 0x18; // what the next step starts from, and the one before it
+// The torques that can stop a wheel are in another list, whose entries are found by an index per wheel.
+constexpr std::uintptr_t kTorqueCount = 0x6C4, kTorqueList = 0x6D0, kTorqueSize = 0x70, kTorqueIndex = 0x1320,
+    kTorqueBrake = 0x38, kTorqueHandbrake = 0x3C, kTorqueDrag = 0x40;
 constexpr std::uintptr_t kClutchType = 0x50, kClutchRaw = 0x54, kClutchSmooth = 0x58, kClutchTarget = 0x60,
     kPeakTorque = 0x68, kClutchSlipping = 0x6C;
 constexpr std::uintptr_t kRatios = 0x28, kFinalDrive = 0x78, kRatio = 0x84, kUpshiftTimer = 0xA0,
@@ -128,7 +131,7 @@ std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1
 std::atomic<std::uint32_t> g_vehicle_handle{};
 std::atomic<int> g_hold_gear{};
 std::atomic<bool> g_hold_reverse{};
-std::atomic<bool> g_free_roll{}, g_reverse{}, g_pedals_known{};
+std::atomic<bool> g_free_roll{}, g_hold{}, g_reverse{}, g_pedals_known{};
 std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
 std::atomic<bool> g_keys{};
 std::atomic<std::uintptr_t> g_vehicle{};
@@ -227,7 +230,7 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
             g_reverse.load(std::memory_order_relaxed), g_brake.load(std::memory_order_relaxed),
             g_pedals_known.load(std::memory_order_relaxed), g_player_throttle.load(std::memory_order_relaxed),
             g_player_brake.load(std::memory_order_relaxed), g_keys.load(std::memory_order_relaxed),
-            g_key_drive.load(std::memory_order_relaxed)});
+            g_key_drive.load(std::memory_order_relaxed), g_hold.load(std::memory_order_relaxed)});
         field(input, kInputThrottle) = used.throttle;
         field(input, kInputBrake) = used.brake;
         field(input, kInputHandbrake) = used.handbrake;
@@ -248,13 +251,13 @@ void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float b
     if (vehicle && controlled(*reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox)) &&
         g_free_roll.load(std::memory_order_relaxed) && g_limit.load(std::memory_order_relaxed) < 0.5f && special == 0) {
         special = 1;
-        if (brake < kRollingResistance) brake = kRollingResistance;
+        brake = (std::max)(brake, trans::rolling_brake(g_forward.load(std::memory_order_relaxed)));
     }
     g_brake_original(step, throttle, brake, a, b, c, handbrake, d, e, special, g, dt);
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
-std::atomic<float> g_wheels[kWheels][5]{}, g_drive[3]{};
+std::atomic<float> g_wheels[kWheels][6]{}, g_drive[3]{};
 
 // Only reads, for recordings.
 void note_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
@@ -268,9 +271,29 @@ void note_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
         const auto state = *reinterpret_cast<const std::uintptr_t*>(vehicle + kWheelStates + at);
         if (!wheel || !state) continue;
         const auto profile = *reinterpret_cast<const std::uintptr_t*>(wheel + kWheelProfile);
+        const int index = integer(vehicle, kTorqueIndex + 4u * static_cast<unsigned>(i));
+        const bool known = index >= 0 && index < integer(vehicle, kTorqueCount) && index < kWheels;
+        const auto torques = vehicle + kTorqueList + kTorqueSize * static_cast<unsigned>(known ? index : 0);
         const float values[]{profile ? field(profile, kProfileDriven) : -1.0f, field(state, kStateSpeed),
-            field(wheel, kWheelRadius), field(state, kStateBrake), field(state, kStateHandbrake)};
-        for (int k = 0; k < 5; ++k) g_wheels[i][k].store(values[k], std::memory_order_relaxed);
+            field(wheel, kWheelRadius), known ? field(torques, kTorqueBrake) : 0.0f,
+            known ? field(torques, kTorqueHandbrake) : 0.0f, known ? field(torques, kTorqueDrag) : 0.0f};
+        for (int k = 0; k < 6; ++k) g_wheels[i][k].store(values[k], std::memory_order_relaxed);
+    }
+}
+
+// Gets the driven wheels of a car that starts to roll out of the game's standstill, see trans::freed_wheel.
+void free_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
+    const auto settings = *reinterpret_cast<const std::uintptr_t*>(step + kStepSettings);
+    if (!settings) return;
+    const float forward = g_forward.load(std::memory_order_relaxed);
+    const int count = (std::min)(integer(settings, kWheelCount), kWheels);
+    for (int i = 0; i < count; ++i) {
+        const auto at = 8u * static_cast<unsigned>(i);
+        const auto wheel = *reinterpret_cast<const std::uintptr_t*>(settings + kWheelList + at);
+        const auto state = *reinterpret_cast<const std::uintptr_t*>(vehicle + kWheelStates + at);
+        if (!wheel || !state || !(field(state, kProfileDriven) > 0.0f)) continue;
+        auto& speed = field(state, kStateNextSpeed);
+        speed = trans::freed_wheel(speed, forward, field(wheel, kWheelRadius));
     }
 }
 
@@ -286,6 +309,9 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
     const auto engine = vehicle ? *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleEngine) : 0;
     if (engine && controlled(gearbox)) {
         note_wheels(step, vehicle);
+        if (g_free_roll.load(std::memory_order_relaxed) && !g_hold.load(std::memory_order_relaxed) &&
+            g_limit.load(std::memory_order_relaxed) < 0.05f && brake <= 0.0f && handbrake <= 0.0f)
+            free_wheels(step, vehicle);
         auto& speed = field(engine, kEngineSpeed);
         const float idle = field(engine, kEngineIdle);
         const bool simulated = g_simulated.load(std::memory_order_relaxed);
@@ -684,6 +710,7 @@ void set_control(const Control& control) noexcept {
     g_hold_reverse.store(control.hold_reverse, std::memory_order_relaxed);
     g_hold_gear.store(control.hold_gear, std::memory_order_relaxed);
     g_free_roll.store(control.free_roll, std::memory_order_relaxed);
+    g_hold.store(control.hold, std::memory_order_relaxed);
     g_pedals_known.store(control.pedals_known, std::memory_order_relaxed);
     g_player_throttle.store(control.player_throttle, std::memory_order_relaxed);
     g_player_brake.store(control.player_brake, std::memory_order_relaxed);
@@ -740,7 +767,8 @@ Engine engine() noexcept {
     for (int i = 0; i < kWheels; ++i) {
         const auto& w = g_wheels[i];
         e.wheels[i] = {w[0].load(std::memory_order_relaxed), w[1].load(std::memory_order_relaxed),
-            w[2].load(std::memory_order_relaxed), w[3].load(std::memory_order_relaxed), w[4].load(std::memory_order_relaxed)};
+            w[2].load(std::memory_order_relaxed), w[3].load(std::memory_order_relaxed), w[4].load(std::memory_order_relaxed),
+            w[5].load(std::memory_order_relaxed)};
     }
     for (int i = 0; i < 3; ++i) e.drive[i] = g_drive[i].load(std::memory_order_relaxed);
     return e;

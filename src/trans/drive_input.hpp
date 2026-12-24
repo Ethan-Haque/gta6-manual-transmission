@@ -20,6 +20,7 @@ struct DriveIntent {
     float player_brake{};
     bool keys{};           // the game read the pedals as keys, past the pedal routing
     float key_drive{};     // the throttle meant for the engine then, see key_drive()
+    bool hold{};           // with free_roll: stand still all the same, see RestHold
 };
 
 // The game parks a car whose throttle is exactly zero, and engages reverse (and its lights) only
@@ -28,6 +29,7 @@ constexpr float kThrottleTouch = 1e-3f;
 
 // The parking brake was 0.12 to 0.36 in recordings, by slope; the player's own handbrake is full.
 constexpr float kPlayerHandbrake = 0.9f;
+constexpr float kHoldHandbrake = 0.2f; // enough where RestHold holds
 
 // Below this a pedal counts as released.
 constexpr float kPedalReleased = 0.05f;
@@ -56,7 +58,8 @@ inline DriveInput apply_intent(DriveInput input, const DriveIntent& intent) {
         input.brake = 0.0f;
     }
     input.brake = std::max(input.brake, std::min(intent.hold_brake, 1.0f));
-    if (intent.free_roll && input.brake <= 0.0f && input.handbrake < kPlayerHandbrake) input.handbrake = 0.0f;
+    if (intent.free_roll && input.brake <= 0.0f && input.handbrake < kPlayerHandbrake)
+        input.handbrake = intent.hold ? kHoldHandbrake : 0.0f;
     if (input.throttle == 0.0f && input.brake <= 0.0f) {
         if (intent.reverse) input.throttle = -kThrottleTouch;
         else if (intent.free_roll) input.throttle = kThrottleTouch;

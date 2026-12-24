@@ -114,9 +114,19 @@ engine's peak torque (`c16+0x78`). Measured on one car: 305 Nm at full engagemen
 full throttle it therefore never catches, so the mod sets an engagement of up to 2.5 while it slips.
 
 Wheels: the physics step keeps each wheel's state at vehicle simulation `+0x1270 + 8 x i` (`+0x14` rotation in
-rad/s before the step, `+0x18` after, `+0x38` brake, `+0x3C` handbrake). The game draws a driven wheel from
+rad/s, kept for the next step, `+0x18` the one before it). The game draws a driven wheel from
 that rotation, but one that is not driven from the car's speed (`0x518DA30`), so only a driven wheel can
 visibly stand still.
+
+The torques on the wheels are in a second list at vehicle simulation `+0x6D0 + 0x70 x index` (count `+0x6C4`; index of wheel i
+at `+0x1320 + 4 x i`): `+0x14` and `+0x18` rotation before and after the step, `+0x38` brake, `+0x3C` handbrake, `+0x40` a
+third one of unknown origin. The integrator (`0x4EC7420`) lets those three together bring a wheel to exactly 0, never past it.
+Recordings from before the `wN_drag` column have other values under brake and handbrake.
+
+A driven wheel that stands still stays at 0 until the car does 0.5 m/s, even with all three torques at 0; the car slides on it,
+on gentle slopes at a steady speed (0.055 m/s on 0.7 %, 0.24 m/s on 6.4 %). Once it turns it keeps rolling, down to about
+0.05 m/s. So the mod sets a wheel that lags behind to the road's speed, in the engine step, which runs after the wheels are done,
+and holds a car that stands on less than 2 % (`src/trans/parking.hpp`).
 
 The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide
 it asked for 1374 rpm while the wheels turned at 6784. The mod uses the faster of the two, which is also `wheel_rpm`
