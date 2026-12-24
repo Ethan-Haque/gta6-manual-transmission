@@ -178,6 +178,12 @@ Under VODKA the controller's motors do not answer to `XInputSetState` (no contro
 GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
 hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
 
+## Trucks
+
+A semi in 1.0.2.1: 650 to 2200 rpm, 1850 Nm, 7 gears, first 13.8 and reverse 22 in all, about 13 t by its recorded launches.
+At full pedal with the clutch biting, its engine made only 7 to 27 % of its torque on average: the game's throttle does not
+follow the pedal then. `launch.hpp` therefore takes the pedal as the least the engine gives.
+
 ## Menus
 
 No native for the pause menu is known in this build. While the pause menu is open the script update and

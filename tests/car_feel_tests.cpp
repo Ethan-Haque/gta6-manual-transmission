@@ -13,11 +13,11 @@ TEST(reference_car_keeps_the_settings) {
 }
 
 TEST(bigger_engines_are_heavier_and_lazier_but_only_a_little) {
-    const auto small = car_feel(230.0f, 6500.0f), big = car_feel(507.0f, 7100.0f), truck = car_feel(1200.0f, 3500.0f);
-    CHECK(small.inertia > 0.7f && small.inertia < 1.0f);
+    const auto small = car_feel(230.0f, 6500.0f), big = car_feel(507.0f, 7100.0f), truck = car_feel(1850.0f, 2200.0f);
+    CHECK(small.inertia > 0.75f && small.inertia < 1.0f);
     CHECK(big.inertia > 1.0f && big.inertia < 1.25f);
     CHECK(small.rev_time < big.rev_time);
-    CHECK(truck.inertia <= 1.8f && truck.rev_time <= 1.5f);
+    CHECK(truck.inertia > 10.0f && truck.inertia <= 15.0f && truck.rev_time <= 1.5f);
     CHECK(truck.inertia > big.inertia && truck.rev_time > big.rev_time);
 }
 

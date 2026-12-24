@@ -478,7 +478,8 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
             if (!g_downshift.locking()) launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
-                    field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed)},
+                    field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed),
+                    road_rpm(field(gearbox, kRatio))},
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
                  g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});

@@ -9,6 +9,7 @@
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
 #include "trans/car_feel.hpp"
+#include "trans/starter.hpp"
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
@@ -95,6 +96,7 @@ float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
 trans::PeakTorque g_peak_torque;
+trans::Starter g_starter;
 std::filesystem::path g_csv_path;
 
 // --- shared with the overlay thread ---
@@ -190,6 +192,7 @@ void stop_tests(const char* reason);
 // Hands the car back to the game: engine allowed to auto-start again, nothing frozen.
 void release_vehicle() {
     stop_tests("vehicle changed");
+    g_starter.stop();
     restore_power();
     release_handbrake();
     if (g_vehicle.valid() && g_engine_held_off && invoke<bool>(g_config.natives.entity_exists, g_vehicle)) {
@@ -363,6 +366,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     switch (out.event) {
     case trans::Event::Stalled:
         g_rumble.stall();
+        g_starter.stop();
         set_engine(g_vehicle, false, true, true);
         g_engine_held_off = true;
         notify(g_money_shift_age < 1.0f ? "MONEY SHIFT  -  clutch in + start" : "STALLED  -  clutch in + start");
@@ -371,7 +375,9 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     case trans::Event::Started:
         set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
-        notify("Engine started");
+        if (physics_hook::engine().live) g_starter.begin();
+        notify("Starting...");
+        mtlog::writef("Starting the engine: gear %d, clutch %.2f.", out.gear, 1.0f - out.engagement);
         break;
     case trans::Event::ShiftRefused: g_rumble.grind(false); notify("Clutch!"); break;
     case trans::Event::TooFastForReverse: notify("Too fast for R: brake first"); break;
@@ -599,6 +605,7 @@ void config_changed() {
 void set_manual(bool on) {
     if (on == g_manual_enabled) return;
     stop_tests("manual mode toggled");
+    g_starter.stop();
     g_manual_enabled = on;
     g_config.enabled = on;
     if (!on) {
@@ -887,8 +894,21 @@ void tick() {
             state.game_rpm = engine.rpm / engine.max_rpm;
             if (!d.top_gear && engine.top_gear > 0) state.game_top_gear = engine.top_gear;
             state.wheel_rpm = engine.wheel_rpm / engine.max_rpm;
-            state.engine_simulated = engine.simulated;
-            state.engine_died = engine.died;
+            switch (g_starter.update(engine.rpm, engine.idle_rpm, dt)) {
+            case trans::Starter::Result::Again:
+                set_engine(g_vehicle, true, false, false);
+                mtlog::writef("The engine does not run after %.1f s: asked again.", g_starter.time());
+                break;
+            case trans::Starter::Result::Running:
+                notify("Engine started");
+                mtlog::writef("Engine running after %.1f s.", g_starter.time());
+                break;
+            case trans::Starter::Result::GaveUp: mtlog::write("The engine did not start."); break;
+            default: break;
+            }
+            // While the starter turns it there is nothing to stall yet.
+            state.engine_simulated = engine.simulated || g_starter.cranking();
+            state.engine_died = engine.died && !g_starter.cranking();
             for (int i = 1; i <= trans::kMaxGears; ++i) state.gear_rpm[i] = engine.gear_rpm[i] / engine.max_rpm;
             state.free_revs = g_config.direct_clutch && g_config.slip_clutch && pad_hook::latest().present;
             if (!g_engine_logged) {
@@ -930,6 +950,10 @@ void tick() {
         if (!out->engine_on && control.direct_clutch) {
             control.engagement = trans::dead_engine_clutch(out->engagement, speed > trans::kStandstillSpeed);
             control.slip_clutch = false; // exactly this grip
+        } else if (g_starter.cranking() && control.direct_clutch) {
+            // Let out early it would hold the engine against the starter; at speed it drags as a stalled one does.
+            control.engagement = speed > trans::kStandstillSpeed ? trans::dead_engine_clutch(out->engagement, true) : 0.0f;
+            control.slip_clutch = false;
         }
         control.clutch_bite = g_config.clutch_bite;
         control.clutch_sync_time = g_config.clutch_sync_time;

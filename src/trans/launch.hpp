@@ -30,6 +30,7 @@ struct LaunchInput {
     float peak_torque{};   // Nm
     float dt{};
     bool against{};        // the car rolls against the selected gear
+    float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
 };
 
 struct LaunchOutput {
@@ -44,7 +45,7 @@ class LaunchEngine {
 public:
     LaunchOutput update(const LaunchInput& in, const LaunchConfig& config) {
         const float sum = in.engagement + in.throttle + in.engine_rpm + in.wheel_rpm + in.idle_rpm + in.max_rpm +
-            in.engine_torque + in.peak_torque + in.dt;
+            in.engine_torque + in.peak_torque + in.dt + in.road_rpm;
         const float bite = std::clamp(config.bite, 0.0f, 0.9f);
         const float travel = std::clamp((in.engagement - bite) / (1.0f - bite), 0.0f, 1.0f);
         if (!std::isfinite(sum) || !(in.idle_rpm > 0.0f) || !(in.max_rpm > in.idle_rpm) || !(in.peak_torque > 1.0f) ||
@@ -65,18 +66,28 @@ public:
         if (dead_) return {true, false, true, 0.0f, speed_};
 
         const float dt = std::clamp(in.dt, 0.0f, 0.05f);
-        const float to_rpm = kRpmPerRadian / std::clamp(config.inertia, 0.05f, 2.0f); // rpm per second and Nm
-        const float combustion = in.engine_torque > 0.0f ? in.engine_torque * std::min(1.0f, speed_ / idle) : in.engine_torque;
+        const float to_rpm = kRpmPerRadian / std::clamp(config.inertia, 0.05f, 8.0f); // rpm per second and Nm
+        // The game's throttle does not always follow the pedal while the clutch bites: a truck's engine gave 7 % of its
+        // torque at full gas. The pedal is worth at least this much, short of the limiter.
+        const float pedal = std::clamp(in.throttle, 0.0f, 1.0f);
+        const float made = pedal > 0.0f && speed_ < 0.98f * in.max_rpm
+            ? std::max(in.engine_torque, (pedal * (kPedalTorque + kDrag) - kDrag) * in.peak_torque) : in.engine_torque;
+        const float combustion = made > 0.0f ? made * std::min(1.0f, speed_ / idle) : made;
         const float control = kIdleTorque * in.peak_torque * std::clamp((1.03f * idle - speed_) / (0.12f * idle), 0.0f, 1.0f);
         float help = 0.0f;
-        if (config.assist) {
+        // A truck pulls away with a slipping clutch, or its torque in first gear spins the tyres at any gas. A clutch button
+        // cannot be let out that gently, so with gas there is always help. Without gas it still stalls.
+        const bool heavy = config.inertia > kHeavy;
+        // Its foot off the gas for a moment is no launch without gas (recorded: blips, each lift threw it forward).
+        gas_ = std::max(std::clamp(in.throttle, 0.0f, 1.0f), gas_ - dt / kGasMemory);
+        if (config.assist || heavy) {
             const float from = std::max(config.assist_throttle, 0.01f);
-            help = std::clamp(revved_ > 0.0f ? 1.0f : (in.throttle - from) / from, 0.0f, 1.0f);
+            help = std::clamp(config.assist && revved_ > 0.0f ? 1.0f : ((heavy ? gas_ : in.throttle) - from) / from, 0.0f, 1.0f);
             revved_ = together_ ? 0.0f : revved_ - dt;
             // A car that rolls already keeps rolling at idle, without gas, until it has almost stopped.
             if (help > 0.5f && wheels > kPulledAway * idle) rolling_ = moved_ = true;
             if (wheels < kRolling * idle) rolling_ = false;
-            if (rolling_) help = 1.0f;
+            if (rolling_ && config.assist) help = 1.0f;
         }
         if (help > 0.3f) doomed_ = false; // gas in time saves it
         const float torque = combustion + (doomed_ ? 0.0f : control);
@@ -103,8 +114,10 @@ public:
         float passed; // to the wheels, positive drives the car
         const float free = speed_ + torque * to_rpm * dt;
         const float pull = carried * to_rpm * dt;
+        // The car has got going before the engine died: the wheels turn it now.
+        if (doomed_ && wheels >= idle && free - wheels <= pull) doomed_ = false;
         if (doomed_) {
-            passed = carried * std::max(config.lurch, 1.0f);
+            passed = carried * (heavy ? 1.0f : std::max(config.lurch, 1.0f)); // a truck needs no more to spin its tyres
             speed_ = free - pull * kLurchFall;
         } else if (std::fabs(free - wheels) <= pull) {
             // The clutch holds: both turn together, and the car gets what the engine makes, plus its momentum.
@@ -126,7 +139,10 @@ public:
             }
             speed_ = stall;
         }
-        if (together_ && wheels >= idle) {
+        // Wheels that spin are not a truck that has got going. The game's engine is light: given back now, all that the
+        // heavy flywheel holds would be gone once the tyres grip again (recorded: 2177 to 711 rpm in 0.05 s).
+        const bool spinning = heavy && in.road_rpm >= 0.0f && in.road_rpm < idle;
+        if (together_ && wheels >= idle && !spinning) {
             release();
             return {false, true, false, 0.0f, wheels};
         }
@@ -143,6 +159,8 @@ public:
 private:
     static constexpr float kRpmPerRadian = 9.5493f;
     static constexpr float kIdleTorque = 0.15f;  // idle control, of the peak torque: enough to creep
+    static constexpr float kPedalTorque = 0.6f;  // of the peak torque, at full gas: cars really make more
+    static constexpr float kDrag = 0.03f;        // of the peak torque, that the engine itself eats
     static constexpr float kGrip = 1.3f;         // of the peak torque, with the pedal up
     static constexpr float kWindUp = 0.6f;       // seconds for the peak torque to build up at idle
     static constexpr float kRevved = 1.3f;       // of idle: letting go above this is as good as giving gas
@@ -152,6 +170,8 @@ private:
     static constexpr float kLurchFall = 0.5f;    // a stalling engine slows this much gentler, or the jump is over at once
     static constexpr float kBog = 0.14f;         // of idle
     static constexpr float kSpareTime = 0.15f;   // seconds in which the assist spends spare revs
+    static constexpr float kHeavy = 1.0f;        // kg m2: flywheels of trucks, no car comes near
+    static constexpr float kGasMemory = 0.4f;    // seconds until full gas is forgotten
     static constexpr float kStallSpeed = 0.5f;   // of idle
     static constexpr float kGameClutch = 0.85f;  // measured: the game's clutch at full engagement, of the peak torque
     static constexpr float kMaxEngagement = 2.5f;
@@ -162,6 +182,7 @@ private:
     bool rolling_{};
     bool moved_{};    // it has rolled since the clutch began to bite: no jump when it stalls
     float revved_{};
+    float gas_{};     // the throttle, falling slowly
     float speed_{};
     float grip_{};
 };

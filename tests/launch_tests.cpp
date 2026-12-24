@@ -1,5 +1,6 @@
 #include "test.hpp"
 
+#include "trans/car_feel.hpp"
 #include "trans/launch.hpp"
 
 #include <algorithm>
@@ -267,4 +268,142 @@ TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
     };
     CHECK(dies(false));
     CHECK(!dies(true));
+}
+
+namespace {
+// The recorded semi: 650 to 2200 rpm, 1850 Nm, about 13 t. With the clutch dropped at full revs and full gas the game's
+// engine made 7 to 27 % of that (`share`). Seconds until the wheels turned with the engine, negative if it died or neither happened.
+float truck_launch(float inertia, float ratio, float gas, float share, float dt) {
+    constexpr float idle = 650.0f, max = 2200.0f, peak = 1850.0f, radius = 0.6f, mass = 13000.0f;
+    LaunchEngine launch;
+    LaunchConfig config;
+    config.inertia = inertia;
+    config.assist = false; // Hardcore
+    config.lurch = 3.5f;
+    float rpm = gas > 0.0f ? 2150.0f : idle, speed = 0.0f;
+    for (float t = 0.0f; t < 4.0f; t += dt) {
+        const float wheels = speed / radius * ratio * 9.5493f;
+        const float torque = gas > 0.0f ? gas * share * peak : -50.0f;
+        const auto out = launch.update({std::min(1.0f, 0.15f + t / 0.1f), gas, rpm, wheels, idle, max, torque, peak, dt, false}, config);
+        if (out.died) return -1.0f;
+        if (out.met) return t;
+        rpm = std::max(out.rpm, idle);
+        const float drive = out.engagement * 0.85f * peak * (rpm > wheels ? 1.0f : -1.0f);
+        speed = std::max(0.0f, speed + (std::clamp(drive * ratio / radius, -70000.0f, 70000.0f) / mass - 0.1f) * dt); // the tyres' grip
+    }
+    return -1.0f;
+}
+} // namespace
+
+TEST(a_truck_pulls_away_on_gas_and_still_stalls_without) {
+    const float hardcore = 0.2f * car_feel(1850.0f, 2200.0f).inertia, easy = 0.4f * car_feel(1850.0f, 2200.0f).inertia;
+    for (const float dt : kRates) {
+        for (const float inertia : {hardcore, easy}) {
+            for (const float ratio : {13.81f, 22.0f}) { // first and reverse
+                for (const float share : {0.07f, 0.27f, 0.85f}) {
+                    const float t = truck_launch(inertia, ratio, 1.0f, share, dt);
+                    std::printf("    %.1f kg m2, ratio %.0f, %.0f %% torque: %.2f s\n", inertia, ratio, share * 100.0f, t);
+                    CHECK(t > 0.0f);
+                }
+                CHECK(truck_launch(inertia, ratio, 0.0f, 0.0f, dt) < 0.0f);
+            }
+        }
+    }
+}
+
+TEST(without_help_a_car_that_got_going_is_not_doomed) {
+    for (const float dt : kRates) {
+        Car car;
+        car.dt = dt;
+        car.config.assist = false;
+        car.throttle = 1.0f;
+        car.rpm = 4500.0f;
+        const float t = car.drop(3.0f);
+        CHECK(t > 0.0f);
+        CHECK(car.out.met);
+    }
+}
+
+namespace {
+// Recorded: the tyres of the semi spin up to the engine at 0.7 m/s, then grip again. Revs right after that, or 0 if the
+// launch was over while they span.
+float revs_after_wheelspin(float inertia, float dt) {
+    LaunchEngine launch;
+    LaunchConfig config;
+    config.inertia = inertia;
+    config.assist = false;
+    LaunchOutput out{};
+    float rpm = 2150.0f;
+    for (float t = 0.0f; t < 0.35f; t += dt) {
+        const bool spins = t > 0.1f && t < 0.3f;
+        const float road = 180.0f, wheels = spins ? std::min(2100.0f, 180.0f + (t - 0.1f) * 20000.0f) : road;
+        out = launch.update({1.0f, 1.0f, rpm, wheels, 650.0f, 2200.0f, 1000.0f, 1850.0f, dt, false, road}, config);
+        if (out.met) return 0.0f;
+        rpm = std::max(out.rpm, 650.0f);
+    }
+    return out.rpm;
+}
+} // namespace
+
+TEST(spinning_wheels_do_not_eat_a_heavy_flywheel) {
+    for (const float dt : kRates) {
+        const float revs = revs_after_wheelspin(2.5f, dt);
+        std::printf("    %.0f rpm once the tyres grip\n", revs);
+        CHECK(revs > 1300.0f);
+        CHECK_NEAR(revs_after_wheelspin(0.2f, dt), 0.0f, 1e-6f); // cars: over at once, as before
+    }
+}
+
+// Recorded on Hardcore: at a third of the gas the clutch pushed 2.5 times as hard as the game's can, and the tyres span.
+TEST(a_truck_on_light_gas_pulls_away_without_spinning) {
+    const float inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+    for (const float dt : kRates) {
+        for (const float gas : {0.2f, 0.35f, 0.7f, 1.0f}) {
+            LaunchEngine launch;
+            LaunchConfig config;
+            config.inertia = inertia;
+            config.assist = false;
+            config.lurch = 3.5f;
+            float rpm = 800.0f, speed = 0.0f, most = 0.0f, t = 0.0f;
+            LaunchOutput out{};
+            for (; t < 8.0f && !out.met && !out.died; t += dt) {
+                const float wheels = speed / 0.6f * 13.81f * 9.5493f;
+                out = launch.update({std::min(1.0f, 0.2f + t / 0.1f), gas, rpm, wheels, 650.0f, 2200.0f, 0.3f * gas * 1850.0f, 1850.0f,
+                    dt, false, wheels}, config);
+                rpm = std::max(out.rpm, 650.0f);
+                if (!out.active) break;
+                most = std::max(most, out.engagement);
+                speed = std::max(0.0f, speed + (out.engagement * 0.85f * 1850.0f * 13.81f / 0.6f / 13000.0f * (rpm > wheels ? 1.0f : -1.0f) - 0.1f) * dt);
+            }
+            std::printf("    gas %.2f: %s after %.2f s, clutch at most %.2f\n", gas, out.met ? "together" : "not", t, most);
+            CHECK(out.met);
+            CHECK(most < 1.54f); // what held without spinning in the recording
+            if (gas < 0.4f) CHECK(most < 0.9f);
+        }
+    }
+}
+
+TEST(a_truck_survives_short_lifts_but_not_no_gas) {
+    for (const float dt : kRates) {
+        for (const bool blips : {true, false}) {
+            LaunchEngine launch;
+            LaunchConfig config;
+            config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+            config.assist = false;
+            config.lurch = 3.5f;
+            float rpm = 900.0f, speed = 0.0f, most = 0.0f;
+            LaunchOutput out{};
+            for (float t = 0.0f; t < 6.0f && !out.met && !out.died; t += dt) {
+                const float gas = blips && std::fmod(t, 0.35f) < 0.2f ? 1.0f : 0.0f; // as recorded
+                const float wheels = speed / 0.6f * 13.81f * 9.5493f;
+                out = launch.update({std::min(1.0f, 0.2f + t / 0.1f), gas, rpm, wheels, 650.0f, 2200.0f, gas > 0.0f ? 1100.0f : -30.0f,
+                    1850.0f, dt, false, wheels}, config);
+                rpm = std::max(out.rpm, 650.0f);
+                most = std::max(most, out.engagement);
+                speed = std::max(0.0f, speed + (out.engagement * 0.85f * 1850.0f * 13.81f / 0.6f / 13000.0f * (rpm > wheels ? 1.0f : -1.0f) - 0.1f) * dt);
+            }
+            CHECK(most < 1.54f);
+            CHECK_EQ(out.died, !blips);
+        }
+    }
 }

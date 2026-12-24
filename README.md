@@ -118,7 +118,8 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
   refused gear and a money shift. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu
   sets the strength, 0 is off. The game's own rumble goes on.
 - Bigger engines are a little heavier and rev more slowly, small ones the other way round. `per_car_engine = false` in
-  `[engine]` makes all cars alike.
+  `[engine]` makes all cars alike. Trucks need it on: with the flywheel of a car they stall easily.
+  With gas a truck's clutch always slips a little, even with Launch Assist off, or its first gear would spin the tyres.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
