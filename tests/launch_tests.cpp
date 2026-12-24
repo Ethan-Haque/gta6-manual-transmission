@@ -407,3 +407,83 @@ TEST(a_truck_survives_short_lifts_but_not_no_gas) {
         }
     }
 }
+
+namespace {
+// The same car rolling backwards in first. Its driven wheels have a speed of their own: the tyres let go.
+struct Backwards {
+    float dt{1.0f / 140.0f};
+    float body{-5.0f}, tyre{-5.0f}; // m/s
+    float rpm{4500.0f}, throttle{1.0f};
+    LaunchEngine launch;
+    LaunchConfig config{0.15f, 0.2f, true, false, 0.06f, 3.5f}; // Hardcore
+    LaunchOutput out{};
+
+    [[nodiscard]] static float revs(float speed) { return speed / kRadius * 11.23f * 9.5493f; }
+
+    void step(float pedal) {
+        const float curve = 0.67f + 0.33f * std::min(1.0f, (rpm - kIdle) / 1500.0f);
+        const float torque = -10.5f + throttle * (curve * kPeak + 10.5f);
+        const float driven = revs(tyre), road = std::fabs(revs(body));
+        const float wheels = std::fabs(driven) > road ? driven : road; // as the hook does: the game's own is never negative
+        out = launch.update({pedal, throttle, rpm, std::fabs(wheels), kIdle, kMax, torque, kPeak, dt, body < -0.2f, road, driven}, config);
+        if (!out.active) return;
+        rpm = std::max(out.rpm, kIdle);
+        constexpr int kParts = 50;
+        const float h = dt / kParts;
+        for (int i = 0; i < kParts; ++i) {
+            const float gap = std::clamp((rpm - revs(tyre)) / 20.0f, -1.0f, 1.0f);
+            const float drive = out.engagement * 0.85f * kPeak * 11.23f / kRadius * gap;
+            const float grip = 7000.0f * std::clamp((tyre - body) / 0.5f, -1.0f, 1.0f);
+            tyre += (drive - grip) / 60.0f * h; // two wheels
+            body += grip / kMass * h;
+        }
+    }
+};
+}
+
+// Reported: rolling backwards, the clutch dropped in first only revved the engine up.
+TEST(clutch_dropped_while_rolling_backwards_spins_the_wheels_forwards) {
+    for (const float dt : kRates) {
+        for (const bool assist : {false, true}) {
+            Backwards car;
+            car.dt = dt;
+            car.config.assist = assist;
+            float spin = -5.0f, hardest = 0.0f, t = 0.0f;
+            for (; t < 5.0f && !car.out.died && !car.out.met; t += dt) {
+                car.step(std::min(1.0f, 0.15f + t / 0.1f));
+                if (car.body < -1.0f) spin = std::max(spin, car.tyre);
+                if (t > 0.4f) hardest = std::max(hardest, car.out.engagement); // the wheels have caught the engine by then
+            }
+            std::printf("    assist %d: %.2f s, wheels up to %.1f m/s while rolling back, clutch then %.2f, %.0f rpm at the end%s\n", assist, t,
+                spin, hardest, car.rpm, car.out.died ? ", died" : "");
+            CHECK(!car.out.died);
+            CHECK(car.out.met);
+            CHECK(spin > 1.0f);
+            CHECK(hardest < 1.4f);  // the engine drives them: it is not dying against them any more
+            CHECK(car.rpm < 0.95f * kMax); // and is not stuck at the limiter
+            CHECK(car.body > -0.3f);  // the car has come round
+        }
+    }
+}
+
+TEST(clutch_dropped_while_rolling_backwards_without_gas_stalls) {
+    for (const float dt : kRates) {
+        Backwards car;
+        car.dt = dt;
+        car.throttle = 0.0f;
+        car.rpm = kIdle;
+        for (float t = 0.0f; t < 3.0f && !car.out.died; t += dt) car.step(std::min(1.0f, 0.15f + t / 0.1f));
+        CHECK(car.out.died);
+    }
+}
+
+TEST(tyres_that_grip_while_rolling_backwards_do_not_end_the_launch) {
+    LaunchEngine launch;
+    for (int i = 0; i < 100; ++i) {
+        const float driven = i < 60 ? std::min(3000.0f, -1400.0f + 200.0f * static_cast<float>(i)) : 1500.0f;
+        const auto out = launch.update({1.0f, 1.0f, 3000.0f, std::fabs(driven), kIdle, kMax, 380.0f, kPeak, 0.007f, true, 1400.0f, driven}, {});
+        CHECK(out.active);
+        CHECK(!out.met);
+        CHECK(!out.died);
+    }
+}

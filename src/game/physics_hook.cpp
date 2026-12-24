@@ -102,6 +102,7 @@ constexpr std::uintptr_t kRatios = 0x28, kFinalDrive = 0x78, kRatio = 0x84, kUps
     kDownshiftTimer = 0xA4, kShiftTimer = 0xAC, kLastThrottle = 0xC0, kGear = 0xC4, kNextGear = 0xCC,
     kGearCount = 0xD4, kReverseGear = 0xE4;
 constexpr float kRpmPerRadian = 9.5493f;
+constexpr float kDifferentSpeeds = 0.03f; // of the maximum engine speed
 constexpr ULONGLONG kStaleMs = 500;
 
 using UpdateClutch = void (*)(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
@@ -479,7 +480,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
                     field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed),
-                    road_rpm(field(gearbox, kRatio))},
+                    road_rpm(field(gearbox, kRatio)), driven},
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
                  g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
@@ -533,6 +534,11 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
         if (launch.active) {
             g_slip.release();
             engagement = launch.engagement;
+            // The game compares the engine with the wheels' speed without its sign. Rolling against the gear it can take
+            // the two for matched, and a stuck clutch only passes the engine's own torque: see the slide below.
+            if (g_rolling_against.load(std::memory_order_relaxed) &&
+                std::fabs(launch.rpm - driven) > kDifferentSpeeds * max_speed * kRpmPerRadian)
+                *reinterpret_cast<std::uint8_t*>(gearbox + kClutchSlipping) = 1;
         } else if (down.active) {
             g_slip.release();
             engagement = down.engagement;

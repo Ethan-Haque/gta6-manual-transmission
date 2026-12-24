@@ -31,6 +31,7 @@ struct LaunchInput {
     float dt{};
     bool against{};        // the car rolls against the selected gear
     float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
+    float driven_rpm{};    // engine speed the driven wheels turn at, negative against the selected gear
 };
 
 struct LaunchOutput {
@@ -45,7 +46,7 @@ class LaunchEngine {
 public:
     LaunchOutput update(const LaunchInput& in, const LaunchConfig& config) {
         const float sum = in.engagement + in.throttle + in.engine_rpm + in.wheel_rpm + in.idle_rpm + in.max_rpm +
-            in.engine_torque + in.peak_torque + in.dt + in.road_rpm;
+            in.engine_torque + in.peak_torque + in.dt + in.road_rpm + in.driven_rpm;
         const float bite = std::clamp(config.bite, 0.0f, 0.9f);
         const float travel = std::clamp((in.engagement - bite) / (1.0f - bite), 0.0f, 1.0f);
         if (!std::isfinite(sum) || !(in.idle_rpm > 0.0f) || !(in.max_rpm > in.idle_rpm) || !(in.peak_torque > 1.0f) ||
@@ -54,9 +55,11 @@ public:
             return {};
         }
         const float idle = in.idle_rpm;
-        const float wheels = in.against ? 0.0f : std::fabs(in.wheel_rpm);
+        // Rolling against the gear, wheels that still turn with the road load the engine as standing ones do. Once they
+        // spin the engine's way it can catch them, though the car itself has not turned round yet.
+        const float wheels = in.against ? std::max(0.0f, in.driven_rpm) : std::fabs(in.wheel_rpm);
         if (!active_) {
-            if (wheels >= idle) return {};
+            if (wheels >= idle && !in.against) return {};
             active_ = true;
             speed_ = std::clamp(in.engine_rpm, 0.0f, in.max_rpm);
             // Revved up before letting go: that counts as gas, for a while.
@@ -142,7 +145,8 @@ public:
         // Wheels that spin are not a truck that has got going. The game's engine is light: given back now, all that the
         // heavy flywheel holds would be gone once the tyres grip again (recorded: 2177 to 711 rpm in 0.05 s).
         const bool spinning = heavy && in.road_rpm >= 0.0f && in.road_rpm < idle;
-        if (together_ && wheels >= idle && !spinning) {
+        // Nor is a car that still rolls the other way: its launch would begin anew as soon as the tyres grip.
+        if (together_ && wheels >= idle && !spinning && !in.against) {
             release();
             return {false, true, false, 0.0f, wheels};
         }
