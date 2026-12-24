@@ -116,8 +116,6 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
   the car jumps when it stalls.
 - Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes
   for reverse while rolling forwards. Without gas the engine stalls.
-- Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes
-  for reverse while rolling forwards. Without gas the engine stalls.
 - Already rolling, the car keeps rolling at idle without gas. Braking to a stop in gear without the
   clutch stalls. A car that is still rolling then slows
   down against the dead engine, with its wheels turning.
