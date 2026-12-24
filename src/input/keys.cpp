@@ -29,6 +29,8 @@ constexpr std::array kNames{
     Named{"NUMPAD4", {Kind::Key, 0x64}}, Named{"NUMPAD5", {Kind::Key, 0x65}},
     Named{"NUMPAD6", {Kind::Key, 0x66}}, Named{"NUMPAD7", {Kind::Key, 0x67}},
     Named{"NUMPAD8", {Kind::Key, 0x68}}, Named{"NUMPAD9", {Kind::Key, 0x69}},
+    Named{"MOUSE3", {Kind::Key, 0x04}}, Named{"MOUSE4", {Kind::Key, 0x05}}, Named{"MOUSE5", {Kind::Key, 0x06}},
+    Named{"WHEEL_UP", {Kind::Wheel, 1}}, Named{"WHEEL_DOWN", {Kind::Wheel, 2}},
     Named{"PAD_UP", {Kind::PadButton, 0x0001}}, Named{"PAD_DOWN", {Kind::PadButton, 0x0002}},
     Named{"PAD_LEFT", {Kind::PadButton, 0x0004}}, Named{"PAD_RIGHT", {Kind::PadButton, 0x0008}},
     Named{"PAD_START", {Kind::PadButton, 0x0010}}, Named{"PAD_BACK", {Kind::PadButton, 0x0020}},
@@ -46,6 +48,11 @@ std::string upper(std::string_view text) {
 }
 
 } // namespace
+
+Device device(const Binding& binding) {
+    if (binding.kind == Kind::Wheel || (binding.kind == Kind::Key && binding.code <= 0x06)) return Device::Mouse;
+    return binding.kind == Kind::Key ? Device::Keyboard : Device::Pad;
+}
 
 std::optional<Binding> parse_one(std::string_view name) {
     const auto n = upper(ini::trim(name));

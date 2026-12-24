@@ -57,6 +57,32 @@ std::string field(const std::optional<FieldSpec>& spec) {
     return spec ? format_field_spec(*spec) : std::string("none");
 }
 
+// The driving keys of older versions. VODKA used most of the first for the game too.
+void set_old_layout(Bindings& b, int layout) {
+    if (layout >= 2) {
+        b.shift_up = keys::parse_list("E, PAD_B");
+        b.shift_down = keys::parse_list("Q, PAD_X");
+        b.neutral = keys::parse_list("Z");
+        b.clutch = keys::parse_list("LSHIFT, PAD_LB");
+        b.engine_start = keys::parse_list("X, PAD_RIGHT");
+        return;
+    }
+    b.shift_up = keys::parse_list("LSHIFT, PAD_B");
+    b.shift_down = keys::parse_list("LCTRL, PAD_X");
+    b.neutral = keys::parse_list("N");
+    b.clutch = keys::parse_list("Z, PAD_LB");
+    b.engine_start = keys::parse_list("X, PAD_RIGHT");
+}
+
+bool has_old_layout(const Bindings& b, int layout) {
+    Bindings first;
+    set_old_layout(first, layout);
+    return b.shift_up == first.shift_up && b.shift_down == first.shift_down && b.neutral == first.neutral &&
+        b.clutch == first.clutch && b.engine_start == first.engine_start && b.gears == first.gears;
+}
+
+constexpr int kLayout = 3;
+
 } // namespace
 
 const char* drive_cut_name(DriveCut mode) {
@@ -94,13 +120,49 @@ std::string format_field_list(const std::vector<FieldSpec>& specs) {
     return out;
 }
 
+namespace {
+Feel active_feel(const Config& c) {
+    const auto& g = c.gearbox;
+    return {g.auto_clutch, g.stalling, g.clutchless_shifts, c.launch_assist, c.clutch_button_time, c.clutch_sync_time,
+        c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
+}
+} // namespace
+
+Feel feel_of(const Config& c, bool keyboard) { return keyboard == c.keyboard_active ? active_feel(c) : c.other_feel; }
+
+void set_feel(Config& c, bool keyboard, const Feel& f) {
+    if (keyboard != c.keyboard_active) {
+        c.other_feel = f;
+        return;
+    }
+    c.gearbox.auto_clutch = f.auto_clutch;
+    c.gearbox.stalling = f.stalling;
+    c.gearbox.clutchless_shifts = f.clutchless_shifts;
+    c.launch_assist = f.launch_assist;
+    c.clutch_button_time = f.clutch_button_time;
+    c.clutch_sync_time = f.clutch_sync_time;
+    c.stall_lurch = f.stall_lurch;
+    c.engine_inertia = f.engine_inertia;
+    c.flywheel = f.flywheel;
+    c.downshift_time = f.downshift_time;
+}
+
+void use_device(Config& c, bool keyboard) {
+    if (keyboard == c.keyboard_active) return;
+    const Feel now = c.other_feel;
+    c.other_feel = active_feel(c);
+    c.keyboard_active = keyboard;
+    set_feel(c, keyboard, now);
+}
+
 Config default_config() {
     Config config;
+    config.other_feel = active_feel(config);
     auto& b = config.bindings;
-    b.shift_up = keys::parse_list("LSHIFT, PAD_B");
-    b.shift_down = keys::parse_list("LCTRL, PAD_X");
-    b.neutral = keys::parse_list("N");
-    b.clutch = keys::parse_list("Z, PAD_LB");
+    b.shift_up = keys::parse_list("E, WHEEL_UP, PAD_B");
+    b.shift_down = keys::parse_list("Q, WHEEL_DOWN, PAD_X");
+    b.neutral = keys::parse_list("Z");
+    b.clutch = keys::parse_list("LSHIFT, PAD_LB");
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
@@ -123,6 +185,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
 
+    const int layout = doc.get_int("controls", "layout", 1);
+    if (layout < kLayout) set_old_layout(c.bindings, layout); // for what the file leaves out
     read_bindings(doc, "shift_up", c.bindings.shift_up, warnings);
     read_bindings(doc, "shift_down", c.bindings.shift_down, warnings);
     read_bindings(doc, "neutral", c.bindings.neutral, warnings);
@@ -130,6 +194,14 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "engine_start", c.bindings.engine_start, warnings);
     for (std::size_t i = 0; i < c.bindings.gears.size(); ++i)
         read_bindings(doc, gear_key(i).c_str(), c.bindings.gears[i], warnings);
+    if (layout < kLayout && has_old_layout(c.bindings, layout)) { // never changed: the new keys
+        const auto now = default_config().bindings;
+        c.bindings.shift_up = now.shift_up;
+        c.bindings.shift_down = now.shift_down;
+        c.bindings.neutral = now.neutral;
+        c.bindings.clutch = now.clutch;
+        c.bindings.engine_start = now.engine_start;
+    }
     read_bindings(doc, "throttle", c.bindings.throttle, warnings);
     read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
@@ -254,10 +326,25 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
     c.hud.shift_notice = doc.get_bool("hud", "shift_notice", c.hud.shift_notice);
     c.hud.hdr_nits = doc.get_float("hud", "hdr_nits", c.hud.hdr_nits);
+
+    Feel k = active_feel(c); // files from before it: the same for both
+    k.auto_clutch = doc.get_bool("keyboard", "auto_clutch", k.auto_clutch);
+    k.stalling = doc.get_bool("keyboard", "stalling", k.stalling);
+    k.clutchless_shifts = doc.get_bool("keyboard", "clutchless_shifts", k.clutchless_shifts);
+    k.launch_assist = doc.get_bool("keyboard", "launch_assist", k.launch_assist);
+    k.clutch_button_time = doc.get_float("keyboard", "clutch_button_time", k.clutch_button_time);
+    k.clutch_sync_time = doc.get_float("keyboard", "clutch_sync_time", k.clutch_sync_time);
+    k.stall_lurch = doc.get_float("keyboard", "stall_lurch", k.stall_lurch);
+    k.engine_inertia = doc.get_float("keyboard", "engine_inertia", k.engine_inertia);
+    k.flywheel = doc.get_float("keyboard", "flywheel", k.flywheel);
+    k.downshift_time = doc.get_float("keyboard", "downshift_time", k.downshift_time);
+    c.other_feel = k;
     return c;
 }
 
-std::string serialize_config(const Config& c) {
+std::string serialize_config(const Config& config) {
+    Config c = config;
+    use_device(c, false); // the ordinary sections are the controller's
     std::ostringstream o;
     const auto& b = c.bindings;
     const auto& g = c.gearbox;
@@ -267,6 +354,7 @@ std::string serialize_config(const Config& c) {
     o << "; GTA 6 Manual Transmission settings. Lines starting with ';' are comments.\n"
          "; Keys: A-Z, 0-9, F1-F24, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT, SPACE, ENTER, TAB,\n"
          ";       UP, DOWN, LEFT, RIGHT, NUMPAD0-9, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN\n"
+         "; Mouse: WHEEL_UP, WHEEL_DOWN, MOUSE3 (middle), MOUSE4, MOUSE5\n"
          "; Pad:  PAD_A, PAD_B, PAD_X, PAD_Y, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_LS, PAD_RS,\n"
          ";       PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_START, PAD_BACK\n"
          "; Several bindings per action: separate them with commas.\n\n";
@@ -279,6 +367,7 @@ std::string serialize_config(const Config& c) {
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";
     o << "[controls]\n"
+      << "layout = " << kLayout << " ; version of the default keys, leave it\n"
       << "shift_up = " << keys::format_list(b.shift_up) << "\n"
       << "shift_down = " << keys::format_list(b.shift_down) << "\n"
       << "neutral = " << keys::format_list(b.neutral) << "\n"
@@ -328,6 +417,19 @@ std::string serialize_config(const Config& c) {
       << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"
       << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"
       << "key_throttle_ramp = " << yes(c.key_throttle_ramp) << " ; ease a throttle key in and out\n\n";
+    const Feel& k = c.other_feel;
+    o << "; The same settings for driving with the keyboard; those above are for the controller.\n"
+         "[keyboard]\n"
+      << "auto_clutch = " << yes(k.auto_clutch) << "\n"
+      << "stalling = " << yes(k.stalling) << "\n"
+      << "clutchless_shifts = " << yes(k.clutchless_shifts) << "\n"
+      << "launch_assist = " << yes(k.launch_assist) << "\n"
+      << "clutch_button_time = " << number(k.clutch_button_time) << "\n"
+      << "clutch_sync_time = " << number(k.clutch_sync_time) << "\n"
+      << "stall_lurch = " << number(k.stall_lurch) << "\n"
+      << "engine_inertia = " << number(k.engine_inertia) << "\n"
+      << "flywheel = " << number(k.flywheel) << "\n"
+      << "downshift_time = " << number(k.downshift_time) << "\n\n";
     o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
          "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Empty: the default. none: not\n"
          "; known. The developer pages find them; see docs/reverse-engineering.md.\n"

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "config.hpp"
+#include "input/device.hpp"
+#include "input/runner_keys.hpp"
 #include "menu/menu.hpp"
 #include "trans/gearbox.hpp"
 
@@ -13,6 +15,7 @@ struct Frame {
     bool toggle_mod{};
     bool controller_connected{};
     menu::Input menu;
+    bool keyboard{};       // the player uses the keyboard, not the controller
     bool key_throttle{};   // the throttle comes from a key or button, not a trigger
 };
 
@@ -32,6 +35,9 @@ private:
     Edge up_, down_, neutral_, engine_, toggle_mod_;
     std::array<Edge, std::tuple_size_v<decltype(Bindings::gears)>> gears_;
     float keyboard_clutch_{};
+    runner_keys::Linger keys_;
+    DeviceInUse device_;
+    std::uint64_t last_echo_{};
 };
 
 [[nodiscard]] bool game_has_focus() noexcept;

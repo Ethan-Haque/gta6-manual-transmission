@@ -19,6 +19,8 @@
 #include "trans/slide.hpp"
 #include "hud/overlay.hpp"
 #include "input/input.hpp"
+#include "input/runner_keys.hpp"
+#include "input/wheel.hpp"
 #include "re/probe.hpp"
 #include "trans/gearbox.hpp"
 
@@ -322,10 +324,31 @@ bool rolls_freely(const trans::GearboxOutput& out, float speed) {
     return g_config.rollback && (out.engine_on || out.engagement < 0.5f || speed > trans::kStandstillSpeed);
 }
 
+// The wheel shifts while the manual gearbox works; the rest of the time it is the game's.
+void claim_wheel(bool driving) {
+    std::uint16_t wanted{};
+    if (g_menu.listening()) {
+        wanted = wheel::kUp | wheel::kDown;
+    } else if (driving && !g_phone) {
+        const auto add = [&wanted](const std::vector<keys::Binding>& list) {
+            for (const auto& b : list) if (b.kind == keys::Kind::Wheel) wanted |= b.code;
+        };
+        const auto& b = g_config.bindings;
+        for (const auto* list : {&b.shift_up, &b.shift_down, &b.neutral, &b.toggle_mod}) add(*list);
+        if (!g_config.gearbox.auto_clutch) add(b.engine_start);
+        for (const auto& gear : b.gears) add(gear);
+    }
+    wheel::claim(input::game_has_focus() ? wanted : std::uint16_t{});
+}
+
+constexpr std::uint16_t kGestureButton = 0x0200; // RB: the middle finger, or a weapon's trigger
+
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
-void route_input(const trans::GearboxOutput* out, float speed) {
+void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f) {
+    static bool no_gesture = false;
     if (!out) {
-        pad_hook::set_routing(false, {}, 0, false, false);
+        no_gesture = false;
+        pad_hook::set_routing(false, {}, {});
         release_handbrake();
         return;
     }
@@ -343,12 +366,26 @@ void route_input(const trans::GearboxOutput* out, float speed) {
     context.speed = speed;
     // Without a clutch pedal and stalling, those buttons stay the game's.
     const bool pedal = !g_config.gearbox.auto_clutch;
-    std::uint16_t hidden = pad_buttons(b.shift_up) | pad_buttons(b.shift_down) | pad_buttons(b.neutral);
-    for (const auto& gear : b.gears) hidden |= pad_buttons(gear);
-    if (pedal) hidden |= pad_buttons(b.clutch) | pad_buttons(b.engine_start);
-    if (g_phone) hidden = 0;
-    pad_hook::set_routing(true, context, hidden, pedal && binds(b.clutch, keys::Kind::PadLeftTrigger),
-        pedal && binds(b.clutch, keys::Kind::PadRightTrigger));
+    pad_hook::Hidden hidden;
+    const auto hide = [&hidden](const std::vector<keys::Binding>& list) {
+        hidden.buttons |= pad_buttons(list);
+        hidden.keys |= runner_keys::bound_keys(list);
+    };
+    hide(b.shift_up);
+    hide(b.shift_down);
+    hide(b.neutral);
+    for (const auto& gear : b.gears) hide(gear);
+    if (pedal) {
+        hide(b.clutch);
+        hide(b.engine_start);
+    }
+    // Working the clutch must not insult anyone. Pressed then, it stays blocked until it is let go.
+    no_gesture = pedal && (clutch_pedal > 0.5f || (no_gesture && (pad_hook::latest().buttons & kGestureButton)));
+    if (no_gesture) hidden.blocked = kGestureButton;
+    if (g_phone) hidden = {};
+    hidden.left_trigger = pedal && binds(b.clutch, keys::Kind::PadLeftTrigger);
+    hidden.right_trigger = pedal && binds(b.clutch, keys::Kind::PadRightTrigger);
+    pad_hook::set_routing(true, context, hidden);
     // Rolling the wrong way, the simulated brake slows the car smoothly; the handbrake only holds it.
     const bool want = pad_hook::wants_handbrake() &&
         !(cut == DriveCut::Physics && physics_hook::drive_input_installed() && speed > trans::kStandstillSpeed);
@@ -858,6 +895,13 @@ void tick() {
 
     // Presses made in the pause menu are read here too, so that none of them counts as new afterwards.
     auto frame = g_poller.poll(g_config, dt, g_menu.captured(), g_menu.listening());
+    if (frame.keyboard != g_config.keyboard_active) {
+        use_device(g_config, frame.keyboard);
+        g_gearbox.set_config(g_config.gearbox);
+        mtlog::writef("Driving with the %s.", frame.keyboard ? "keyboard" : "controller");
+        std::lock_guard lock(g_config_mutex);
+        g_config_shared = g_config;
+    }
     const float raw_throttle = frame.driver.throttle;
     const bool paused = game_state::paused();
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
@@ -888,6 +932,8 @@ void tick() {
 
     if (!pad_hook::installed())
         pad_hook::install(g_image_base, g_config.game.gameinput_getter_rva, g_config.game.gameinput_global_rva);
+
+    if (g_config.developer_tools && g_vehicle.valid()) pad_hook::log_buttons();
 
     const auto& n = g_config.natives;
     const Guid ped = invoke<Guid>(n.player_ped, std::int32_t{0});
@@ -1056,7 +1102,8 @@ void tick() {
     physics_hook::set_control(control);
     update_rumble(out && in_world ? &*out : nullptr, dt);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);
-    if (!g_probe_running) route_input(out ? &*out : nullptr, speed); // the test works the handbrake itself
+    if (!g_probe_running) route_input(out ? &*out : nullptr, speed, frame.driver.clutch_pedal); // the test works the handbrake itself
+    claim_wheel(out.has_value());
     if (g_vehicle_object) {
         for (const auto& f : g_freezes) drivetrain::write(g_vehicle_object, f.spec, f.value);
         refresh_scan(dt);
@@ -1123,6 +1170,7 @@ bool start(void* unload_event) {
     if (!entity::initialize(image, g_config.game)) mtlog::write("Vehicle resolver unavailable; the mod will stay idle.");
     if (!natives::initialize(image, &tick)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
+    if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
     mtlog::write("Ready. The menu opens in the game.");
 
     // Drawing waits for the world: by then the game has built its pipelines (see renderer::install).
@@ -1142,6 +1190,7 @@ bool stop() {
         physics_hook::set_control({});
         restore_power();
         pad_hook::set_captured(0);
+        wheel::claim(0);
         route_input(nullptr, 0.0f);
         if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
@@ -1152,6 +1201,7 @@ bool stop() {
     Sleep(200);
     if (!overlay::stop()) return false;
     if (!pad_hook::uninstall()) mtlog::write("Pad hook: a call may still be in flight.");
+    if (!wheel::uninstall()) return false;
     if (!physics_hook::uninstall()) return false;
     if (!natives::shutdown()) return false;
     mtlog::write("---- stopped ----");

@@ -17,6 +17,7 @@ std::string readable(std::string text) {
     static const std::pair<const char*, const char*> names[]{
         {"PAD_UP", "D-pad up"}, {"PAD_DOWN", "D-pad down"}, {"PAD_LEFT", "D-pad left"}, {"PAD_RIGHT", "D-pad right"},
         {"PAD_START", "Menu"}, {"PAD_BACK", "View"}, {"LSHIFT", "Left Shift"}, {"RSHIFT", "Right Shift"},
+        {"MOUSE3", "Middle mouse"}, {"MOUSE4", "Mouse 4"}, {"MOUSE5", "Mouse 5"}, {"WHEEL_UP", "Wheel up"}, {"WHEEL_DOWN", "Wheel down"},
         {"LCTRL", "Left Ctrl"}, {"RCTRL", "Right Ctrl"}, {"LALT", "Left Alt"}, {"RALT", "Right Alt"}};
     for (const auto& [from, to] : names) if (text == from) return to;
     return text.rfind("PAD_", 0) == 0 ? text.substr(4) : text;
@@ -84,14 +85,14 @@ std::string refusal(const Bindings& b, const keys::Binding& wanted) {
     return {};
 }
 
-// Replaces what the same device had for this action; the other device keeps its own. Returns what to tell the player.
+// Replaces what the same device had for this action; the other devices keep their own. Returns what to tell the player.
 std::string set_binding(Bindings& bindings, std::vector<keys::Binding>& list, const keys::Binding& wanted) {
     std::string note;
     for (auto& action : driving_actions(bindings))
         if (action.list != &list && std::erase(*action.list, wanted) > 0) note = "Taken from " + action.label + ".";
-    const bool key = wanted.kind == keys::Kind::Key;
-    std::erase_if(list, [key](const keys::Binding& b) { return (b.kind == keys::Kind::Key) == key; });
-    list.insert(key ? list.begin() : list.end(), wanted);
+    const auto device = keys::device(wanted);
+    std::erase_if(list, [device](const keys::Binding& b) { return keys::device(b) == device; });
+    list.insert(std::find_if(list.begin(), list.end(), [device](const keys::Binding& b) { return keys::device(b) > device; }), wanted);
     return note;
 }
 
@@ -112,31 +113,41 @@ const std::vector<Preset>& presets() {
     return list;
 }
 
-int preset_of(const Config& c) {
+int preset_of(const Feel& f) {
     const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
     for (std::size_t i = 0; i < presets().size(); ++i) {
         const auto& p = presets()[i];
-        if (same(c.clutch_sync_time, p.sync_time) && same(c.stall_lurch, p.stall_lurch) && same(c.engine_inertia, p.inertia) &&
-            same(c.flywheel, p.flywheel) && same(c.downshift_time, p.downshift_time) && c.launch_assist == p.launch_assist &&
-            c.gearbox.clutchless_shifts == p.clutchless) return static_cast<int>(i);
+        if (same(f.clutch_sync_time, p.sync_time) && same(f.stall_lurch, p.stall_lurch) && same(f.engine_inertia, p.inertia) &&
+            same(f.flywheel, p.flywheel) && same(f.downshift_time, p.downshift_time) && f.launch_assist == p.launch_assist &&
+            f.clutchless_shifts == p.clutchless) return static_cast<int>(i);
     }
     return -1;
 }
 
-Item preset_item() {
-    Item item{"Preset", "Easy forgives nearly everything, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
-    item.value = [](const Config& c) { const int i = preset_of(c); return std::string(i < 0 ? "Custom" : presets()[static_cast<std::size_t>(i)].name); };
-    item.change = [](Config& c, int direction) {
-        const int count = static_cast<int>(presets().size()), now = preset_of(c);
+std::string preset_name(const Config& c, bool keyboard) {
+    const int i = preset_of(feel_of(c, keyboard));
+    return i < 0 ? "Custom" : presets()[static_cast<std::size_t>(i)].name;
+}
+
+const char* device_name(const Config& c) { return c.keyboard_active ? "Keyboard" : "Controller"; }
+
+Item preset_item(bool keyboard) {
+    Item item{keyboard ? "Keyboard Preset" : "Controller Preset",
+        "Easy forgives nearly everything, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
+    item.value = [keyboard](const Config& c) { return preset_name(c, keyboard); };
+    item.change = [keyboard](Config& c, int direction) {
+        Feel f = feel_of(c, keyboard);
+        const int count = static_cast<int>(presets().size()), now = preset_of(f);
         const int next = now < 0 ? (direction < 0 ? count - 1 : 0) : (now + (direction < 0 ? count - 1 : 1)) % count;
         const auto& p = presets()[static_cast<std::size_t>(next)];
-        c.clutch_sync_time = p.sync_time;
-        c.stall_lurch = p.stall_lurch;
-        c.engine_inertia = p.inertia;
-        c.flywheel = p.flywheel;
-        c.downshift_time = p.downshift_time;
-        c.launch_assist = p.launch_assist;
-        c.gearbox.clutchless_shifts = p.clutchless;
+        f.clutch_sync_time = p.sync_time;
+        f.stall_lurch = p.stall_lurch;
+        f.engine_inertia = p.inertia;
+        f.flywheel = p.flywheel;
+        f.downshift_time = p.downshift_time;
+        f.launch_assist = p.launch_assist;
+        f.clutchless_shifts = p.clutchless;
+        set_feel(c, keyboard, f);
     };
     return item;
 }
@@ -168,7 +179,9 @@ Page main_page(const Config& config) {
     page.items[2].dim = no_clutch;
     page.items[4].dim = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch || !c.direct_clutch || !c.slip_clutch; };
     page.items[3].dim = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch || !c.gearbox.stalling; };
-    page.items.push_back(link("Driving Feel", "How the clutch, engine and sound respond.", kFeel));
+    Item feel = link("Driving Feel", "How the car responds. The keyboard and the controller each keep their own feel, clutch and stalling.", kFeel);
+    feel.value = [](const Config& c) { return std::string(device_name(c)) + ": " + preset_name(c, c.keyboard_active); };
+    page.items.push_back(std::move(feel));
     page.items.push_back(link("Gauge", "The rev counter shown while you drive.", kHud));
     page.items.push_back(link("Controls", "The buttons for shifting, clutch and starting the engine.", kControls));
     if (config.developer_tools) // the last one: Menu::update counts on it
@@ -176,10 +189,11 @@ Page main_page(const Config& config) {
     return page;
 }
 
-Page feel_page() {
-    Page page{"Driving Feel", {}};
+Page feel_page(const Config& config) {
+    Page page{std::string("Driving Feel: ") + device_name(config), {}}; // the rest of the page is for the device in use
     auto& items = page.items;
-    items.push_back(preset_item());
+    items.push_back(preset_item(false));
+    items.push_back(preset_item(true));
     items.push_back(slider("Clutch Release", "Seconds for the clutch to come back in after you let go of the button.",
         [](Config& c) -> float& { return c.clutch_button_time; }, 0.0f, 0.5f, 0.05f, "%.2f s"));
     items.push_back(slider("Clutch Grab", "How quickly the clutch pulls engine and wheels together. Lower is harsher.",
@@ -285,7 +299,7 @@ Page gears_page() {
 Page build(const Place& place, const ScanSettings& scan, const Config& config, const mod::DebugState& state) {
     if (place.page >= kDeveloper) return dev_page(place, scan, state);
     switch (place.page) {
-    case kFeel: return feel_page();
+    case kFeel: return feel_page(config);
     case kHud: return hud_page();
     case kControls: return controls_page();
     case kGears: return gears_page();
@@ -349,7 +363,12 @@ bool Menu::update_listening(const Input& input, float dt, Config& config) {
     note_ = refusal(config.bindings, heard_);
     if (!note_.empty()) return false;
     const Page page = build(stack_.back(), scan_, config, {});
-    note_ = set_binding(config.bindings, page.items[static_cast<std::size_t>(stack_.back().cursor)].binding(config.bindings), heard_);
+    auto& list = page.items[static_cast<std::size_t>(stack_.back().cursor)].binding(config.bindings);
+    if (heard_.kind == keys::Kind::Wheel && &list == &config.bindings.clutch) {
+        note_ = "The clutch needs something you can hold.";
+        return false;
+    }
+    note_ = set_binding(config.bindings, list, heard_);
     return true;
 }
 

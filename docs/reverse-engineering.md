@@ -178,6 +178,11 @@ Under VODKA the controller's motors do not answer to `XInputSetState` (no contro
 GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
 hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
 
+VODKA reports the keyboard as pad buttons (its `bindings.ini`), and lets go of such a button some frames after the key. In a
+car Shift and Tab become no button, E is D-pad right, Q RB, X X and R B. The game reads the pad with `GetGamepadState` only:
+in a recorded drive no other reading method was called, and a hidden LB never reached it. The mouse, wheel included, comes
+through `GetRawInputData`.
+
 ## Trucks
 
 A semi in 1.0.2.1: 650 to 2200 rpm, 1850 Nm, 7 gears, first 13.8 and reverse 22 in all, about 13 t by its recorded launches.

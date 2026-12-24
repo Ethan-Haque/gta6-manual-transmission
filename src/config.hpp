@@ -104,6 +104,14 @@ struct HudConfig {
     float hdr_nits = 150.0f; // brightness of white on an HDR display
 };
 
+// The settings the keyboard and the controller each have for themselves.
+struct Feel {
+    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{};
+    float clutch_button_time{}, clutch_sync_time{}, stall_lurch{}, engine_inertia{}, flywheel{}, downshift_time{};
+
+    bool operator==(const Feel&) const = default;
+};
+
 struct Config {
     bool enabled = false;          // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
@@ -130,6 +138,9 @@ struct Config {
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
+    // The settings named in Feel are those of the device in use; the other device's wait here.
+    bool keyboard_active = false; // not saved
+    Feel other_feel;
     Bindings bindings;
     trans::GearboxConfig gearbox;
     DrivetrainLayout drivetrain;
@@ -139,6 +150,10 @@ struct Config {
 };
 
 Config default_config();
+Feel feel_of(const Config& config, bool keyboard);
+void set_feel(Config& config, bool keyboard, const Feel& feel);
+// Puts the settings of this device in use.
+void use_device(Config& config, bool keyboard);
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings = nullptr);
 std::string format_field_list(const std::vector<FieldSpec>& specs);
 // Missing or invalid entries keep their defaults; problems are appended to `warnings`.

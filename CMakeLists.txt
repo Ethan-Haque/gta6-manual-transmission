@@ -80,6 +80,7 @@ add_library(gta6_mt SHARED
     src/game/game_state.cpp
     src/game/physics_hook.cpp
     src/input/input.cpp
+    src/input/wheel.cpp
     src/hud/overlay.cpp
     src/hud/renderer_dx12.cpp
     src/hud/menu_view.cpp
@@ -125,6 +126,9 @@ add_executable(mt_tests
     tests/drive_input_tests.cpp
     tests/gear_hold_tests.cpp
     tests/menu_tests.cpp
+    tests/runner_keys_tests.cpp
+    tests/wheel_tests.cpp
+    tests/device_tests.cpp
     tests/hdr_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 add_test(NAME mt_tests COMMAND mt_tests)

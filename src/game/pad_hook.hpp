@@ -19,6 +19,14 @@ struct RawPad {
     bool present{};       // the game read a pad within the last second
 };
 
+// What to keep from the game while driving.
+struct Hidden {
+    std::uint16_t buttons{};  // XINPUT_GAMEPAD_* masks bound in the mod
+    std::uint32_t keys{};     // keys bound in the mod, as runner_keys bits
+    std::uint16_t blocked{};  // never let through, whatever makes them
+    bool left_trigger{}, right_trigger{};
+};
+
 // Call repeatedly (it probes every 2 s) until it returns true.
 bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t global_rva);
 [[nodiscard]] bool installed() noexcept;
@@ -32,8 +40,9 @@ RawPad latest() noexcept;
 bool set_rumble(float low, float high) noexcept;
 
 // Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.
-void set_routing(bool active, const trans::PedalContext& context, std::uint16_t hidden_xinput_buttons,
-                 bool hide_left_trigger, bool hide_right_trigger) noexcept;
+void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept;
+// Logs, when it changes, what is pressed and what of it the game gets. For the developer tools, every frame.
+void log_buttons() noexcept;
 // Buttons the in-game menu uses, also hidden from the game.
 void set_captured(std::uint16_t xinput_buttons) noexcept;
 // Replaces the player's pedals while active (the engine test works the throttle itself).

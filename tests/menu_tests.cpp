@@ -81,13 +81,15 @@ TEST(menu_pages_open_and_go_back) {
     Menu m = opened(c);
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
-    CHECK(m.view(c).title == "Driving Feel");
+    CHECK(m.view(c).title == "Driving Feel: Controller");
     CHECK_EQ(m.view(c).depth, 1);
-    tap(m, c, key(&Input::down)); // past the preset
+    tap(m, c, key(&Input::down)); // past the presets
+    tap(m, c, key(&Input::down));
     const float before = c.clutch_button_time;
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.clutch_button_time, before + 0.05f, 1e-5f);
     CHECK(!tap(m, c, key(&Input::select)).changed); // select does nothing on a slider
+    tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up));                     // wraps to the reset
     CHECK(!tap(m, c, key(&Input::right)).changed);
@@ -105,6 +107,7 @@ TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::down));
     for (int i = 0; i < 300; ++i) m.update(key(&Input::right), kFrame, true, c);
     CHECK_NEAR(c.clutch_button_time, 0.5f, 1e-5f);
     for (int i = 0; i < 300; ++i) m.update(key(&Input::left), kFrame, true, c);
@@ -116,12 +119,12 @@ TEST(menu_has_the_downshift_settings) {
     Menu m = opened(c);
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
-    while (m.view(c).cursor < 6) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[6].label == "Downshift Drag");
+    while (m.view(c).cursor < 7) tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[7].label == "Downshift Drag");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f);
     tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[7].label == "Drift Momentum");
+    CHECK(m.view(c).rows[8].label == "Drift Momentum");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.drift_momentum, 0.6f, 1e-5f);
     tap(m, c, key(&Input::up));
@@ -391,13 +394,13 @@ TEST(controls_can_be_bound_per_device) {
     CHECK_EQ(m.captured(), 0xFFFF);
     CHECK(m.view(c).rows[0].value == "Press a key or button");
     m.update({}, kFrame, true, c);
-    CHECK(press(m, c, holding("E")));
+    CHECK(press(m, c, holding("T")));
     CHECK(!m.listening());
-    CHECK(list(c.bindings.shift_up) == "E, PAD_B"); // the button stays
+    CHECK(list(c.bindings.shift_up) == "T, WHEEL_UP, PAD_B"); // the button stays
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
     CHECK(press(m, c, holding("PAD_Y")));
-    CHECK(list(c.bindings.shift_up) == "E, PAD_Y");
+    CHECK(list(c.bindings.shift_up) == "T, WHEEL_UP, PAD_Y");
     CHECK(m.is_open());
 }
 
@@ -406,10 +409,24 @@ TEST(a_new_binding_is_taken_from_other_actions) {
     Menu m = on_controls(c, 0);
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
-    CHECK(press(m, c, holding("Z"))); // the clutch
-    CHECK(list(c.bindings.shift_up) == "Z, PAD_B");
+    CHECK(press(m, c, holding("LSHIFT"))); // the clutch
+    CHECK(list(c.bindings.shift_up) == "LSHIFT, WHEEL_UP, PAD_B");
     CHECK(list(c.bindings.clutch) == "PAD_LB");
     CHECK(m.view(c).rows[0].help == "Taken from Clutch.");
+}
+
+TEST(the_mouse_is_a_device_of_its_own) {
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    CHECK(press(m, c, holding("MOUSE5"), 1) || press(m, c, {}));
+    CHECK(list(c.bindings.shift_up) == "E, MOUSE5, PAD_B");
+    Menu clutch = on_controls(c, 2);
+    tap(clutch, c, key(&Input::select));
+    clutch.update({}, kFrame, true, c);
+    CHECK(!press(clutch, c, holding("WHEEL_UP"), 1) && !press(clutch, c, {}));
+    CHECK(list(c.bindings.clutch) == "LSHIFT, PAD_LB");
 }
 
 TEST(binding_prefers_the_key_over_the_button_made_of_it) {
@@ -418,8 +435,8 @@ TEST(binding_prefers_the_key_over_the_button_made_of_it) {
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
     m.update(holding("PAD_Y"), kFrame, true, c); // comes a frame earlier
-    CHECK(press(m, c, holding("PAD_Y, Q")));
-    CHECK(list(c.bindings.shift_up) == "Q, PAD_B");
+    CHECK(press(m, c, holding("PAD_Y, G")));
+    CHECK(list(c.bindings.shift_up) == "G, WHEEL_UP, PAD_B");
 }
 
 TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
@@ -431,7 +448,7 @@ TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
         CHECK(!press(m, c, holding(name)));
         CHECK(!m.listening());
         CHECK(m.is_open());
-        CHECK(list(c.bindings.shift_up) == "LSHIFT, PAD_B");
+        CHECK(list(c.bindings.shift_up) == "E, WHEEL_UP, PAD_B");
     }
     Config c = default_config();
     Menu m = on_controls(c, 0);
@@ -452,8 +469,8 @@ TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     CHECK(m.view(c).rows[3].label == "Gear 3");
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
-    CHECK(press(m, c, holding("N"))); // was neutral
-    CHECK(list(c.bindings.gears[3]) == "N");
+    CHECK(press(m, c, holding("Z"))); // was neutral
+    CHECK(list(c.bindings.gears[3]) == "Z");
     CHECK(c.bindings.neutral.empty());
     const auto saved = parse_config(serialize_config(c));
     CHECK(saved.bindings.gears == c.bindings.gears);
@@ -462,7 +479,23 @@ TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     tap(m, c, key(&Input::down));
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(c.bindings.gears[3].empty());
-    CHECK(list(c.bindings.neutral) == "N");
+    CHECK(list(c.bindings.neutral) == "Z");
+}
+
+TEST(each_device_has_its_own_preset) {
+    Config c = default_config();
+    Menu m = opened(c);
+    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[5].value == "Controller: Easy");
+    tap(m, c, key(&Input::select));
+    tap(m, c, key(&Input::right)); // the controller's: Hardcore
+    CHECK(m.view(c).rows[0].value == "Hardcore");
+    CHECK(m.view(c).rows[1].value == "Easy");
+    use_device(c, true);
+    CHECK(m.view(c).title == "Driving Feel: Keyboard");
+    CHECK(m.view(c).rows[0].value == "Hardcore");
+    CHECK(m.view(c).rows[1].value == "Easy");
+    CHECK(c.launch_assist);
 }
 
 TEST(presets_change_the_feel_and_nothing_else) {

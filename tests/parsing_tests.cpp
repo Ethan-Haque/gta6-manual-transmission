@@ -122,6 +122,31 @@ TEST(settings_from_before_the_menu_are_moved_over) {
     CHECK_EQ(chosen.bindings.toggle_mod.size(), 1u); // set after the move: the player's own choice
 }
 
+TEST(untouched_old_keys_become_the_new_ones) {
+    const std::string old = "[controls]\nshift_up = LSHIFT, PAD_B\nshift_down = LCTRL, PAD_X\nneutral = N\n"
+                            "clutch = Z, PAD_LB\nengine_start = X, PAD_RIGHT\ngear_1 = \n";
+    const auto moved = parse_config(old).bindings;
+    const auto now = default_config().bindings;
+    CHECK(moved.clutch == now.clutch && moved.shift_up == now.shift_up && moved.shift_down == now.shift_down);
+    CHECK(moved.neutral == now.neutral && moved.engine_start == now.engine_start);
+    CHECK(parse_config("").bindings.clutch == now.clutch);
+
+    const auto own = parse_config(old + "gear_2 = 2\n").bindings; // changed by the player: all of it stays
+    CHECK(keys::format_list(own.clutch) == "Z, PAD_LB");
+    const auto part = parse_config("[controls]\nshift_up = E\n").bindings;
+    CHECK(keys::format_list(part.shift_up) == "E");
+    CHECK(keys::format_list(part.shift_down) == "LCTRL, PAD_X"); // nothing twice
+
+    const std::string second = "[controls]\nlayout = 2\nshift_up = E, PAD_B\nshift_down = Q, PAD_X\n";
+    CHECK(keys::format_list(parse_config(second).bindings.shift_up) == "E, WHEEL_UP, PAD_B");
+    CHECK(keys::format_list(parse_config(second + "neutral = G\n").bindings.shift_up) == "E, PAD_B");
+
+    auto again = parse_config(old); // back to the old keys, by choice
+    again.bindings = own;
+    again.bindings.gears = {};
+    CHECK(keys::format_list(parse_config(serialize_config(again)).bindings.clutch) == "Z, PAD_LB");
+}
+
 TEST(a_cleared_field_stays_cleared) {
     Config c = default_config();
     c.drivetrain.gear.reset();

@@ -56,10 +56,10 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 
 | Action | Keyboard | Controller |
 |---|---|---|
-| Shift up | Left Shift | B |
-| Shift down | Left Ctrl | X |
-| Clutch (hold) | Z | LB |
-| Neutral | N | — |
+| Clutch (hold) | Left Shift | LB |
+| Shift up | Wheel up or E | B |
+| Shift down | Wheel down or Q | X |
+| Neutral | Z | — |
 | Start engine | X | D-pad right |
 | Open the menu | F4 | RB + D-pad down (hold) |
 | Developer pages (`developer_tools` only) | `toggle_panel`, empty | RB + D-pad up (hold) |
@@ -67,11 +67,22 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 Change them in the menu under **Controls**, or in `[controls]` in `mt.ini`. **Gear Keys** there gives each gear its own key or
 button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers are not supported. `toggle_mod` can hold a key that switches manual mode directly; it is
 empty by default. A button can also be a trigger (`PAD_LT`) for an analog
-clutch. The game still sees the buttons you press, so pick ones it doesn't use while driving.
+clutch.
+
+VODKA turns many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and
+does not take the game's keys for a controller. It knows VODKA's default keys only: if you changed those, a key can do two
+things at once. Keys VODKA handles itself, such as N (horn) and H (headlights), cannot be kept from the game.
+One flick of the mouse wheel is one gear. While it shifts, it does not switch weapons, except with Tab held. The middle and side mouse
+buttons can be bound too (`MOUSE3` to `MOUSE5`); a wheel cannot be the clutch.
+While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
 
 ### How it drives
 
-**Driving Feel > Preset** sets how much is forgiven: Easy (the default) or Hardcore. Hardcore turns
+The keyboard and the controller each have their own driving settings, and the last one you used decides which apply: the preset,
+**Clutch**, **Stalling**, **Launch Assist**, **Clutchless Shifts** and the clutch and downshift sliders. In the menu you change those of the
+device you use it with; both presets are always shown. In `mt.ini` the keyboard's are in `[keyboard]`.
+
+**Driving Feel > Controller Preset** and **Keyboard Preset** set how much is forgiven: Easy (the default) or Hardcore. Hardcore turns
 Launch Assist off and clutchless shifts on. Anything you change yourself makes it Custom.
 
 - With **Clutch: Automatic** (`auto_clutch = true`) it is a sequential box: you only shift. The engine never
@@ -142,6 +153,8 @@ src/re/scanner.*        value scanner used to map fields
 src/game/natives.*      native calls by hash + per-frame game-thread hook
 src/game/entity.*       vehicle resolver and ECS component lookup
 src/game/drivetrain.*   read/write mapped fields, memory snapshots
+src/input/runner_keys.hpp  which keys VODKA turns into which buttons (pure, unit tested)
+src/input/wheel.*         the mouse wheel, taken from VODKA's raw input
 src/input/*             keyboard + XInput, edge detection, clutch ramp
 src/game/game_state.*   in the world or in a menu (physics stand still while paused)
 src/menu/menu.*         the in-game menu: pages, navigation (pure, unit tested)

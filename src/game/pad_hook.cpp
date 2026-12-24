@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "game/game_state.hpp"
+#include "input/runner_keys.hpp"
 
 #include <Windows.h>
 #include <Xinput.h>
@@ -13,7 +14,9 @@
 #include <atomic>
 #include <cstddef>
 #include <cstring>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace pad_hook {
 namespace {
@@ -93,7 +96,9 @@ std::atomic<bool> g_stalled{};
 std::atomic<float> g_speed{};
 std::atomic<float> g_forward{};
 std::atomic<bool> g_burnout{}, g_free_engine{}, g_free_roll{};
-std::atomic<std::uint32_t> g_hidden_buttons{};
+std::atomic<std::uint16_t> g_hidden_buttons{}, g_blocked_buttons{}; // XInput masks
+std::atomic<std::uint32_t> g_own_keys{};
+runner_keys::Linger g_keys;
 std::atomic<std::uint32_t> g_captured_buttons{};
 std::atomic<bool> g_hide_left{}, g_hide_right{};
 std::atomic<bool> g_handbrake{};
@@ -231,6 +236,77 @@ bool send_rumble() noexcept {
     return ran && sent;
 }
 
+// For log_buttons: everything seen since it last looked, so that nothing between two frames is missed.
+std::atomic<bool> g_seen{};
+std::atomic<std::uint32_t> g_seen_raw{}, g_passed_routed{}, g_passed_paused{}, g_passed_unrouted{};
+
+// The other ways to read a pad, only counted: a stub adds one and goes on to the game's function.
+struct alignas(16) CountStub {
+    std::uint8_t code[16]; // lock inc dword [rip+17]; jmp [rip+3]; int3 x3
+    void* target;
+    volatile long calls;
+};
+static_assert(offsetof(CountStub, target) == 16 && offsetof(CountStub, calls) == 24);
+struct Counted { std::size_t slot; const char* name; void** entry; CountStub* stub; bool reported; };
+Counted g_counted[]{{7, "GetRawReport"}, {9, "GetControllerAxisState"}, {11, "GetControllerButtonState"},
+    {13, "GetControllerSwitchState"}, {20, "GetArcadeStickState"}, {21, "GetFlightStickState"}, {23, "GetRacingWheelState"}};
+bool g_counting{};
+
+void count_other_reads() {
+    if (g_counting || !g_slot) return;
+    g_counting = true;
+    void** const table = g_slot - kGetGamepadStateSlot;
+    for (auto& c : g_counted) {
+        void* function{};
+        if (!memory::read(reinterpret_cast<std::uintptr_t>(table + c.slot), function) ||
+            !memory::executable(reinterpret_cast<std::uintptr_t>(function))) continue;
+        auto* const stub = static_cast<CountStub*>(VirtualAlloc(nullptr, sizeof(CountStub), MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        if (!stub) continue;
+        constexpr std::uint8_t code[16]{0xF0, 0xFF, 0x05, 0x11, 0, 0, 0, 0xFF, 0x25, 0x03, 0, 0, 0, 0xCC, 0xCC, 0xCC};
+        std::memcpy(stub->code, code, sizeof(code));
+        stub->target = function;
+        FlushInstructionCache(GetCurrentProcess(), stub, sizeof(CountStub));
+        if (write_slot(table + c.slot, stub)) { c.entry = table + c.slot; c.stub = stub; }
+    }
+}
+
+void stop_counting() {
+    for (auto& c : g_counted) {
+        if (c.entry && *c.entry == c.stub) write_slot(c.entry, c.stub->target);
+        c.entry = nullptr; // the stub stays: it needs nothing of this DLL
+    }
+}
+
+// A controller read through another method table would get past the hook.
+void check_reading_table() {
+    static ULONGLONG next = 0;
+    static std::uintptr_t reported = 0;
+    const auto now = GetTickCount64();
+    if (now < next || !g_slot) return;
+    next = now + 1000;
+    const auto get_reading = method<GetCurrentReadingFn>(g_game_input, kGetCurrentReadingSlot);
+    if (!get_reading) return;
+    fault_guard::guarded([&] {
+        void* reading{};
+        if (get_reading(g_game_input, kGameInputKindGamepad, nullptr, &reading) < 0 || !reading) return;
+        std::uintptr_t table{};
+        memory::read(reinterpret_cast<std::uintptr_t>(reading), table);
+        if (const auto release = method<ReleaseFn>(reading, kReleaseSlot)) release(reading);
+        if (!table || table == reinterpret_cast<std::uintptr_t>(g_slot - kGetGamepadStateSlot) || table == reported) return;
+        reported = table;
+        mtlog::write("Pad: readings come through another method table, which is not hooked.");
+    });
+}
+
+std::string names(std::uint32_t gameinput_buttons) {
+    const auto mask = to_xinput(gameinput_buttons);
+    std::vector<keys::Binding> list;
+    for (const auto& b : keys::all()) if (b.kind == keys::Kind::PadButton && (mask & b.code)) list.push_back(b);
+    return list.empty() ? "-" : keys::format_list(list);
+}
+
+bool key_held(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
@@ -247,6 +323,8 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
 
         // In the pause menu every button and pedal is the game's.
         const bool paused = game_state::paused();
+        g_seen_raw.fetch_or(state->buttons, std::memory_order_relaxed);
+        auto* passed = paused ? &g_passed_paused : &g_passed_unrouted;
         if (!paused) state->buttons &= ~g_captured_buttons.load(std::memory_order_relaxed);
         if (paused) {
         } else if (g_override.load(std::memory_order_acquire)) {
@@ -269,10 +347,16 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
             const auto routed = trans::route_pedals({player_throttle, player_brake}, context);
             state->right_trigger = routed.game.throttle;
             state->left_trigger = routed.game.brake;
-            state->buttons &= ~g_hidden_buttons.load(std::memory_order_relaxed);
+            // The keys are read here, not in the tick: a press must not slip through between two frames.
+            const auto hidden = runner_keys::hidden(g_hidden_buttons.load(std::memory_order_relaxed),
+                g_own_keys.load(std::memory_order_relaxed), g_keys.update(runner_keys::held_keys(key_held), GetTickCount64()));
+            state->buttons &= ~to_gameinput(static_cast<std::uint16_t>(hidden | g_blocked_buttons.load(std::memory_order_relaxed)));
+            passed = &g_passed_routed;
             g_handbrake.store(routed.handbrake, std::memory_order_relaxed);
             g_held_brake.store(routed.handbrake ? player_brake : 0.0f, std::memory_order_relaxed);
         }
+        passed->fetch_or(state->buttons, std::memory_order_relaxed);
+        g_seen.store(true, std::memory_order_release);
     }
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
     return result;
@@ -352,6 +436,7 @@ bool uninstall() {
     g_override.store(false, std::memory_order_release);
     g_captured_buttons.store(0, std::memory_order_relaxed);
     if (!g_slot) return true;
+    stop_counting();
     set_rumble(0.0f, 0.0f);
     if (g_rumble_slot) {
         auto* const rumble = reinterpret_cast<void*>(g_rumble_original.load(std::memory_order_acquire));
@@ -394,8 +479,7 @@ RawPad latest() noexcept {
     return pad;
 }
 
-void set_routing(bool active, const trans::PedalContext& context, std::uint16_t hidden_xinput_buttons,
-                 bool hide_left_trigger, bool hide_right_trigger) noexcept {
+void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept {
     g_gear.store(context.gear, std::memory_order_relaxed);
     g_engagement.store(context.engagement, std::memory_order_relaxed);
     g_stalled.store(context.stalled, std::memory_order_relaxed);
@@ -404,14 +488,43 @@ void set_routing(bool active, const trans::PedalContext& context, std::uint16_t 
     g_burnout.store(context.allow_burnout, std::memory_order_relaxed);
     g_free_roll.store(context.free_roll, std::memory_order_relaxed);
     g_free_engine.store(context.free_engine, std::memory_order_relaxed);
-    g_hidden_buttons.store(to_gameinput(hidden_xinput_buttons), std::memory_order_relaxed);
-    g_hide_left.store(hide_left_trigger, std::memory_order_relaxed);
-    g_hide_right.store(hide_right_trigger, std::memory_order_relaxed);
+    g_hidden_buttons.store(hidden.buttons, std::memory_order_relaxed);
+    g_blocked_buttons.store(hidden.blocked, std::memory_order_relaxed);
+    g_own_keys.store(hidden.keys, std::memory_order_relaxed);
+    g_hide_left.store(hidden.left_trigger, std::memory_order_relaxed);
+    g_hide_right.store(hidden.right_trigger, std::memory_order_relaxed);
     g_routing.store(active, std::memory_order_release);
     if (!active) {
         g_handbrake.store(false, std::memory_order_relaxed);
         g_held_brake.store(0.0f, std::memory_order_relaxed);
     }
+}
+
+void log_buttons() noexcept {
+    if (!g_slot) return;
+    count_other_reads();
+    check_reading_table();
+    for (auto& c : g_counted) {
+        if (!c.stub || c.reported || c.stub->calls == 0) continue;
+        c.reported = true;
+        mtlog::writef("Pad: the game also reads %s.", c.name);
+    }
+    struct Seen {
+        std::uint32_t raw, routed, paused, unrouted, keys;
+        bool operator==(const Seen&) const = default;
+    };
+    if (!g_seen.exchange(false, std::memory_order_acq_rel)) return; // no reading this frame
+    static Seen last{};
+    const Seen now{g_seen_raw.exchange(0), g_passed_routed.exchange(0), g_passed_paused.exchange(0),
+        g_passed_unrouted.exchange(0), runner_keys::held_keys(key_held)};
+    if (now == last) return;
+    last = now;
+    std::vector<keys::Binding> held;
+    for (std::size_t i = 0; i < runner_keys::kKeys.size(); ++i)
+        if (now.keys & (1u << i)) held.push_back({keys::Kind::Key, runner_keys::kKeys[i].code});
+    mtlog::writef("Pad: pressed %s, game gets %s (paused %s, not driving %s), keys %s.", names(now.raw).c_str(),
+        names(now.routed).c_str(), names(now.paused).c_str(), names(now.unrouted).c_str(),
+        held.empty() ? "-" : keys::format_list(held).c_str());
 }
 
 void set_captured(std::uint16_t xinput_buttons) noexcept {

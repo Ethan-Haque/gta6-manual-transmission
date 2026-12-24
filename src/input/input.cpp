@@ -1,6 +1,8 @@
 #include "input/input.hpp"
 
 #include "game/pad_hook.hpp"
+#include "input/runner_keys.hpp"
+#include "input/wheel.hpp"
 
 #include <Windows.h>
 #include <Xinput.h>
@@ -13,6 +15,7 @@ namespace {
 struct PadState {
     bool connected{};
     XINPUT_GAMEPAD pad{};
+    std::uint16_t wheel{}; // of the mouse: the direction flicked, for one frame
 };
 
 PadState read_pad() {
@@ -59,6 +62,9 @@ float value(const std::vector<keys::Binding>& bindings, const PadState& pad, boo
         case keys::Kind::PadRightTrigger:
             if (pad.connected) best = (std::max)(best, trigger(pad.pad.bRightTrigger, deadzone));
             break;
+        case keys::Kind::Wheel:
+            if (pad.wheel & b.code) best = 1.0f;
+            break;
         }
     }
     return best;
@@ -99,6 +105,8 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
             pad = read_pad();
         }
     }
+    const auto flicked = wheel::take();
+    pad.wheel = focused ? flicked : std::uint16_t{};
     frame.controller_connected = pad.connected;
     if (focused) {
         const auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
@@ -119,7 +127,31 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
             for (const auto& b : keys::all())
                 if (value({b}, pad, true, config.trigger_deadzone) >= 0.5f) frame.menu.held.push_back(b);
     }
+    if (focused) {
+        const auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+        const auto& m = frame.menu;
+        bool key = down('W') || down('A') || down('S') || down('D') || pad.wheel || m.open_key || m.up || m.down || m.left ||
+            m.right || m.select || m.back;
+        const auto& own = config.bindings;
+        for (const auto* list : {&own.shift_up, &own.shift_down, &own.neutral, &own.clutch, &own.engine_start, &own.throttle})
+            key = key || digital_held(*list, {}, true);
+        for (const auto& list : own.gears) key = key || digital_held(list, {}, true);
+        // Keys and mouse buttons that VODKA turns into pad input do not make it a controller.
+        const bool echo = runner_keys::held_keys(down) || down(VK_LBUTTON) || down(VK_RBUTTON) || down('U') || down('O');
+        const bool pad_used = pad.connected && !echo && (pad.pad.wButtons || pad.pad.bLeftTrigger > 50 || pad.pad.bRightTrigger > 50);
+        // A short click of the mouse or a tap of a key is over before its button is.
+        const auto now = GetTickCount64();
+        if (echo) last_echo_ = now;
+        frame.keyboard = device_.update(key, pad_used && now - last_echo_ > 200, now);
+    } else {
+        frame.keyboard = device_.update(false, false, GetTickCount64());
+    }
     pad.pad.wButtons &= static_cast<WORD>(~captured);
+    // What VODKA made of the keyboard is not the controller: only the keys themselves count.
+    if (focused) {
+        const auto keys = runner_keys::held_keys([](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; });
+        pad.pad.wButtons &= static_cast<WORD>(~runner_keys::buttons(keys_.update(keys, GetTickCount64())));
+    }
     const float dz = config.trigger_deadzone;
     const auto& b = config.bindings;
     auto held = [&](const std::vector<keys::Binding>& list) { return value(list, pad, focused, dz) >= 0.5f; };
