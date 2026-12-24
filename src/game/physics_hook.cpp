@@ -739,6 +739,15 @@ void set_control(const Control& control) noexcept {
 
 void keep_control() noexcept { g_limit_tick.store(GetTickCount64(), std::memory_order_release); }
 
+Peek peek(std::uintptr_t component) noexcept {
+    Peek p;
+    if (!component) return p;
+    memory::read(component + kGearboxOffset + kGear, p.gear);
+    memory::read(component + kGearboxOffset + kClutchSmooth, p.clutch);
+    memory::read(component + kGearboxOffset + kLastThrottle, p.throttle);
+    return p;
+}
+
 Engine engine() noexcept {
     Engine e;
     const auto gearbox = g_gearbox.load(std::memory_order_acquire);

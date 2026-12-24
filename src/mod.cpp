@@ -9,6 +9,7 @@
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
 #include "trans/car_feel.hpp"
+#include "trans/parking.hpp"
 #include "trans/starter.hpp"
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
@@ -98,6 +99,10 @@ trans::RumbleMixer g_rumble;
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
+trans::ParkingBrake g_parking;
+Guid g_left{};            // the car the player got out of
+bool g_left_braked{};
+float g_left_time{};      // seconds since
 std::filesystem::path g_csv_path;
 
 // --- shared with the overlay thread ---
@@ -186,9 +191,69 @@ void set_engine(Guid vehicle, bool on, bool instantly, bool disable_auto_start) 
     invoke<void>(g_config.natives.set_engine_on, vehicle, on, instantly, disable_auto_start);
 }
 
+constexpr std::uint32_t kDrivetrainComponent = 16;
+bool g_drove{}; // the manual gearbox has worked this car
+
 void restore_power();
 void release_handbrake();
 void stop_tests(const char* reason);
+
+void release_parked() {
+    if (g_left_braked && g_left.valid() && invoke<bool>(g_config.natives.entity_exists, g_left))
+        invoke<void>(g_config.natives.set_handbrake, g_left, false);
+    g_left_braked = false;
+    g_left = {};
+    g_parking = {};
+}
+
+// The player got out: see parking.hpp.
+void leave_vehicle() {
+    release_parked();
+    if (!g_manual_enabled || !g_drove || !g_vehicle.valid() || !invoke<bool>(g_config.natives.entity_exists, g_vehicle)) return;
+    const auto& box = g_config.gearbox;
+    const bool stalls = !g_engine_held_off && trans::stalls_when_left(g_gearbox.gear(), box.stalling, box.auto_clutch);
+    if (stalls) set_engine(g_vehicle, false, true, false);
+    mtlog::writef("Left the car in gear %d at %.1f m/s%s.", g_gearbox.gear(),
+        invoke<float>(g_config.natives.entity_speed, g_vehicle), stalls ? ": engine off" : "");
+    g_left = g_vehicle;
+    g_left_time = 0.0f;
+    g_parking.leave(g_gearbox.gear() != trans::kNeutral);
+}
+
+void watch_parked(float dt, Guid ped, Guid current) {
+    if (!g_left.valid()) return;
+    const auto& n = g_config.natives;
+    if (!invoke<bool>(n.entity_exists, g_left)) {
+        g_left_braked = false;
+        release_parked();
+        return;
+    }
+    // While the player climbs out the seat still names them (logged): only VEHICLE_PED_IS_IN tells when they are back.
+    const auto other = [&](std::int32_t seat) {
+        const auto who = invoke<Guid>(n.ped_in_vehicle_seat, g_left, seat);
+        return who.valid() && !(who == ped);
+    };
+    const bool occupied = current == g_left || other(-1);
+    const float speed = invoke<float>(n.entity_speed, g_left);
+    const bool brake = g_parking.update(speed, occupied);
+    if (!g_parking.watching()) {
+        mtlog::write("Somebody is in the car that was left: handbrake off.");
+        release_parked();
+        return;
+    }
+    if (brake && !g_left_braked) {
+        invoke<void>(n.set_handbrake, g_left, true);
+        g_left_braked = true;
+    }
+    const float before = g_left_time;
+    g_left_time += dt;
+    if (g_left_time < 15.0f && static_cast<int>(before) != static_cast<int>(g_left_time)) {
+        const auto object = entity::resolve_vehicle(g_left);
+        const auto p = physics_hook::peek(object ? entity::component(object, kDrivetrainComponent) : 0);
+        mtlog::writef("Left car after %.0f s: %.2f m/s, handbrake %d, game's gear %d, clutch %.2f, throttle %.2f.", g_left_time, speed,
+            g_left_braked, p.gear, p.clutch, p.throttle);
+    }
+}
 
 // Hands the car back to the game: engine allowed to auto-start again, nothing frozen.
 void release_vehicle() {
@@ -196,6 +261,7 @@ void release_vehicle() {
     g_starter.stop();
     restore_power();
     release_handbrake();
+    leave_vehicle();
     if (g_vehicle.valid() && g_engine_held_off && invoke<bool>(g_config.natives.entity_exists, g_vehicle)) {
         set_engine(g_vehicle, false, true, false);
     }
@@ -394,7 +460,6 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
 
 // Drivetrain floats next to the gear in Scarlett 1.0.2.1. 0x70 looks like the clutch, and
 // 0x64/0x68 like the RPM and its copy: the engine test decides.
-constexpr std::uint32_t kDrivetrainComponent = 16;
 constexpr std::uint32_t kFirstFloat = 0x60, kLastFloat = 0xD4;
 
 FieldSpec drivetrain_float(std::uint32_t offset) {
@@ -856,6 +921,7 @@ void tick() {
         }
         release_vehicle();
         g_vehicle = vehicle;
+        g_drove = false;
         g_scanner.clear();
         g_last_snapshot.clear();
         g_freezes.clear();
@@ -869,6 +935,7 @@ void tick() {
             notify("Auto-map stopped: vehicle changed");
         }
     }
+    watch_parked(dt, ped, vehicle);
     g_vehicle_object = vehicle.valid() ? entity::resolve_vehicle(vehicle) : 0;
 
     const float speed = g_vehicle_object ? invoke<float>(n.entity_speed, vehicle) : 0.0f;
@@ -926,6 +993,7 @@ void tick() {
             if (const auto top = drivetrain::read(g_vehicle_object, *d.top_gear)) state.game_top_gear = static_cast<int>(*top);
         }
         out = g_gearbox.update(dt, frame.driver, state);
+        g_drove = true;
         // The real engine speed holds with the clutch open too: no need to estimate it.
         if (engine.live && out->engine_on) {
             out->rpm = std::clamp(state.game_rpm, 0.0f, 1.0f);
@@ -1077,6 +1145,7 @@ bool stop() {
         route_input(nullptr, 0.0f);
         if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
+        release_parked();
         g_freezes.clear();
         if (g_save_in >= 0.0f) save_config();
     });

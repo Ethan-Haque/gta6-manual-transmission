@@ -135,6 +135,7 @@ src/trans/launch.hpp    engine and clutch while pulling away, stalling
 src/trans/downshift.hpp engine and clutch after a downshift, rev matching
 src/trans/rumble.hpp    what the controller's motors tell
 src/trans/car_feel.hpp  bigger engines are heavier
+src/trans/parking.hpp   holds the car you got out of
 src/trans/slide.hpp     engine off the gas in a drift
 src/config.*            mt.ini load/save
 src/re/scanner.*        value scanner used to map fields
