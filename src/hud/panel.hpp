@@ -2,7 +2,7 @@
 
 #include "mod.hpp"
 
-// The F8 setup panel, and the small status card shown while driving during a mapping or test.
+// The developer panel (developer_tools in mt.ini), and the small status card shown while driving during a mapping or test.
 namespace panel {
 
 void draw(const mod::DebugState& state);

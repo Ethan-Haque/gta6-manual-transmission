@@ -82,7 +82,7 @@ bool game_has_focus() noexcept {
 }
 
 
-Frame Poller::poll(const Config& config, float dt) {
+Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
     Frame frame;
     const bool focused = game_has_focus();
     // Prefer the pad as the game reads it (GameInput via VODKA: every controller type, and
@@ -100,6 +100,20 @@ Frame Poller::poll(const Config& config, float dt) {
         }
     }
     frame.controller_connected = pad.connected;
+    if (focused) {
+        const auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+        frame.menu.open_key = digital_held(config.bindings.open_menu, {}, true);
+        frame.menu.up = down(VK_UP);
+        frame.menu.down = down(VK_DOWN);
+        frame.menu.left = down(VK_LEFT);
+        frame.menu.right = down(VK_RIGHT);
+        frame.menu.select = down(VK_RETURN);
+        frame.menu.back = down(VK_BACK);
+        if (pad.connected) frame.menu.pad = pad.pad.wButtons;
+        for (const auto& b : config.bindings.open_menu_pad)
+            if (b.kind == keys::Kind::PadButton) frame.menu.open_combo |= b.code;
+    }
+    pad.pad.wButtons &= static_cast<WORD>(~captured);
     const float dz = config.trigger_deadzone;
     const auto& b = config.bindings;
     auto held = [&](const std::vector<keys::Binding>& list) { return value(list, pad, focused, dz) >= 0.5f; };

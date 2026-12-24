@@ -26,9 +26,11 @@ bool uninstall();
 
 RawPad latest() noexcept;
 
-// Set every frame by the mod. While routing is off the game gets the pad unchanged.
+// Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.
 void set_routing(bool active, const trans::PedalContext& context, std::uint16_t hidden_xinput_buttons,
                  bool hide_left_trigger, bool hide_right_trigger) noexcept;
+// Buttons the in-game menu uses, also hidden from the game.
+void set_captured(std::uint16_t xinput_buttons) noexcept;
 // Replaces the player's pedals while active (the engine test works the throttle itself).
 void set_override(bool active, float throttle) noexcept;
 // True when the last routed reading asked for the handbrake (stopped and braking).

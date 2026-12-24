@@ -1,6 +1,7 @@
 #include "game/physics_hook.hpp"
 
 #include "core/log.hpp"
+#include "game/game_state.hpp"
 #include "trans/clutch.hpp"
 #include "trans/drive_input.hpp"
 #include "trans/engine_sound.hpp"
@@ -396,6 +397,7 @@ float driven_rpm(std::uintptr_t gearbox) {
 void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
                         float idle_speed, float max_speed, float engine_speed, float wheel_speed, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    game_state::physics_stepped();
     if (gearbox && gearbox == g_changed.load(std::memory_order_acquire)) {
         field(gearbox, kClutchTarget) = g_game_target.load(std::memory_order_relaxed);
         field(gearbox, kClutchRaw) = (std::min)(field(gearbox, kClutchRaw), 1.0f);
@@ -622,6 +624,8 @@ void set_control(const Control& control) noexcept {
     g_limit_tick.store(GetTickCount64(), std::memory_order_release);
     g_gearbox.store(control.component ? control.component + kGearboxOffset : 0, std::memory_order_release);
 }
+
+void keep_control() noexcept { g_limit_tick.store(GetTickCount64(), std::memory_order_release); }
 
 Engine engine() noexcept {
     Engine e;

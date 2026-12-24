@@ -17,6 +17,8 @@ void Gearbox::reset(bool engine_running) {
     lug_timer_ = 0.0f;
     auto_clutch_timer_ = 0.0f;
     auto_shift_ = false;
+    auto_open_ = false;
+    fresh_ = true;
     since_clutch_ = 99.0f;
     if (top_speed_ < 0.0f) top_speed_ = config_.top_speed;
 }
@@ -70,8 +72,15 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     top_speed_ = std::max(top_speed_, std::fabs(vehicle.speed));
 
     GearboxOutput out;
-    const float pedal = std::clamp(input.clutch_pedal, 0.0f, 1.0f);
+    const float pedal = config_.auto_clutch ? 0.0f : std::clamp(input.clutch_pedal, 0.0f, 1.0f);
     const float throttle = std::clamp(input.throttle, 0.0f, 1.0f);
+    const int top = top_gear(vehicle);
+    if (config_.auto_clutch && fresh_) {
+        // No clutch to hold, so the car can wait in gear: first, or what suits the speed it already has.
+        gear_ = vehicle.forward < -1.0f ? kNeutral : 1;
+        while (gear_ > 0 && gear_ < top && wheel_rpm(vehicle.speed, gear_, top) > 0.8f) ++gear_;
+    }
+    fresh_ = false;
     if (pedal > 0.05f) auto_shift_ = false; // the player has taken over the clutch
     // A shift just after letting go still counts: the lever was already on its way.
     constexpr float kLateShift = 0.15f; // seconds
@@ -80,6 +89,10 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
 
     if (input.shift_up || input.shift_down || input.neutral) out.event = try_shift(input, vehicle, clutch_ready);
 
+    if (config_.auto_clutch && stalled_) { // stalled before the clutch was set to automatic
+        stalled_ = false;
+        out.event = Event::Started;
+    }
     if (input.engine_start && stalled_) {
         if (gear_ == kNeutral || clutch_ready) {
             stalled_ = false;
@@ -96,18 +109,24 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
         auto_pedal = config_.auto_clutch_time > 0.0f ? auto_clutch_timer_ / config_.auto_clutch_time : 0.0f;
         auto_clutch_timer_ = std::max(0.0f, auto_clutch_timer_ - dt);
     }
-    const float engagement = gear_ == kNeutral ? 0.0f : 1.0f - std::max(pedal, auto_pedal);
-
-    const int top = top_gear(vehicle);
     const float coupled = vehicle.wheel_rpm >= 0.0f ? vehicle.wheel_rpm : wheel_rpm(vehicle.speed, gear_, top);
+    if (config_.auto_clutch) {
+        // Like a centrifugal clutch: open when the wheels would pull the engine below idle, until there is gas.
+        const float open_below = config_.idle_rpm * (auto_open_ ? 1.0f : 0.8f);
+        auto_open_ = coupled < open_below && throttle <= kAutoClutchThrottle;
+        if (coupled < config_.idle_rpm) auto_shift_ = false; // pulling away: the clutch slips, nothing is matched
+        if (auto_open_) auto_pedal = 1.0f;
+    }
+    const float engagement = gear_ == kNeutral ? 0.0f : 1.0f - std::max(pedal, auto_pedal);
+    const bool stalling = config_.stalling && !config_.auto_clutch;
 
     if (vehicle.engine_simulated) {
         lug_timer_ = 0.0f;
-        if (vehicle.engine_died && !stalled_ && config_.stalling && gear_ != kNeutral) {
+        if (vehicle.engine_died && !stalled_ && stalling && gear_ != kNeutral) {
             stalled_ = true;
             out.event = Event::Stalled;
         }
-    } else if (!stalled_ && config_.stalling && gear_ != kNeutral && engagement >= config_.stall_engagement &&
+    } else if (!stalled_ && stalling && gear_ != kNeutral && engagement >= config_.stall_engagement &&
         coupled < config_.stall_rpm && throttle < config_.launch_throttle) {
         lug_timer_ += dt;
         if (lug_timer_ >= config_.stall_time) {

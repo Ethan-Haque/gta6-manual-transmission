@@ -104,6 +104,9 @@ bool update(float screen_height, float user_scale) {
     g_fonts.speed = load("bahnschrift.ttf", 30.0f * hud);
     g_fonts.label = load("bahnschrift.ttf", 14.0f * hud);
     g_fonts.notice = load("seguisb.ttf", 18.0f * hud);
+    g_fonts.menu_title = load("seguisb.ttf", 40.0f * panel);
+    g_fonts.menu = load("seguisb.ttf", 25.0f * panel);
+    g_fonts.menu_small = load("seguisb.ttf", 19.0f * panel);
     apply_style(panel);
     return true;
 }

@@ -4,6 +4,7 @@
 #include "core/memory.hpp"
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
+#include "game/game_state.hpp"
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
@@ -40,12 +41,16 @@ constexpr float kAutomapResultSeconds = 0.5f;
 
 // --- state owned by the game thread (tick) ---
 Config g_config;
+menu::Menu g_menu;
+float g_save_in{-1.0f};     // seconds until a menu change is written, negative when saved
+float g_hint_left{};        // seconds the tip about the menu stays
 trans::Gearbox g_gearbox;
 input::Poller g_poller;
 re::Scanner g_scanner;
 re::Snapshot g_last_snapshot;
 std::vector<FreezeView> g_freezes;
 bool g_manual_enabled{};
+bool g_phone{};             // the phone is out: the buttons are its own
 bool g_stopping{};          // the car was handed back for unloading: do nothing more
 Guid g_vehicle{};
 std::uintptr_t g_vehicle_object{};
@@ -87,6 +92,7 @@ Config g_config_shared;
 std::filesystem::path config_path() { return mtlog::data_directory() / L"mt.ini"; }
 
 void save_config() {
+    g_save_in = -1.0f;
     std::ofstream out(config_path(), std::ios::binary | std::ios::trunc);
     out << serialize_config(g_config);
     std::lock_guard lock(g_config_mutex);
@@ -211,6 +217,8 @@ bool binds(const std::vector<keys::Binding>& bindings, keys::Kind kind) {
 
 // A stalled engine in gear holds a standing car, as its compression would.
 bool rolls_freely(const trans::GearboxOutput& out, float speed) {
+    // Waiting in gear with the automatic clutch, the car stays put on a hill.
+    if (g_config.gearbox.auto_clutch && out.gear != trans::kNeutral && out.engagement < 0.5f && speed <= trans::kStandstillSpeed) return false;
     return g_config.rollback && (out.engine_on || out.engagement < 0.5f || speed > trans::kStandstillSpeed);
 }
 
@@ -233,10 +241,13 @@ void route_input(const trans::GearboxOutput* out, float speed) {
     context.free_roll = cut == DriveCut::Physics && physics_hook::drive_input_installed() && rolls_freely(*out, speed);
     context.stalled = !out->engine_on;
     context.speed = speed;
-    const std::uint16_t hidden = pad_buttons(b.shift_up) | pad_buttons(b.shift_down) | pad_buttons(b.neutral) |
-        pad_buttons(b.clutch) | pad_buttons(b.engine_start);
-    pad_hook::set_routing(true, context, hidden, binds(b.clutch, keys::Kind::PadLeftTrigger),
-        binds(b.clutch, keys::Kind::PadRightTrigger));
+    // Without a clutch pedal and stalling, those buttons stay the game's.
+    const bool pedal = !g_config.gearbox.auto_clutch;
+    std::uint16_t hidden = pad_buttons(b.shift_up) | pad_buttons(b.shift_down) | pad_buttons(b.neutral);
+    if (pedal) hidden |= pad_buttons(b.clutch) | pad_buttons(b.engine_start);
+    if (g_phone) hidden = 0;
+    pad_hook::set_routing(true, context, hidden, pedal && binds(b.clutch, keys::Kind::PadLeftTrigger),
+        pedal && binds(b.clutch, keys::Kind::PadRightTrigger));
     // Rolling the wrong way, the simulated brake slows the car smoothly; the handbrake only holds it.
     const bool want = pad_hook::wants_handbrake() &&
         !(cut == DriveCut::Physics && physics_hook::drive_input_installed() && speed > trans::kStandstillSpeed);
@@ -477,9 +488,75 @@ void refresh_scan(float dt) {
     g_last_snapshot = drivetrain::snapshot(g_vehicle_object, g_config.game);
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver) {
+// The menu's changes work at once; the file is written when the player pauses for a moment.
+void config_changed() {
+    g_gearbox.set_config(g_config.gearbox);
+    g_save_in = 1.0f;
+    std::lock_guard lock(g_config_mutex);
+    g_config_shared = g_config;
+}
+
+void set_manual(bool on) {
+    if (on == g_manual_enabled) return;
+    stop_tests("manual mode toggled");
+    g_manual_enabled = on;
+    g_config.enabled = on;
+    if (!on) {
+        restore_power();
+        route_input(nullptr, 0.0f);
+        if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
+        g_engine_held_off = false;
+    } else {
+        g_gearbox.reset(true);
+    }
+    mtlog::write(on ? "Manual mode enabled." : "Manual mode disabled.");
+}
+
+void update_menu(const menu::Input& input, float dt, bool allowed) {
+    const bool was_open = g_menu.is_open();
+    const auto result = g_menu.update(input, dt, allowed, g_config);
+    pad_hook::set_captured(g_menu.captured());
+    if (result.changed) {
+        set_manual(g_config.enabled);
+        config_changed();
+    }
+    if (result.toggle_panel) overlay::toggle_panel();
+    if (g_menu.is_open() && !g_config.menu_hint_shown) {
+        g_config.menu_hint_shown = true;
+        g_hint_left = 0.0f;
+        config_changed();
+    }
+    if (g_save_in >= 0.0f && ((g_save_in -= dt) <= 0.0f || (was_open && !g_menu.is_open()))) save_config();
+}
+
+// Told once, the first time the player sits in a car.
+std::string menu_hint(float dt, bool is_driver) {
+    if (g_config.menu_hint_shown || !is_driver) return {};
+    if (g_hint_left <= 0.0f) g_hint_left = 10.0f;
+    g_hint_left -= dt;
+    if (g_hint_left <= 0.0f) {
+        g_config.menu_hint_shown = true;
+        config_changed();
+        return {};
+    }
+    const auto key = keys::format_list(g_config.bindings.open_menu);
+    const bool pad = g_config.bindings.open_menu_pad == default_config().bindings.open_menu_pad;
+    return key.empty() ? std::string{} : "Press " + key + (pad ? ", or hold RB + D-pad down," : "") + " to set up Manual Transmission.";
+}
+
+// In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
+void publish_hidden() {
+    std::lock_guard lock(g_publish_mutex);
+    g_hud.visible = false;
+    g_hud.menu = {};
+    g_hud.hint.clear();
+}
+
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::string hint) {
     const auto engine = physics_hook::engine();
     HudState hud;
+    hud.menu = g_menu.view(g_config);
+    hud.hint = std::move(hint);
     hud.manual_enabled = g_manual_enabled;
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
     hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled;
@@ -495,7 +572,8 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver) {
         hud.shift_light = out->shift_light;
         if (engine.live) hud.engine_rpm = engine.rpm;
         if (engine.live) hud.max_rpm = engine.max_rpm;
-        if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f)
+        if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
+            !g_config.gearbox.auto_clutch)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
     }
 
@@ -541,28 +619,60 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver) {
     g_debug = std::move(debug);
 }
 
+// Reads the natives that tell what the player is busy with, and logs their changes: the names are
+// VISE's. Seen working in the game: the three for the phone.
+void update_activity(Guid ped) {
+    const auto& n = g_config.natives;
+    struct State {
+        bool active{}, task{}, cutscene{}, control{};
+        std::int32_t phone{};
+        bool operator==(const State&) const = default;
+    };
+    static std::optional<State> last;
+    State now;
+    now.active = invoke<bool>(n.phone_active, ped);
+    now.task = invoke<bool>(n.phone_task, ped, std::int32_t{0});
+    now.phone = invoke<std::int32_t>(n.phone_state, ped);
+    now.cutscene = invoke<bool>(n.cutscene_playing);
+    now.control = invoke<bool>(n.player_control, std::int32_t{0});
+    // The state is -1 as soon as the phone is dismissed; the task lasts 2 s longer, while it is put away.
+    // The short wait is for the button that dismissed it.
+    static ULONGLONG last_out = 0;
+    const ULONGLONG time = GetTickCount64();
+    const bool out = now.task && now.phone >= 0;
+    if (out) last_out = time;
+    g_phone = out || (last_out != 0 && time - last_out < 300);
+    if (last && *last == now) return;
+    last = now;
+    mtlog::writef("Activity: phone active %d, task %d, state %d; cutscene %d; player control %d.",
+        now.active, now.task, now.phone, now.cutscene, now.control);
+}
+
 void tick() {
+    game_state::ticked();
     const float dt = tick_seconds();
     g_message_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
 
-    auto frame = g_poller.poll(g_config, dt);
-    const float raw_throttle = frame.driver.throttle; // the auto-mapper needs it even with the panel open
-    if (overlay::panel_open() && g_config.panel_takes_focus) frame.driver = {}; // the panel has the keyboard
+    // Presses made in the pause menu are read here too, so that none of them counts as new afterwards.
+    auto frame = g_poller.poll(g_config, dt, g_menu.captured());
+    const float raw_throttle = frame.driver.throttle;
+    const bool paused = game_state::paused();
+    const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
+        !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
+    update_menu(frame.menu, dt, in_world);
+    if (paused) {
+        g_message_age -= dt;
+        physics_hook::keep_control();
+        publish_hidden();
+        return;
+    }
+    if (frame.toggle_panel && g_config.developer_tools) overlay::toggle_panel();
     if (frame.toggle_mod) {
-        stop_tests("manual mode toggled");
-        g_manual_enabled = !g_manual_enabled;
-        if (!g_manual_enabled) {
-            restore_power();
-            route_input(nullptr, 0.0f);
-            if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
-            g_engine_held_off = false;
-        } else {
-            g_gearbox.reset(true);
-        }
+        set_manual(!g_manual_enabled);
+        config_changed();
         notify(g_manual_enabled ? "Manual transmission ON" : "Manual transmission OFF");
-        mtlog::write(g_manual_enabled ? "Manual mode enabled." : "Manual mode disabled.");
     }
 
     if (!pad_hook::installed())
@@ -571,7 +681,12 @@ void tick() {
     const auto& n = g_config.natives;
     const Guid ped = invoke<Guid>(n.player_ped, std::int32_t{0});
     Guid vehicle{};
-    if (ped.valid() && invoke<bool>(n.entity_exists, ped)) vehicle = invoke<Guid>(n.vehicle_ped_is_in, ped, false);
+    if (ped.valid() && invoke<bool>(n.entity_exists, ped)) {
+        vehicle = invoke<Guid>(n.vehicle_ped_is_in, ped, false);
+        update_activity(ped);
+    }
+    // The poller has seen these presses, so the B that puts the phone away does not shift afterwards.
+    if (g_phone) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
     // GET_PED_IN_VEHICLE_SEAT is only "likely" identified for this build, and GTA 6 may number
     // the driver's seat differently, so accept seat -1 or 0. (Only whole GUIDs are compared:
     // the low half is shared by every entity.) In Scarlett 1.0.2.1 under VODKA it returns
@@ -621,7 +736,7 @@ void tick() {
     std::optional<trans::GearboxOutput> out;
     const auto& d = g_config.drivetrain;
     // Until the gear field is mapped the game's automatic box is in charge, so the gearbox
-    // (and its stalling) stays off; the HUD tells the player to map it with F8.
+    // (and its stalling) stays off; the gauge says so.
     // While auto-mapping the game's automatic box must shift on its own, so the gearbox is off.
     if (is_driver && g_vehicle_object && g_manual_enabled && d.gear && !g_automap.active() && !g_probe_running) {
         trans::VehicleSnapshot state;
@@ -671,9 +786,10 @@ void tick() {
         }
         control.clutch_bite = g_config.clutch_bite;
         control.clutch_sync_time = g_config.clutch_sync_time;
-        control.stalling = g_config.gearbox.stalling;
-        control.launch_assist = g_config.launch_assist;
-        control.launch_throttle = g_config.gearbox.launch_throttle;
+        const bool pedal = !g_config.gearbox.auto_clutch;
+        control.stalling = pedal && g_config.gearbox.stalling;
+        control.launch_assist = !pedal || g_config.launch_assist;
+        control.launch_throttle = pedal ? g_config.gearbox.launch_throttle : trans::kAutoClutchThrottle;
         control.engine_inertia = g_config.engine_inertia;
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
@@ -712,7 +828,8 @@ void tick() {
             g_automap_result = g_automap.result();
         }
     }
-    publish(out ? &*out : nullptr, speed, is_driver);
+    if (in_world) publish(out ? &*out : nullptr, speed, is_driver, menu_hint(dt, is_driver && g_vehicle_object));
+    else publish_hidden();
 }
 
 } // namespace
@@ -729,27 +846,42 @@ const char* field_name(Field field) {
     return "?";
 }
 
-bool start() {
+// Loaded from VODKA's mods folder the mod is there before the game: wait until the game has set up its
+// input and its entity types. False when the mod is unloaded first.
+bool wait_for_game(HANDLE unload, memory::Image& image) {
+    const auto& game = g_config.game;
+    bool waited = false;
+    for (;;) {
+        if (!image.base) image = memory::find_game_image(game.image_timestamp, game.image_size);
+        std::uintptr_t game_input{};
+        std::uint32_t types{};
+        if (image.base && image.text_start && memory::read(image.base + game.gameinput_global_rva, game_input) && game_input &&
+            memory::read(image.base + game.component_count_rva, types) && types) break;
+        if (!waited) mtlog::writef("Waiting for the game (image timestamp 0x%08X).", game.image_timestamp);
+        waited = true;
+        if (WaitForSingleObject(unload, 1000) == WAIT_OBJECT_0) return false;
+    }
+    return !waited || WaitForSingleObject(unload, 2000) != WAIT_OBJECT_0;
+}
+
+bool start(void* unload_event) {
     mtlog::write("---- GTA 6 Manual Transmission starting ----");
     load_config();
-    g_manual_enabled = g_config.enabled_on_start;
+    g_manual_enabled = g_config.enabled;
 
-    const auto image = memory::find_game_image(g_config.game.image_timestamp, g_config.game.image_size);
-    if (!image.base || !image.text_start) {
-        mtlog::writef("Game image (timestamp 0x%08X, size 0x%08X) not found. Unsupported build, or injected "
-                      "into the launcher instead of vodka.exe.", g_config.game.image_timestamp, g_config.game.image_size);
-        return false;
-    }
+    memory::Image image;
+    if (!wait_for_game(unload_event, image)) return false;
     mtlog::writef("Game image at 0x%llX.", static_cast<unsigned long long>(image.base));
     g_image_base = image.base;
     if (!entity::initialize(image, g_config.game)) mtlog::write("Vehicle resolver unavailable; the mod will stay idle.");
-    if (!overlay::start()) mtlog::write("Overlay failed to start; continuing without HUD.");
-    if (!natives::initialize(image, &tick)) {
-        overlay::stop();
-        return false;
-    }
+    if (!natives::initialize(image, &tick)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
-    mtlog::write("Ready. F9 toggles manual mode, F8 opens the setup panel.");
+    mtlog::write("Ready. The menu opens in the game.");
+
+    // Drawing waits for the world: by then the game has built its pipelines (see renderer::install).
+    while (game_state::paused())
+        if (WaitForSingleObject(unload_event, 250) == WAIT_OBJECT_0) return true;
+    if (!overlay::start()) mtlog::write("Continuing without gauge and menu.");
     return true;
 }
 
@@ -760,16 +892,18 @@ bool stop() {
         g_stopping = true;
         physics_hook::set_control({});
         restore_power();
+        pad_hook::set_captured(0);
         route_input(nullptr, 0.0f);
         if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
         g_freezes.clear();
+        if (g_save_in >= 0.0f) save_config();
     });
     Sleep(200);
+    if (!overlay::stop()) return false;
     if (!pad_hook::uninstall()) mtlog::write("Pad hook: a call may still be in flight.");
     if (!physics_hook::uninstall()) return false;
     if (!natives::shutdown()) return false;
-    overlay::stop();
     mtlog::write("---- stopped ----");
     return true;
 }
@@ -896,7 +1030,7 @@ void automap_apply() {
         g_automap.stop();
         g_automap_result = {};
         g_gearbox.reset(true);
-        notify(g_manual_enabled ? "Mapped! Manual transmission is live" : "Mapped! Press F9 for manual");
+        notify(g_manual_enabled ? "Mapped! Manual transmission is live" : "Mapped! Turn it on in the menu");
     });
 }
 
@@ -948,7 +1082,7 @@ void test_stop() {
 }
 
 void reload_config() {
-    queue([] { load_config(); notify("Settings reloaded"); mtlog::write("Settings reloaded."); });
+    queue([] { load_config(); set_manual(g_config.enabled); notify("Settings reloaded"); mtlog::write("Settings reloaded."); });
 }
 
 } // namespace mod

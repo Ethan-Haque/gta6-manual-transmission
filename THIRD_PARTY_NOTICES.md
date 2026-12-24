@@ -32,6 +32,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## VISE — MIT
+https://github.com/letilav0/VISE
+
+Used as a reference, no code copied: the hashes and signatures of `IS_SCREEN_FADED_OUT` and
+`IS_PLAYER_DEAD` in `src/config.hpp`.
+
 ## MinHook — BSD 2-Clause
 https://github.com/TsudaKageyu/minhook (fetched at build time)
 

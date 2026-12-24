@@ -32,7 +32,8 @@ void read_field(const ini::Document& doc, const char* key, std::optional<FieldSp
                 std::vector<std::string>* warnings) {
     const auto value = doc.get("drivetrain", key);
     if (!value) return;
-    if (ini::trim(*value).empty()) { out.reset(); return; }
+    if (ini::trim(*value).empty()) return; // the default
+    if (ini::lower(ini::trim(*value)) == "none") { out.reset(); return; }
     out = parse_field_spec(*value);
     if (!out && warnings) warnings->push_back(std::string("Invalid drivetrain.") + key + " '" + *value + "'.");
 }
@@ -51,7 +52,7 @@ void read_u64(const ini::Document& doc, const char* section, const char* key, st
 }
 
 std::string field(const std::optional<FieldSpec>& spec) {
-    return spec ? format_field_spec(*spec) : std::string{};
+    return spec ? format_field_spec(*spec) : std::string("none");
 }
 
 } // namespace
@@ -100,8 +101,8 @@ Config default_config() {
     b.clutch = keys::parse_list("Z, PAD_LB");
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
     b.throttle = keys::parse_list("W, PAD_RT");
-    b.toggle_mod = keys::parse_list("F9");
-    b.toggle_panel = keys::parse_list("F8");
+    b.open_menu = keys::parse_list("F4");
+    b.open_menu_pad = keys::parse_list("PAD_RB, PAD_DOWN");
     return config;
 }
 
@@ -109,12 +110,13 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     const auto doc = ini::Document::parse(text);
     Config c = default_config();
 
-    c.enabled_on_start = doc.get_bool("general", "enabled_on_start", c.enabled_on_start);
+    c.enabled = doc.get_bool("general", "enabled", doc.get_bool("general", "enabled_on_start", c.enabled)); // its old name
+    c.menu_hint_shown = doc.get_bool("general", "menu_hint_shown", c.menu_hint_shown);
+    c.developer_tools = doc.get_bool("general", "developer_tools", c.developer_tools);
     c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
     // Replaces keyboard_clutch_release_time, whose old default of 0.3 made every shift late.
     c.clutch_button_time = doc.get_float("general", "clutch_button_time", c.clutch_button_time);
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
-    c.panel_takes_focus = doc.get_bool("general", "panel_takes_focus", c.panel_takes_focus);
 
     read_bindings(doc, "shift_up", c.bindings.shift_up, warnings);
     read_bindings(doc, "shift_down", c.bindings.shift_down, warnings);
@@ -124,6 +126,13 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "throttle", c.bindings.throttle, warnings);
     read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
+    read_bindings(doc, "open_menu", c.bindings.open_menu, warnings);
+    read_bindings(doc, "open_menu_pad", c.bindings.open_menu_pad, warnings);
+    // Files from before the in-game menu hold the old default keys, which VODKA uses itself.
+    if (!doc.get("controls", "open_menu")) {
+        if (c.bindings.toggle_mod == keys::parse_list("F9")) c.bindings.toggle_mod.clear();
+        if (c.bindings.toggle_panel == keys::parse_list("F8")) c.bindings.toggle_panel.clear();
+    }
 
     auto& g = c.gearbox;
     g.top_gear = doc.get_int("gearbox", "default_top_gear", g.top_gear);
@@ -215,11 +224,20 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "set_velocity", n.set_velocity);
     read_u64(doc, "natives", "in_air", n.in_air);
     read_u64(doc, "natives", "set_burnout", n.set_burnout);
+    read_u64(doc, "natives", "screen_faded_out", n.screen_faded_out);
+    read_u64(doc, "natives", "player_dead", n.player_dead);
+    read_u64(doc, "natives", "phone_active", n.phone_active);
+    read_u64(doc, "natives", "phone_task", n.phone_task);
+    read_u64(doc, "natives", "phone_state", n.phone_state);
+    read_u64(doc, "natives", "cutscene_playing", n.cutscene_playing);
+    read_u64(doc, "natives", "player_control", n.player_control);
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
     c.hud.y = doc.get_float("hud", "y", c.hud.y);
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
+    c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
+    c.hud.hdr_nits = doc.get_float("hud", "hdr_nits", c.hud.hdr_nits);
     return c;
 }
 
@@ -237,12 +255,12 @@ std::string serialize_config(const Config& c) {
          ";       PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_START, PAD_BACK\n"
          "; Several bindings per action: separate them with commas.\n\n";
     o << "[general]\n"
-      << "enabled_on_start = " << (c.enabled_on_start ? "true" : "false") << "\n"
+      << "enabled = " << (c.enabled ? "true" : "false") << " ; manual mode, set in the in-game menu\n"
+      << "menu_hint_shown = " << (c.menu_hint_shown ? "true" : "false") << "\n"
+      << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics panel to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
-      << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
-      << "panel_takes_focus = " << (c.panel_takes_focus ? "true" : "false")
-      << " ; true if the game locks the mouse: the panel then gets the keyboard too\n\n";
+      << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n\n";
     o << "[controls]\n"
       << "shift_up = " << keys::format_list(b.shift_up) << "\n"
       << "shift_down = " << keys::format_list(b.shift_down) << "\n"
@@ -251,10 +269,12 @@ std::string serialize_config(const Config& c) {
       << "engine_start = " << keys::format_list(b.engine_start) << "\n"
       << "throttle = " << keys::format_list(b.throttle) << "\n"
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
-      << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n\n";
+      << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
+      << "open_menu = " << keys::format_list(b.open_menu) << "\n"
+      << "open_menu_pad = " << keys::format_list(b.open_menu_pad) << " ; held together\n\n";
     o << "[gearbox]\n"
       << "default_top_gear = " << g.top_gear << "      ; used until drivetrain.top_gear is known\n"
-      << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; shift without pressing the clutch\n"
+      << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; a sequential box: no clutch, no stalling\n"
       << "stalling = " << (g.stalling ? "true" : "false") << "\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
@@ -286,8 +306,8 @@ std::string serialize_config(const Config& c) {
       << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"
       << "key_throttle_ramp = " << yes(c.key_throttle_ramp) << " ; ease a throttle key in and out\n\n";
     o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
-         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Leave empty until found with\n"
-         "; the F8 panel; see docs/reverse-engineering.md.\n"
+         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Empty: the default. none: not\n"
+         "; known. The developer panel finds them; see docs/reverse-engineering.md.\n"
          "[drivetrain]\n"
       << "gear = " << field(d.gear) << "\n"
       << "next_gear = " << field(d.next_gear) << "\n"
@@ -326,11 +346,21 @@ std::string serialize_config(const Config& c) {
       << "forward_vector = " << hex(n.forward_vector) << "\n"
       << "set_velocity = " << hex(n.set_velocity) << "\n"
       << "in_air = " << hex(n.in_air) << "\n"
-      << "set_burnout = " << hex(n.set_burnout) << "\n\n";
+      << "set_burnout = " << hex(n.set_burnout) << "\n"
+      << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
+      << "player_dead = " << hex(n.player_dead) << "\n"
+      << "phone_active = " << hex(n.phone_active) << "\n"
+      << "phone_task = " << hex(n.phone_task) << "\n"
+      << "phone_state = " << hex(n.phone_state) << "\n"
+      << "cutscene_playing = " << hex(n.cutscene_playing) << "\n"
+      << "player_control = " << hex(n.player_control) << "\n"
+      << "\n";
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
       << "x = " << number(c.hud.x) << "\n"
       << "y = " << number(c.hud.y) << "\n"
-      << "scale = " << number(c.hud.scale) << "\n";
+      << "scale = " << number(c.hud.scale) << "\n"
+      << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
+      << "hdr_nits = " << number(c.hud.hdr_nits) << " ; brightness of white with HDR on\n";
     return o.str();
 }

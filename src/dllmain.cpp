@@ -3,12 +3,24 @@
 
 #include <Windows.h>
 
+#include <cwchar>
+
 namespace {
 HMODULE g_module{};
 HANDLE g_unload_event{};
 
 DWORD WINAPI main_thread(LPVOID) {
-    if (mod::start()) {
+    // The mods folder and mt-inject may both load a copy.
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\gta6-mt-%lu", GetCurrentProcessId());
+    const HANDLE once = CreateMutexW(nullptr, FALSE, name);
+    if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
+        mtlog::write("The mod is already loaded; this second copy does nothing.");
+        CloseHandle(once);
+        CloseHandle(g_unload_event);
+        FreeLibraryAndExitThread(g_module, 0);
+    }
+    if (mod::start(g_unload_event)) {
         WaitForSingleObject(g_unload_event, INFINITE);
         if (!mod::stop()) {
             mtlog::write("Could not unhook cleanly; the DLL stays loaded (harmless, but restart the game before injecting again).");
@@ -18,6 +30,7 @@ DWORD WINAPI main_thread(LPVOID) {
         mtlog::write("Start-up failed; unloading. See the messages above.");
         mod::stop();
     }
+    if (once) CloseHandle(once);
     CloseHandle(g_unload_event);
     FreeLibraryAndExitThread(g_module, 0);
 }

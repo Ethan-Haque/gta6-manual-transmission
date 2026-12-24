@@ -1,6 +1,7 @@
 // Renders the real HUD and panel code offscreen with sample data and saves PNG files, so the
 // look can be checked without the game. Usage: hud_preview [output directory]
 #include "hud/gauge.hpp"
+#include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
 #include "hud/theme.hpp"
 
@@ -165,6 +166,7 @@ int main(int argc, char** argv) {
                     config.hud.x = 0.01f + 0.5f * static_cast<float>(copy) + 0.163f * static_cast<float>(i % 3);
                     config.hud.y = 0.04f + 0.245f * static_cast<float>(i / 3);
                     gauge::Animation animation;
+                    animation.shown = 1.0f;
                     gauge::draw(states[i], config, animation);
                 }
         };
@@ -184,6 +186,7 @@ int main(int argc, char** argv) {
     const auto in_game = [&](bool open, const mod::DebugState& state) {
         return [&config, &states, &state, open] {
             gauge::Animation animation;
+            animation.shown = 1.0f;
             gauge::draw(states[1], config, animation);
             if (open) panel::draw(state);
             else panel::draw_status_card(state);
@@ -194,6 +197,39 @@ int main(int argc, char** argv) {
     ok &= render(out / "card-mapping.png", 1920, 1080, 1.0f, in_game(false, mapping));
     ok &= render(out / "panel-1440p.png", 2560, 1440, 1.0f, in_game(true, idle));
 
+    // The in-game menu: each page, with the keyboard and the controller, and the tip.
+    const auto page = [&](int index, bool pad) {
+        return [&, index, pad] {
+            Config c = default_config();
+            c.enabled = true;
+            menu::Menu m;
+            const auto tap = [&](bool menu::Input::*key) {
+                menu::Input input;
+                input.*key = true;
+                m.update(input, 0.02f, true, c);
+                m.update({}, 0.02f, true, c);
+            };
+            tap(&menu::Input::open_key);
+            for (int i = 0; i < index; ++i) tap(&menu::Input::down);
+            if (index >= 4) { tap(&menu::Input::select); tap(&menu::Input::down); }
+            auto view = m.view(c);
+            view.pad = pad;
+            menu_view::Animation menu_animation;
+            menu_animation.shown = 1.0f;
+            gauge::Animation animation;
+            animation.shown = 1.0f;
+            gauge::draw(states[1], c, animation);
+            menu_view::draw(view, menu_animation);
+        };
+    };
+    ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page(0, false));
+    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page(4, true));
+    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(5, true));
+    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(6, false));
+    ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
+        menu_view::draw_hint("Press F4, or hold RB + D-pad down, to set up Manual Transmission.", 1.0f);
+    });
+
     // Every Advanced section open, scrolled to the end.
     auto advanced = panel_state();
     advanced.scan_active = true;
@@ -202,7 +238,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 8; ++i) advanced.candidates.push_back({{false, 16, 0x60u + 4u * i, ValueType::F32}, 0.1 * i});
     advanced.freezes.push_back({{false, 16, 0xD4, ValueType::I32}, 2});
     ok &= render(out / "panel-advanced.png", 1920, 1080, 1.0f, [&] {
-        if (auto* window = ImGui::FindWindowByName("Manual Transmission  (F8 to close)")) {
+        if (auto* window = ImGui::FindWindowByName("Developer Panel")) {
             for (const char* name : {"Diagnostics", "Drivetrain fields", "Value scanner (manual mapping)",
                      "Frozen values (written every frame)"}) window->StateStorage.SetInt(window->GetID(name), 1);
             window->Scroll.y = window->ScrollMax.y;

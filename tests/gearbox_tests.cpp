@@ -194,7 +194,7 @@ TEST(auto_clutch_shifts_without_pedal_and_ramps_back) {
     box.reset();
     auto out = box.update(kDt, up(0.0f), at(5));
     CHECK_EQ(out.event, Event::Shifted);
-    CHECK_EQ(out.gear, 1);
+    CHECK_EQ(out.gear, 2);
     CHECK(out.engagement < 0.1f); // simulated clutch is down
     DriverInput throttle;
     throttle.throttle = 1.0f;
@@ -272,16 +272,18 @@ TEST(reverse_says_too_fast_instead_of_blaming_the_clutch) {
     CHECK_EQ(box.gear(), kReverse);
 }
 
-TEST(only_shifts_without_the_pedal_are_matched_automatically) {
+TEST(only_the_automatic_clutch_matches_the_revs) {
     GearboxConfig cfg;
     cfg.auto_clutch = true;
     Gearbox box(cfg);
     box.reset();
-    CHECK(!box.update(kDt, up(), at(10)).auto_shift);         // pedal used
-    CHECK(box.update(kDt, up(0.0f), at(10)).auto_shift);      // no pedal
-    CHECK(run_for(box, 1.0f, {}, at(20)).auto_shift);         // still matched once the clutch is back in
-    CHECK(!box.update(kDt, clutch_in(), at(20)).auto_shift);  // the player takes over
-    CHECK(!run_for(box, 0.5f, {}, at(20)).auto_shift);
+    CHECK(box.update(kDt, up(0.0f), at(30)).auto_shift);
+    CHECK(run_for(box, 1.0f, {}, at(30)).auto_shift);        // still matched once the clutch is back in
+    CHECK(box.update(kDt, clutch_in(), at(30)).auto_shift);  // the clutch button means nothing here
+    Gearbox manual;
+    manual.reset();
+    CHECK(!manual.update(kDt, up(), at(30)).auto_shift);
+    CHECK(!run_for(manual, 0.5f, {}, at(30)).auto_shift);
 }
 
 TEST(shift_just_after_letting_go_of_the_clutch_still_counts) {
@@ -318,4 +320,95 @@ TEST(simulated_engine_decides_when_it_stalls) {
     const auto out = box.update(kDt, {}, vehicle);
     CHECK_EQ(out.event, Event::Stalled);
     CHECK(!out.engine_on);
+}
+
+namespace {
+
+trans::GearboxConfig sequential() {
+    trans::GearboxConfig c;
+    c.auto_clutch = true;
+    return c;
+}
+
+trans::VehicleSnapshot rolling(float speed, float wheel_rpm) {
+    trans::VehicleSnapshot v;
+    v.speed = v.forward = speed;
+    v.wheel_rpm = wheel_rpm;
+    return v;
+}
+
+} // namespace
+
+TEST(sequential_waits_in_first_without_stalling_and_pulls_away_on_gas) {
+    trans::Gearbox box(sequential());
+    box.reset();
+    trans::GearboxOutput out;
+    for (int i = 0; i < 300; ++i) {
+        out = box.update(1.0f / 60.0f, {}, rolling(0.0f, 0.0f));
+        CHECK(out.event != trans::Event::Stalled);
+    }
+    CHECK_EQ(out.gear, 1);
+    CHECK(out.engine_on);
+    CHECK_NEAR(out.engagement, 0.0f, 1e-6f);
+    trans::DriverInput gas;
+    gas.throttle = 0.3f;
+    out = box.update(1.0f / 60.0f, gas, rolling(0.0f, 0.0f));
+    CHECK_NEAR(out.engagement, 1.0f, 1e-6f);
+    CHECK(!out.auto_shift); // the clutch slips it away instead of the game snapping it shut
+}
+
+TEST(sequential_shifts_through_the_box_without_the_clutch) {
+    trans::Gearbox box(sequential());
+    box.reset();
+    trans::DriverInput up, down;
+    up.throttle = 1.0f;
+    down.shift_down = true;
+    box.update(1.0f / 60.0f, up, rolling(5.0f, 0.5f));
+    up.shift_up = true;
+    CHECK_EQ(box.update(1.0f / 60.0f, up, rolling(12.0f, 0.6f)).gear, 2);
+    const auto out = box.update(1.0f / 60.0f, up, rolling(20.0f, 0.6f));
+    CHECK_EQ(out.gear, 3);
+    CHECK(out.auto_shift); // matched for the player
+    for (int gear : {2, 1, 0}) CHECK_EQ(box.update(1.0f / 60.0f, down, rolling(3.0f, 0.3f)).gear, gear);
+    CHECK_EQ(box.update(1.0f / 60.0f, down, rolling(0.0f, 0.0f)).gear, trans::kReverse);
+}
+
+TEST(sequential_brakes_to_a_stop_in_any_gear) {
+    trans::Gearbox box(sequential());
+    box.reset();
+    trans::DriverInput up;
+    up.shift_up = true;
+    up.throttle = 1.0f;
+    for (int i = 0; i < 3; ++i) box.update(1.0f / 60.0f, up, rolling(25.0f, 0.6f));
+    for (int i = 0; i < 300; ++i) {
+        const float left = 1.0f - static_cast<float>(i) / 300.0f;
+        const auto out = box.update(1.0f / 60.0f, {}, rolling(25.0f * left, 0.6f * left));
+        CHECK(out.engine_on);
+        CHECK(out.event != trans::Event::Stalled);
+    }
+}
+
+TEST(sequential_turned_on_at_speed_picks_a_fitting_gear) {
+    trans::Gearbox box(sequential());
+    box.reset();
+    CHECK(box.update(1.0f / 60.0f, {}, rolling(30.0f, -1.0f)).gear >= 4);
+}
+
+TEST(sequential_restarts_an_engine_that_had_stalled) {
+    trans::Gearbox box; // manual clutch
+    box.reset(false);
+    CHECK(!box.update(1.0f / 60.0f, {}, rolling(0.0f, 0.0f)).engine_on);
+    box.set_config(sequential());
+    const auto out = box.update(1.0f / 60.0f, {}, rolling(0.0f, 0.0f));
+    CHECK(out.event == trans::Event::Started);
+    CHECK(out.engine_on);
+}
+
+TEST(sequential_ignores_the_clutch_button) {
+    trans::Gearbox box(sequential());
+    box.reset();
+    trans::DriverInput in;
+    in.throttle = 1.0f;
+    in.clutch_pedal = 1.0f;
+    CHECK_NEAR(box.update(1.0f / 60.0f, in, rolling(10.0f, 0.5f)).engagement, 1.0f, 1e-6f);
 }

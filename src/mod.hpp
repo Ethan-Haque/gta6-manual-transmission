@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "core/field_spec.hpp"
+#include "menu/menu.hpp"
 #include "re/automap.hpp"
 #include "re/scanner.hpp"
 
@@ -32,6 +33,8 @@ struct HudState {
     bool shift_light{};
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
+    menu::View menu;
+    std::string hint;         // tip about the menu, empty for none
     std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
 };
 
@@ -71,7 +74,8 @@ struct DebugState {
     std::string test_status; // the recording or engine test in progress, empty when none
 };
 
-bool start();      // loads config, finds the game, installs the tick hook and overlay
+// Loads the settings, waits for the game and installs the hooks. `unload_event` ends the wait.
+bool start(void* unload_event);
 bool stop();       // undoes start(); false means the DLL must stay loaded
 
 HudState hud_state();

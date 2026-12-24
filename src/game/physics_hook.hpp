@@ -81,6 +81,8 @@ struct Control {
 };
 // Every tick. Expires after half a second without a refresh.
 void set_control(const Control& control) noexcept;
+// Instead of set_control while the game is paused: the car resumes with the clutch as it was.
+void keep_control() noexcept;
 Engine engine() noexcept;
 [[nodiscard]] bool drive_input_installed() noexcept;
 [[nodiscard]] bool engine_sound_installed() noexcept; // coast_sound works

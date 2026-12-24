@@ -10,7 +10,7 @@ constexpr int kMaxGears = 10;
 
 struct GearboxConfig {
     int top_gear = 6;                    // used when the game does not report one
-    bool auto_clutch = false;            // shifts do not need the clutch pedal
+    bool auto_clutch = false;            // a sequential box: no clutch pedal, and the engine never stalls
     bool stalling = true;
     float clutch_shift_threshold = 0.6f; // pedal travel needed to change gear
     float stall_engagement = 0.75f;      // clutch engagement at which the engine is coupled to the wheels
@@ -56,6 +56,9 @@ struct GearboxOutput {
     Event event{Event::None};
 };
 
+// With auto_clutch: gas above this closes the clutch, and pulling away is helped from here on.
+constexpr float kAutoClutchThrottle = 0.03f;
+
 class Gearbox {
 public:
     explicit Gearbox(GearboxConfig config = {}) : config_(config) {}
@@ -83,6 +86,8 @@ private:
     bool stalled_{};
     float lug_timer_{};
     float auto_clutch_timer_{};
+    bool auto_open_{};          // auto_clutch holds the clutch open: standing or crawling without gas
+    bool fresh_{};              // no update since reset
     float since_clutch_{99.0f}; // seconds since the clutch was last pressed far enough to shift
     bool auto_shift_{};
     float top_speed_{-1.0f};

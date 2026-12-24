@@ -19,6 +19,9 @@ struct Fonts {
     ImFont* speed{};   // HUD
     ImFont* label{};   // HUD
     ImFont* notice{};  // HUD
+    ImFont* menu_title{};
+    ImFont* menu{};
+    ImFont* menu_small{};
 };
 [[nodiscard]] const Fonts& fonts() noexcept;
 

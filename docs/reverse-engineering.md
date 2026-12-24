@@ -1,16 +1,17 @@
 # Mapping the drivetrain fields
 
-The mod shifts gears by writing the game's own gearbox fields every frame. Nobody has
-published where GTA 6 keeps them yet, so you find them once with the built-in scanner and
-the mod saves them to `mt.ini`. Until the **gear** field is mapped, manual mode stays off
-and the HUD says `not mapped: F8`.
+The mod shifts gears by writing the game's own gearbox fields every frame. The fields for Scarlett
+1.0.2.1 are built in, so players need none of this. After a game update they may have moved: set
+`developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer Panel**. It needs the
+mouse (VODKA's F6 frees the cursor). What you find is saved to `mt.ini`. Without the **gear** field
+manual mode does nothing and the gauge says `NOT SET UP`.
 
 Everything here happens in game, with the DLL injected. Use a normal road car (not a bike)
 with an automatic gearbox and 5 or more gears.
 
 ## Easiest: auto-map
 
-F8, then **Auto-map**, then **Start**. Close the panel and follow the on-screen checklist:
+In the developer panel: **Start auto-map**. Close the panel from the menu and follow the on-screen checklist:
 idle a few seconds, drive up through 3+ gears, stop, and go again. (No need to rev in place:
 brake + throttle is a burnout in GTA 6.)
 The mapper records every byte and float of the car about 30 times a second and keeps:
@@ -39,9 +40,7 @@ are written as `e+0xOFFSET:type` (entity) or `cN+0xOFFSET:type` (component N).
 Filters compare the new copy against the previous one:
 `Changed`, `Unchanged`, `Increased`, `Decreased`, `Equal a`, `Between a..b`.
 
-Press **F8** to open the panel. By default it is mouse-only and the game keeps the keyboard,
-so you can drive with the panel open. If the game locks the mouse, set
-`panel_takes_focus = true` in `mt.ini` and press **Reload mt.ini**.
+The panel is worked with the mouse only and the game keeps the keyboard, so you can drive with it open.
 
 ## 1. Gear (required)
 
@@ -155,3 +154,10 @@ Notes for 1.0.2.1: auto-map found these in 80 s (gear score 0.80, 38 changes, to
 Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 writes to their
 low byte work the same. `GET_PED_IN_VEHICLE_SEAT` returns no ped for any seat in this build,
 so the mod treats the player in a car as its driver.
+
+## Menus
+
+No native for the pause menu is known in this build. While the pause menu is open the script update and
+the pad reads go on, but no vehicle's clutch step (`0x519D530`) runs, so that is how the mod tells
+(`src/game/pause_gate.hpp`). In a frame hitch the scripts stand still too. The clutch step runs only while
+some vehicle is simulated: on foot with no traffic near, the world looks paused.

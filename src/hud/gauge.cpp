@@ -78,15 +78,20 @@ void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, 
 
 } // namespace
 
-void draw(const mod::HudState& hud, const Config& config, Animation& animation) {
-    if (!hud.visible) { animation.rpm = -1.0f; return; }
+bool draw(const mod::HudState& current, const Config& config, Animation& animation) {
     const auto& io = ImGui::GetIO();
+    // Gone at once when a menu opens, back a little slower.
+    animation.shown = std::clamp(animation.shown + (current.visible ? io.DeltaTime / 0.25f : -io.DeltaTime / 0.1f), 0.0f, 1.0f);
+    if (current.visible) animation.last = current;
+    else if (animation.shown <= 0.0f) { animation.rpm = -1.0f; return false; }
+    const auto& hud = animation.last;
     const ImVec2 screen = io.DisplaySize;
     const float s = theme::hud_scale(screen.y, config.hud.scale);
     const float size = kRadius * 2.0f * s;
     const ImVec2 c{std::max(0.0f, std::min(screen.x * config.hud.x, screen.x - size)) + size * 0.5f,
                    std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + size * 0.5f};
     auto* draw = ImGui::GetForegroundDrawList();
+    const int first_vertex = draw->VtxBuffer.Size;
     const auto& fonts = theme::fonts();
 
     const float target = std::clamp(hud.rpm, 0.0f, 1.0f);
@@ -125,14 +130,18 @@ void draw(const mod::HudState& hud, const Config& config, Animation& animation) 
     text_centred(draw, fonts.gear, {c.x, c.y - 8.0f * s}, fade(live, alpha), trans::gear_label(hud.gear));
 
     char text[32];
-    std::snprintf(text, sizeof(text), "%.0f", hud.speed * 3.6f);
+    std::snprintf(text, sizeof(text), "%.0f", hud.speed * (config.hud.mph ? 2.236936f : 3.6f));
     text_centred(draw, fonts.speed, {c.x, c.y + 51.0f * s}, theme::kWhite, text);
     const ImVec2 status{c.x, c.y + 75.0f * s};
-    if (!hud.drivetrain_mapped) text_centred(draw, fonts.label, status, theme::kWhite, "F8 to set up");
+    if (!hud.drivetrain_mapped) text_centred(draw, fonts.label, status, theme::kWhite, "NOT SET UP");
     else if (hud.stalled) text_centred(draw, fonts.label, status, theme::kRed, "STALLED");
-    else text_centred(draw, fonts.label, status, theme::kGrey, "km/h");
+    else text_centred(draw, fonts.label, status, theme::kGrey, config.hud.mph ? "mph" : "km/h");
 
     draw_notice(draw, hud, c, s, screen);
+
+    if (animation.shown < 1.0f)
+        for (int i = first_vertex; i < draw->VtxBuffer.Size; ++i) draw->VtxBuffer[i].col = fade(draw->VtxBuffer[i].col, animation.shown);
+    return true;
 }
 
 } // namespace gauge

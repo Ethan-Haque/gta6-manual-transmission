@@ -3,6 +3,7 @@
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "game/game_state.hpp"
 
 #include <Windows.h>
 #include <Xinput.h>
@@ -76,6 +77,7 @@ std::atomic<float> g_speed{};
 std::atomic<float> g_forward{};
 std::atomic<bool> g_burnout{}, g_free_engine{}, g_free_roll{};
 std::atomic<std::uint32_t> g_hidden_buttons{};
+std::atomic<std::uint32_t> g_captured_buttons{};
 std::atomic<bool> g_hide_left{}, g_hide_right{};
 std::atomic<bool> g_handbrake{};
 std::atomic<float> g_held_brake{};
@@ -129,7 +131,11 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
         g_raw_tick.store(GetTickCount64(), std::memory_order_release);
 
-        if (g_override.load(std::memory_order_acquire)) {
+        // In the pause menu every button and pedal is the game's.
+        const bool paused = game_state::paused();
+        if (!paused) state->buttons &= ~g_captured_buttons.load(std::memory_order_relaxed);
+        if (paused) {
+        } else if (g_override.load(std::memory_order_acquire)) {
             state->right_trigger = g_override_throttle.load(std::memory_order_relaxed);
             state->left_trigger = 0.0f;
         } else if (g_routing.load(std::memory_order_acquire)) {
@@ -245,6 +251,7 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
 bool uninstall() {
     g_routing.store(false, std::memory_order_release);
     g_override.store(false, std::memory_order_release);
+    g_captured_buttons.store(0, std::memory_order_relaxed);
     if (!g_slot) return true;
     auto* const original = reinterpret_cast<void*>(g_original.load(std::memory_order_acquire));
     InterlockedExchangePointer(const_cast<void**>(&g_stub->target), original);
@@ -287,6 +294,10 @@ void set_routing(bool active, const trans::PedalContext& context, std::uint16_t 
         g_handbrake.store(false, std::memory_order_relaxed);
         g_held_brake.store(0.0f, std::memory_order_relaxed);
     }
+}
+
+void set_captured(std::uint16_t xinput_buttons) noexcept {
+    g_captured_buttons.store(to_gameinput(xinput_buttons), std::memory_order_relaxed);
 }
 
 void set_override(bool active, float throttle) noexcept {

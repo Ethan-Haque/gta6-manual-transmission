@@ -19,6 +19,8 @@ struct Bindings {
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;
     std::vector<keys::Binding> toggle_panel;
+    std::vector<keys::Binding> open_menu;     // any of them
+    std::vector<keys::Binding> open_menu_pad; // all of them together, buttons only
 };
 
 // How to stop the engine driving the wheels in neutral or with the clutch in.
@@ -31,10 +33,11 @@ struct Bindings {
 enum class DriveCut { Auto, Physics, Input, Clutch, Throttle, Power, None };
 const char* drive_cut_name(DriveCut mode);
 
-// Where each drivetrain value lives. Empty until found with the debug panel's scanner.
+// Where each drivetrain value lives. Defaults are for Scarlett 1.0.2.1; the developer panel finds them
+// in other builds.
 struct DrivetrainLayout {
-    std::optional<FieldSpec> gear;
-    std::optional<FieldSpec> next_gear;
+    std::optional<FieldSpec> gear = FieldSpec{false, 16, 0xE0, ValueType::U8};
+    std::optional<FieldSpec> next_gear = FieldSpec{false, 16, 0xDC, ValueType::U8};
     std::optional<FieldSpec> rpm;
     std::optional<FieldSpec> clutch;
     std::optional<FieldSpec> top_gear;
@@ -79,6 +82,15 @@ struct NativeHashes {
     std::uint64_t set_velocity = 0x91692E90E3664484;      // SET_ENTITY_VELOCITY(entity, Vector3)
     std::uint64_t in_air = 0xB68DFF497791C813;            // IS_ENTITY_IN_AIR(entity)
     std::uint64_t set_burnout = 0x59D3075D3CDA5945;       // SET_VEHICLE_BURNOUT(veh, bool)
+    // From the VISE project's disassembly of 1.0.2.1.
+    std::uint64_t screen_faded_out = 0x20D007B80AB8D37F;  // IS_SCREEN_FADED_OUT()
+    std::uint64_t player_dead = 0x98670C68D163C034;       // IS_PLAYER_DEAD(player index)
+    // Named by VISE only; their arguments were read from the game's code.
+    std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
+    std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
+    std::uint64_t phone_state = 0xA0567FFC02A30D36;       // _GET_MOBILE_PHONE_STATE_FOR_PED(ped)
+    std::uint64_t cutscene_playing = 0x5729033625EDA6F2;  // _IS_CUTSCENE_PLAYING()
+    std::uint64_t player_control = 0xBF3072E0CFFAE89E;    // IS_PLAYER_CONTROL_ON(player index)
 };
 
 struct HudConfig {
@@ -86,10 +98,14 @@ struct HudConfig {
     float x = 0.86f;   // fraction of the game window, top-left of the HUD box
     float y = 0.78f;
     float scale = 1.0f;
+    bool mph = false;
+    float hdr_nits = 150.0f; // brightness of white on an HDR display
 };
 
 struct Config {
-    bool enabled_on_start = true;
+    bool enabled = false;          // manual mode, as last set in the menu
+    bool menu_hint_shown = false;  // the player was told how to open the menu
+    bool developer_tools = false;  // adds the mapping and diagnostics panel to the menu
     bool use_controller = true;
     bool direct_clutch = true; // [engine] the pedal is the clutch; false: the game may slip it further
     bool slip_clutch = true;   // [engine] the clutch slips until the revs meet, instead of snapping
@@ -108,7 +124,6 @@ struct Config {
     bool key_throttle_ramp = true; // [engine] ease a throttle key in and out
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
-    bool panel_takes_focus = false;  // false: the F8 panel is mouse-only and the game keeps focus
     Bindings bindings;
     trans::GearboxConfig gearbox;
     DrivetrainLayout drivetrain;

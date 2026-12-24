@@ -242,3 +242,29 @@ TEST(launch_survives_bad_numbers) {
         CHECK(out.engagement >= 0.0f);
     }
 }
+
+TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
+    const auto dies = [](bool assist) {
+        trans::LaunchEngine engine;
+        trans::LaunchConfig config;
+        config.assist = assist;
+        trans::LaunchInput in;
+        in.engagement = 1.0f;
+        in.throttle = 0.4f;
+        in.engine_rpm = 900.0f;
+        in.idle_rpm = 850.0f;
+        in.max_rpm = 5200.0f;
+        in.engine_torque = 150.0f;
+        in.peak_torque = 386.0f;
+        in.dt = 1.0f / 120.0f;
+        for (int i = 0; i < 240; ++i) {
+            const auto out = engine.update(in, config);
+            if (out.died) return true;
+            if (!out.active) return false;
+            in.wheel_rpm += out.engagement * 4.0f; // the car picks up speed
+        }
+        return false;
+    };
+    CHECK(dies(false));
+    CHECK(!dies(true));
+}

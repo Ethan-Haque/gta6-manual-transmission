@@ -4,11 +4,6 @@ A single-player manual gearbox mod for GTA 6 running on PC under the VODKA runne
 sequential shifting with neutral and reverse, a clutch, stalling and restarting, a gear/RPM HUD,
 and keyboard + Xbox (XInput) controller support.
 
-> **First run:** GTA 6's gearbox fields (gear, RPM, clutch) aren't public yet, so the mod
-> learns them. Press **F8**, then **Start auto-map**, close the panel and drive normally for about a
-> minute. When the checklist turns green, press **F8**, then **Apply**. Manual scanning is the
-> fallback: [docs/reverse-engineering.md](docs/reverse-engineering.md).
-
 Supports the **Scarlett 1.0.2.1** image under VODKA, the same build as
 [GTA6Master](https://github.com/dliedke/gta6master-vodka). The two can run together.
 
@@ -27,15 +22,22 @@ The output is in `build/Release/`: `gta6_mt.dll` and `mt-inject.exe` (keep them 
 
 ## Use
 
-1. Run the game in **windowed or borderless** mode. The HUD is a separate overlay window and
-   can't draw over exclusive fullscreen.
-2. Once you're in game: `mt-inject` (or `mt-inject attach <pid>`, see `mt-inject list`).
-   It targets `vodka.exe`, not the launcher.
-3. First run only: **F8**, then **Start auto-map**, drive, then **Apply** (see above).
-4. Drive. **F9** turns manual mode on and off.
-5. To unload: `mt-inject detach`.
+1. Close the game and run `cmake --build build --config Release --target install_mod`, or copy
+   `gta6_mt.dll` into the `mods` folder beside `vodka.exe` yourself. VODKA loads it with the game.
+2. Get in a car and press **F4**, or hold **RB + D-pad down** on a controller.
+3. Set **Manual Transmission** to On. It stays on until you turn it off.
+
+The menu also has the clutch, stalling, driving feel and gauge settings. Changes work at once and
+are saved. Arrows, Enter and Backspace work it on the keyboard; D-pad, A and B on a controller.
+
+The gauge and menu are part of the game's own picture. In the pause menu, the map, loading screens
+and fades they disappear, and all buttons go back to the game.
+
+For development, `mt-inject` loads the DLL into a running game and `mt-inject detach` unloads it.
 
 Settings and logs: `%LOCALAPPDATA%\gta6-mt\mt.ini` and `mt.log`.
+
+Not tested: HDR and NVIDIA DLSS frame generation.
 
 ### Default controls
 
@@ -46,15 +48,19 @@ Settings and logs: `%LOCALAPPDATA%\gta6-mt\mt.ini` and `mt.log`.
 | Clutch (hold) | Z | LB |
 | Neutral | N | — |
 | Start engine | X | D-pad right |
-| Manual mode on/off | F9 | — |
-| Setup panel | F8 | — |
+| Open the menu | F4 | RB + D-pad down (hold) |
 
-All rebindable in `[controls]`. A button can also be a trigger (`PAD_LT`) for an analog
+All rebindable in `[controls]`. `toggle_mod` can hold a key that switches manual mode directly; it is
+empty by default. A button can also be a trigger (`PAD_LT`) for an analog
 clutch. The game still sees the buttons you press, so pick ones it doesn't use while driving.
 
 ### How it drives
 
-- Shifting into a gear needs the clutch, unless `auto_clutch = true`. Dropping into neutral
+- With **Clutch: Automatic** (`auto_clutch = true`) it is a sequential box: you only shift. The engine never
+  stalls, the car waits in gear until you give gas, and LB and D-pad right stay the game's. The rest of this
+  list is about the manual clutch.
+- With the phone out all buttons are the phone's, and the gear stays as it is.
+- Shifting into a gear needs the clutch. Dropping into neutral
   doesn't. Reverse goes in below about 16 km/h (`reverse_max_speed`), also while still rolling forwards.
 - Pulling away, the clutch loads the engine as in a real car. Let it out without gas and the car
   lurches, the revs drop and the engine **stalls**. With gas, the pull follows the pedal; rev first for
@@ -78,7 +84,7 @@ clutch. The game still sees the buttons you press, so pick ones it doesn't use w
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and
   `rev_fall_time` in `[engine]` set how fast. The engine sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the
-  game's own sound. All of this can be tuned live under **Feel** in the F8 panel.
+  game's own sound. All of this can be tuned live under **Driving Feel** in the menu.
 - Neutral is a forward gear with the clutch held open, the usual approach for RAGE games.
   It needs the `clutch` field mapped.
 
@@ -93,9 +99,13 @@ src/game/natives.*      native calls by hash + per-frame game-thread hook
 src/game/entity.*       vehicle resolver and ECS component lookup
 src/game/drivetrain.*   read/write mapped fields, memory snapshots
 src/input/*             keyboard + XInput, edge detection, clutch ramp
-src/hud/overlay.*       transparent D3D11/ImGui overlay window and its thread
+src/game/game_state.*   in the world or in a menu (physics stand still while paused)
+src/menu/menu.*         the in-game menu: pages, navigation (pure, unit tested)
+src/hud/renderer_dx12.* draws ImGui into the game's frame by hooking Present
+src/hud/overlay.*       what is drawn: gauge, menu, tip, developer panel
+src/hud/menu_view.*     look of the in-game menu
 src/hud/gauge.*         driving HUD: tachometer, gear, speed, clutch, notices
-src/hud/panel.*         F8 setup panel and auto-map checklist
+src/hud/panel.*         developer panel: auto-map, scanner, recordings (developer_tools in mt.ini)
 src/hud/theme.*         shared colours, fonts and ImGui style
 tools/hud_preview.cpp   renders the HUD and panel to PNG without the game (dev only)
 src/mod.*               glue: tick, commands, published state

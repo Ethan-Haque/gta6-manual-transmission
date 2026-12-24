@@ -84,7 +84,9 @@ TEST(config_defaults_survive_a_round_trip) {
     c.drivetrain.rpm = parse_field_spec("e+0x8D4:f32");
     c.drivetrain.gear_copies = {*parse_field_spec("e+0x50:u8"), *parse_field_spec("c2+0x8:i32")};
     c.game.vehicle_resolver_rva = 0x1234;
-    c.panel_takes_focus = true;
+    c.enabled = true;
+    c.developer_tools = true;
+    c.hud.mph = true;
     std::vector<std::string> warnings;
     const Config back = parse_config(serialize_config(c), &warnings);
     CHECK(warnings.empty());
@@ -97,7 +99,31 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK_EQ(back.game.vehicle_resolver_rva, 0x1234u);
     CHECK_EQ(back.natives.set_engine_on, 0x3465D18749B305EBull);
     CHECK(back.bindings.clutch == c.bindings.clutch);
-    CHECK(back.panel_takes_focus);
+    CHECK(back.enabled);
+    CHECK(back.developer_tools);
+    CHECK(back.hud.mph);
+    CHECK(back.bindings.open_menu == c.bindings.open_menu);
+    CHECK(back.bindings.open_menu_pad == c.bindings.open_menu_pad);
+}
+
+TEST(settings_from_before_the_menu_are_moved_over) {
+    const auto old = parse_config("[general]\nenabled_on_start = true\n[controls]\ntoggle_mod = F9\ntoggle_panel = F8\n"
+                                  "[drivetrain]\ngear = \n", nullptr);
+    CHECK(old.enabled);
+    CHECK(old.bindings.toggle_mod.empty());
+    CHECK(old.bindings.toggle_panel.empty());
+    CHECK(!old.bindings.open_menu.empty());
+    CHECK(old.drivetrain.gear.has_value()); // never mapped: the known field for this build
+    const auto own = parse_config("[controls]\ntoggle_mod = F2\n", nullptr);
+    CHECK_EQ(own.bindings.toggle_mod.size(), 1u);
+    const auto chosen = parse_config("[controls]\ntoggle_mod = F9\nopen_menu = F4\n", nullptr);
+    CHECK_EQ(chosen.bindings.toggle_mod.size(), 1u); // set after the move: the player's own choice
+}
+
+TEST(a_cleared_field_stays_cleared) {
+    Config c = default_config();
+    c.drivetrain.gear.reset();
+    CHECK(!parse_config(serialize_config(c), nullptr).drivetrain.gear.has_value());
 }
 
 TEST(config_reports_bad_entries_and_keeps_defaults) {

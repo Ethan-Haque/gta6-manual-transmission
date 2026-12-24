@@ -134,7 +134,7 @@ void draw_automap(const mod::DebugState& state) {
     heading("Auto-map");
     if (!state.automap_active) {
         note("Finds gear, RPM and clutch by watching the car while you drive on the game's automatic box. "
-             "Get in a car, click Start, close this panel (F8) and follow the checklist. Takes about a minute.");
+             "Get in a car, click Start, close this panel from the menu and follow the checklist. Takes about a minute.");
         if (!state.vehicle_object) ImGui::TextUnformatted("Get in a car as the driver first.");
         if (primary_button("Start auto-map")) mod::automap_start();
         return;
@@ -321,7 +321,7 @@ void draw(const mod::DebugState& state) {
     placed_scale = scaled(1);
     ImGui::SetNextWindowSize({scaled(820), scaled(780)}, when);
     ImGui::SetNextWindowPos({scaled(40), scaled(40)}, when);
-    if (!ImGui::Begin("Manual Transmission  (F8 to close)", nullptr, ImGuiWindowFlags_NoCollapse)) {
+    if (!ImGui::Begin("Developer Panel", nullptr, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }
@@ -348,7 +348,7 @@ void draw_status_card(const mod::DebugState& state) {
         ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
     if (state.automap_active) {
         ImGui::PushFont(theme::fonts().heading);
-        ImGui::TextUnformatted(state.automap.ready_to_apply ? "Ready: press F8 and click Apply" : "Auto-mapping: drive normally");
+        ImGui::TextUnformatted(state.automap.ready_to_apply ? "Ready: open the developer panel and click Apply" : "Auto-mapping: drive normally");
         ImGui::PopFont();
         draw_checklist(state.automap);
     }

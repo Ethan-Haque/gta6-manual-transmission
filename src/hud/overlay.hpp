@@ -1,14 +1,13 @@
 #pragma once
 
-// A transparent, click-through, topmost window kept over the game window, drawn with its own
-// D3D11 device and Dear ImGui. It never touches VODKA's renderer. Needs the game in windowed
-// or borderless mode. Shows the gear HUD, and the setup panel (F8) that becomes interactive.
+// What the mod draws in the game's frame: the gauge, the in-game menu, tips, and the developer
+// panel. Runs on whichever thread presents the frame.
 namespace overlay {
 
-bool start();
-void stop();
+bool start(); // once the game runs, see renderer::install
+bool stop();  // false: keep the DLL loaded
 
 [[nodiscard]] bool panel_open() noexcept;
-void set_panel_open(bool open) noexcept;
+void toggle_panel() noexcept;
 
 } // namespace overlay
