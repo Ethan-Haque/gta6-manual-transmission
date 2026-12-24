@@ -1,14 +1,16 @@
 #pragma once
 
 #include "config.hpp"
+#include "dev_state.hpp"
 
 #include <cstdint>
-#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 // The in-game menu: its pages, and moving through them. Pure logic, unit tested; hud/menu_view.cpp
-// draws it. Runs on the game thread and changes the settings directly.
+// draws it. Runs on the game thread and changes the settings directly; the developer pages
+// (dev_pages.cpp) show a DebugState and answer with a DevAction for the mod to carry out.
 namespace menu {
 
 // XINPUT_GAMEPAD_* masks of the buttons the menu uses.
@@ -23,6 +25,33 @@ struct Input {
     bool up{}, down{}, left{}, right{}, select{}, back{}; // keys
     std::uint16_t pad{};                                  // buttons, before the mod hides any
     std::uint16_t open_combo{};                           // buttons that open the menu together, 0 for none
+    bool open_dev_key{};                                  // these two open the developer pages
+    std::uint16_t open_dev_combo{};
+};
+
+struct DevAction {
+    enum class Kind { AutomapStart, AutomapApply, AutomapStop, EngineTest, Record, StopTest, AssignField, ClearField,
+        ScanStart, ScanFilter, ScanClear, Freeze, Unfreeze, ReloadSettings };
+    Kind kind{};
+    mod::Field field{};                          // AssignField, ClearField
+    FieldSpec spec;                              // AssignField, Freeze, Unfreeze
+    ValueType type{ValueType::F32};              // ScanStart
+    re::Filter filter{};                         // ScanFilter
+    double a{}, b{};                             // ScanFilter; the value of Freeze is a
+};
+
+// What the scanner's pages are set to.
+struct ScanSettings {
+    ValueType type{ValueType::F32};
+    double a{1.0}, b{};
+    int step{3};          // index of how much left and right change a value: 1
+};
+
+struct Place {
+    int page{};
+    int cursor{};
+    int field{};          // for the page of one field
+    FieldSpec spec;       // for the page of one candidate
 };
 
 struct Row {
@@ -48,24 +77,32 @@ class Menu {
 public:
     struct Result {
         bool changed{};       // a setting changed
-        bool toggle_panel{};  // the developer panel was picked
+        std::optional<DevAction> action; // picked on a developer page
     };
     // `allowed`: the player is in the world. Opens, moves and closes the menu.
-    Result update(const Input& input, float dt, bool allowed, Config& config);
+    Result update(const Input& input, float dt, bool allowed, Config& config, const mod::DebugState& state = {});
     void close();
     [[nodiscard]] bool is_open() const noexcept { return !stack_.empty(); }
-    [[nodiscard]] View view(const Config& config) const;
+    [[nodiscard]] View view(const Config& config, const mod::DebugState& state = {}) const;
+    // A page with live values of scan candidates is open.
+    [[nodiscard]] bool shows_candidates() const noexcept;
     // Pad buttons that belong to the menu now: neither the game nor the gearbox may see them. A
     // button stays captured until it is let go, so the press that closes the menu does nothing else.
     [[nodiscard]] std::uint16_t captured() const noexcept { return captured_; }
 
 private:
-    struct Place { int page; int cursor; };
+    // Buttons held together for a moment; true once per hold.
+    struct Combo {
+        float time{};
+        bool held{}, done{};
+        bool update(std::uint16_t pad, std::uint16_t buttons, float dt);
+    };
     std::vector<Place> stack_;
+    ScanSettings scan_;
+    Combo open_combo_, dev_combo_;
     std::uint16_t held_{};       // logical buttons of the last update
     std::uint16_t captured_{};
-    bool open_key_held_{}, combo_done_{}, pad_mode_{};
-    float combo_time_{};
+    bool open_key_held_{}, dev_key_held_{}, pad_mode_{};
     float repeat_{};
 };
 

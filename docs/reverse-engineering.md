@@ -2,8 +2,8 @@
 
 The mod shifts gears by writing the game's own gearbox fields every frame. The fields for Scarlett
 1.0.2.1 are built in, so players need none of this. After a game update they may have moved: set
-`developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer Panel**. It needs the
-mouse (VODKA's F6 frees the cursor). What you find is saved to `mt.ini`. Without the **gear** field
+`developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer**, or hold
+RB + D-pad up. What you find is saved to `mt.ini`. Without the **gear** field
 manual mode does nothing and the gauge says `NOT SET UP`.
 
 Everything here happens in game, with the DLL injected. Use a normal road car (not a bike)
@@ -11,7 +11,7 @@ with an automatic gearbox and 5 or more gears.
 
 ## Easiest: auto-map
 
-In the developer panel: **Start auto-map**. Close the panel from the menu and follow the on-screen checklist:
+**Developer > Auto-Map > Start**. The menu closes; follow the on-screen checklist:
 idle a few seconds, drive up through 3+ gears, stop, and go again. (No need to rev in place:
 brake + throttle is a burnout in GTA 6.)
 The mapper records every byte and float of the car about 30 times a second and keeps:
@@ -25,7 +25,7 @@ The mapper records every byte and float of the car about 30 times a second and k
   clutch field is found
 - **clutch**: a float that stays ≥0.95 while driving and dips around gear changes
 
-**Apply** saves them to `mt.ini`. If shifting then misbehaves, use the manual steps below to
+**Apply** on the same page saves them to `mt.ini`. If shifting then misbehaves, use the manual steps below to
 check or replace a field. The throttle the mapper sees comes from the `throttle` bindings
 (W / RT by default), so keep those matched to your in-game throttle.
 
@@ -38,21 +38,22 @@ example). The gearbox lives in one of these components, or in the entity object.
 are written as `e+0xOFFSET:type` (entity) or `cN+0xOFFSET:type` (component N).
 
 Filters compare the new copy against the previous one:
-`Changed`, `Unchanged`, `Increased`, `Decreased`, `Equal a`, `Between a..b`.
+`Changed`, `Unchanged`, `Increased`, `Decreased`, `Equal to A`, `Between A and B`. **Step** sets how much left and right
+change A, B and a frozen value.
 
-The panel is worked with the mouse only and the game keeps the keyboard, so you can drive with it open.
+You can drive with the menu open: only the D-pad, A, B, X and Y (or the arrow keys) belong to it.
 
 ## 1. Gear (required)
 
 1. Stop the car. Type `u8`, then **New scan**.
-2. Stopped in 1st: `a = 1`, then **Equal a**.
-3. Drive until the automatic shifts to 2nd and hold that speed. `a = 2`, then **Equal a**.
-4. Go up to 3rd, then **Equal a** with `a = 3`. Brake back to 1st, then **Equal a** with `a = 1`.
+2. Stopped in 1st: `A = 1`, then **Equal to A**.
+3. Drive until the automatic shifts to 2nd and hold that speed. `A = 2`, then **Equal to A**.
+4. Go up to 3rd, then **Equal to A** with `A = 3`. Brake back to 1st, then **Equal to A** with `A = 1`.
 5. If it narrows to nothing, start again with `i8` or `i32`. RAGE titles have also
    stored reverse as 0, so a gear byte can read 0 while reversing.
 6. Check a candidate: **Freeze** it at 2 and pull away. If the car stays in 2nd
    (slow launch, RPM pinned), that's the gear. Unfreeze it.
-7. Click **gear** on the row. It's saved to `mt.ini` straight away.
+7. Open the candidate and pick **Use as Gear**. It's saved to `mt.ini` straight away.
 
 Usually there is a second byte next to it with the same value, which changes a moment
 *before* the gear does, while a shift is in progress: **next_gear**. If two candidates stay
@@ -65,21 +66,21 @@ the automatic box can still try to shift between frames.
 1. Stop the car in neutral or park. Type `f32`, then **New scan**.
 2. Rev the engine (throttle while braking), then **Increased**. Let go, then **Decreased**.
    Repeat 3–4 times.
-3. Idle: **Between** with `a = 0.1`, `b = 0.35` (RAGE idle is about 0.2 of redline).
-4. Click **rpm**. If the value goes past 1 (real RPM, such as 800–7000), set
+3. Idle: **Between** with `A = 0.1`, `B = 0.35` (RAGE idle is about 0.2 of redline).
+4. Open it and pick **Use as RPM**. If the value goes past 1 (real RPM, such as 800–7000), set
    `rpm_scale = 1/redline`, for example `0.000143` for 7000 RPM.
 
 ## 3. Clutch (recommended: needed for neutral and clutch control)
 
 The automatic box opens the clutch briefly on every shift.
-1. Cruise in gear: type `f32`, then **New scan**, then **Between** with `a = 0.95`, `b = 1.0`.
+1. Cruise in gear: type `f32`, then **New scan**, then **Between** with `A = 0.95`, `B = 1.0`.
 2. Keep cruising: **Unchanged** a few times.
 3. Take candidates you're unsure of to the Freeze test. Freeze at 0: throttle revs the engine
-   but the car coasts. That's the clutch. Click **clutch**.
+   but the car coasts. That's the clutch. Open the candidate and pick **Use as Clutch**.
 
 ## 4. Top gear (optional)
 
-Constant for each car. Type `u8`, **New scan**, then **Equal a** with the car's gear count.
+Constant for each car. Type `u8`, **New scan**, then **Equal to A** with the car's gear count.
 Switch to a car with a different count (**New scan** again, since regions reset when you change
 vehicle). This is the least important field. Without it, `default_top_gear` is used.
 

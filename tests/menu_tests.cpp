@@ -161,13 +161,187 @@ TEST(menu_by_keyboard_leaves_driving_keys_alone) {
     CHECK(m.captured() & menu::kDown); // arrows would open the phone
 }
 
-TEST(menu_shows_the_developer_panel_only_when_asked) {
+namespace {
+
+using Kind = menu::DevAction::Kind;
+
+Config dev_config() { Config c = default_config(); c.developer_tools = true; return c; }
+
+Input dev_combo() { Input i; i.pad = kRb | menu::kUp; i.open_dev_combo = kRb | menu::kUp; return i; }
+
+Menu::Result tap(Menu& m, Config& c, const mod::DebugState& s, bool Input::*held) {
+    const auto r = m.update(key(held), kFrame, true, c, s);
+    m.update({}, kFrame, true, c, s);
+    return r;
+}
+
+// Moves to the row with this label; false when the page has none.
+bool go(Menu& m, Config& c, const mod::DebugState& s, const char* label) {
+    for (std::size_t i = 0; i < m.view(c, s).rows.size(); ++i) {
+        const auto v = m.view(c, s);
+        if (v.rows[static_cast<std::size_t>(v.cursor)].label == label) return true;
+        tap(m, c, s, &Input::down);
+    }
+    return false;
+}
+
+Menu::Result pick(Menu& m, Config& c, const mod::DebugState& s, const char* label) {
+    CHECK(go(m, c, s, label));
+    return tap(m, c, s, &Input::select);
+}
+
+Menu dev_opened(Config& c, const mod::DebugState& s) {
+    Menu m;
+    tap(m, c, s, &Input::open_dev_key);
+    return m;
+}
+
+mod::DebugState in_car() { mod::DebugState s; s.vehicle_object = 0x1000; return s; }
+
+bool is(const Menu::Result& r, Kind kind) { return r.action && r.action->kind == kind; }
+
+} // namespace
+
+TEST(menu_shows_the_developer_pages_only_when_asked) {
     Config c = default_config();
     const auto rows = opened(c).view(c).rows.size();
+    Menu closed;
+    for (int i = 0; i < 30; ++i) closed.update(dev_combo(), kFrame, true, c);
+    CHECK(!closed.is_open());
+    CHECK_EQ(closed.captured(), 0); // the game's own buttons
+    tap(closed, c, key(&Input::open_dev_key));
+    CHECK(!closed.is_open());
+
     c.developer_tools = true;
     Menu m = opened(c);
     CHECK_EQ(m.view(c).rows.size(), rows + 1);
     tap(m, c, key(&Input::up));
-    CHECK(tap(m, c, key(&Input::select)).toggle_panel);
+    tap(m, c, key(&Input::select));
+    CHECK(m.view(c).title == "Developer");
+    c.developer_tools = false; // mt.ini was reloaded
+    m.update({}, kFrame, true, c);
+    CHECK(m.view(c).title == "Manual Transmission");
+}
+
+TEST(menu_developer_combo_opens_its_page) {
+    Config c = dev_config();
+    Menu m;
+    m.update(dev_combo(), kFrame, true, c);
     CHECK(!m.is_open());
+    CHECK(m.captured() & menu::kUp);
+    for (int i = 0; i < 90; ++i) m.update(dev_combo(), kFrame, true, c);
+    CHECK(m.view(c).title == "Developer");
+    CHECK_EQ(m.view(c).cursor, 0);
+    CHECK(m.view(c).pad);
+    m.update({}, kFrame, true, c);
+    Input b;
+    b.pad = menu::kB;
+    m.update(b, kFrame, true, c);
+    const auto v = m.view(c);
+    CHECK(v.title == "Manual Transmission");
+    CHECK(v.rows[static_cast<std::size_t>(v.cursor)].label == "Developer");
+    m.update({}, kFrame, true, c);
+    for (int i = 0; i < 30; ++i) m.update(dev_combo(), kFrame, true, c); // from the menu too
+    CHECK(m.view(c).title == "Developer");
+    m.update({}, kFrame, true, c);
+    for (int i = 0; i < 30; ++i) m.update(dev_combo(), kFrame, true, c);
+    CHECK(!m.is_open());
+}
+
+TEST(menu_developer_tests_need_a_car_and_close_the_menu) {
+    Config c = dev_config();
+    mod::DebugState s;
+    Menu m = dev_opened(c, s);
+    CHECK(!pick(m, c, s, "Record 30 s").action);
+    CHECK(m.is_open());
+    s = in_car();
+    CHECK(!tap(m, c, s, &Input::right).action); // only select starts it
+    CHECK(is(tap(m, c, s, &Input::select), Kind::Record));
+    CHECK(!m.is_open());
+    s.test_status = "Recording";
+    m = dev_opened(c, s);
+    CHECK(is(pick(m, c, s, "Stop"), Kind::StopTest));
+    CHECK(m.is_open());
+    CHECK(is(pick(m, c, s, "Reload mt.ini"), Kind::ReloadSettings));
+}
+
+TEST(menu_automap_applies_only_when_ready) {
+    Config c = dev_config();
+    auto s = in_car();
+    Menu m = dev_opened(c, s);
+    pick(m, c, s, "Auto-Map");
+    CHECK(is(tap(m, c, s, &Input::select), Kind::AutomapStart));
+    CHECK(!m.is_open());
+    s.automap_active = true;
+    m = dev_opened(c, s);
+    pick(m, c, s, "Auto-Map");
+    CHECK(!pick(m, c, s, "Apply").action);
+    CHECK(!pick(m, c, s, "Apply Anyway").action);
+    s.automap.gear = re::AutomapPick{};
+    CHECK(is(tap(m, c, s, &Input::select), Kind::AutomapApply));
+    s.automap.ready_to_apply = true;
+    CHECK(is(pick(m, c, s, "Apply"), Kind::AutomapApply));
+    CHECK(is(pick(m, c, s, "Cancel"), Kind::AutomapStop));
+}
+
+TEST(menu_scanner_filters_with_its_own_values) {
+    Config c = dev_config();
+    auto s = in_car();
+    Menu m = dev_opened(c, s);
+    pick(m, c, s, "Value Scanner");
+    CHECK(!go(m, c, s, "Changed")); // nothing to filter yet
+    CHECK(go(m, c, s, "Type"));
+    tap(m, c, s, &Input::right);    // f32 wraps to u8
+    const auto start = pick(m, c, s, "New Scan");
+    CHECK(is(start, Kind::ScanStart));
+    CHECK(start.action && start.action->type == ValueType::U8);
+    s.scan_active = true;
+    CHECK(go(m, c, s, "Value A"));
+    tap(m, c, s, &Input::right);
+    const auto equal = pick(m, c, s, "Equal to A");
+    CHECK(is(equal, Kind::ScanFilter));
+    CHECK(equal.action && equal.action->filter == re::Filter::Equal);
+    CHECK(equal.action && equal.action->a == 2.0);
+}
+
+TEST(menu_candidates_can_be_frozen_and_assigned) {
+    Config c = dev_config();
+    auto s = in_car();
+    s.scan_active = true;
+    for (std::uint32_t i = 0; i < 5; ++i) s.candidates.push_back({{false, 16, 0x60 + i * 4, ValueType::F32}, 0.5});
+    s.scan_count = 5;
+    Menu m = dev_opened(c, s);
+    pick(m, c, s, "Value Scanner");
+    CHECK(!m.shows_candidates());
+    pick(m, c, s, "Candidates");
+    CHECK(m.shows_candidates());
+    for (int i = 0; i < 4; ++i) tap(m, c, s, &Input::down);
+    s.candidates.resize(2); // the list got shorter under the cursor
+    s.scan_count = 2;
+    CHECK_EQ(m.view(c, s).cursor, 1);
+    tap(m, c, s, &Input::select);
+    const auto spec = s.candidates[1].spec;
+    const auto freeze = pick(m, c, s, "Freeze");
+    CHECK(is(freeze, Kind::Freeze));
+    CHECK(freeze.action && freeze.action->spec == spec && freeze.action->a == 0.5);
+    s.freezes.push_back({spec, 0.5});
+    const auto more = tap(m, c, s, &Input::right);
+    CHECK(is(more, Kind::Freeze));
+    CHECK(more.action && more.action->a == 1.5);
+    CHECK(is(tap(m, c, s, &Input::select), Kind::Unfreeze));
+    const auto assign = pick(m, c, s, "Use as RPM");
+    CHECK(is(assign, Kind::AssignField));
+    CHECK(assign.action && assign.action->field == mod::Field::Rpm && assign.action->spec == spec);
+}
+
+TEST(menu_fields_can_be_cleared) {
+    Config c = dev_config();
+    auto s = in_car();
+    s.field_specs[1] = "c16+0xDC:u8";
+    Menu m = dev_opened(c, s);
+    pick(m, c, s, "Drivetrain Fields");
+    pick(m, c, s, "Next Gear");
+    const auto clear = pick(m, c, s, "Clear");
+    CHECK(is(clear, Kind::ClearField));
+    CHECK(clear.action && clear.action->field == mod::Field::NextGear);
 }

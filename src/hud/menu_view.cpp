@@ -9,7 +9,8 @@ namespace menu_view {
 namespace {
 
 // Measured from the game's pause menu, for a screen 1080 high.
-constexpr float kWidth = 560.0f, kMargin = 32.0f, kRowHeight = 60.0f, kRowPitch = 68.0f, kTop = 176.0f;
+constexpr float kWidth = 560.0f, kMargin = 32.0f, kRowHeight = 60.0f, kRowPitch = 68.0f, kTop = 176.0f,
+    kBelow = 146.0f;
 constexpr ImU32 kPanel = IM_COL32(32, 32, 44, 240);
 constexpr ImU32 kDark = IM_COL32(28, 28, 38, 255);
 constexpr ImU32 kPink = IM_COL32(255, 134, 182, 255);
@@ -36,6 +37,20 @@ void chevron(ImDrawList* draw, float x, float y, float r, bool right, ImU32 colo
     draw->AddPolyline(points, 3, color, 0, width);
 }
 
+// Rows between the title and the help text with the button hints below it.
+int rows_that_fit() {
+    const float height = ImGui::GetIO().DisplaySize.y;
+    return std::max(3, static_cast<int>((height / theme::panel_scale(height) - kTop - kBelow) / kRowPitch));
+}
+
+// Cut at the end when it is wider than `width`.
+std::string shortened(ImFont* font, const std::string& value, float width) {
+    if (width_of(font, value.c_str()) <= width) return value;
+    const char* end = value.c_str();
+    font->CalcTextSizeA(font->FontSize, std::max(0.0f, width - width_of(font, "...")), 0.0f, value.c_str(), nullptr, &end);
+    return std::string(value.c_str(), end) + "...";
+}
+
 // A key cap or controller button with its meaning; returns the x after it.
 float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const char* meaning, bool round, float alpha) {
     ImFont* font = theme::fonts().menu_small;
@@ -52,7 +67,15 @@ float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, 
 bool draw(const menu::View& view, Animation& a) {
     a.shown = ease(a.shown, view.open ? 1.0f : 0.0f, view.open ? 18.0f : 22.0f);
     if (view.open) {
-        if (a.title != view.title || a.cursor < 0.0f) { a.cursor = static_cast<float>(view.cursor); a.title = view.title; }
+        const bool fresh = a.title != view.title || a.cursor < 0.0f;
+        if (fresh) { a.cursor = static_cast<float>(view.cursor); a.title = view.title; a.top = 0; }
+        const int count = static_cast<int>(view.rows.size());
+        const int fit = rows_that_fit();
+        // One more row stays in view past the cursor, so that it shows there is more.
+        a.top = std::max(a.top, view.cursor + 2 - fit);
+        a.top = std::min(a.top, view.cursor - 1);
+        a.top = std::clamp(a.top, 0, std::max(0, count - fit));
+        a.scroll = fresh ? static_cast<float>(a.top) : ease(a.scroll, static_cast<float>(a.top), 30.0f);
         a.cursor = ease(a.cursor, static_cast<float>(view.cursor), 30.0f);
         a.last = view;
     } else if (a.shown <= 0.0f) {
@@ -75,7 +98,10 @@ bool draw(const menu::View& view, Animation& a) {
     text(draw, fonts.menu_title, edge, 84.0f * s, with_alpha(theme::kWhite, alpha), v.title.c_str());
     draw->AddRectFilled({edge, 120.0f * s}, {edge + 56.0f * s, 124.0f * s}, with_alpha(kPink, alpha), 2.0f * s);
 
-    const auto row_top = [&](float index) { return (kTop + index * kRowPitch) * s; };
+    const auto row_top = [&](float index) { return (kTop + (index - a.scroll) * kRowPitch) * s; };
+    const int count = static_cast<int>(v.rows.size()), shown = std::min(count, rows_that_fit());
+    const float list_top = kTop * s, list_bottom = (kTop + static_cast<float>(shown) * kRowPitch - (kRowPitch - kRowHeight)) * s;
+    draw->PushClipRect({left, list_top - 1.0f}, {right, list_bottom + 1.0f}, true);
     // The highlight fades to the right, like the game's.
     const float hy = row_top(a.cursor);
     const float solid = edge + (inner - edge) * 0.55f;
@@ -88,17 +114,22 @@ bool draw(const menu::View& view, Animation& a) {
         const auto& row = v.rows[i];
         const bool selected = static_cast<int>(i) == v.cursor;
         const float y = row_top(static_cast<float>(i)) + kRowHeight * s * 0.5f;
+        if (y < list_top - kRowPitch * s || y > list_bottom + kRowPitch * s) continue;
         const float strength = alpha * (row.dim ? 0.45f : 1.0f);
         const ImU32 color = with_alpha(selected ? kDark : theme::kWhite, strength);
         text(draw, fonts.menu, edge + 18.0f * s, y, color, row.label.c_str());
         float x = inner - 18.0f * s;
         if (row.opens) {
             chevron(draw, x - 4.0f * s, y, 7.0f * s, true, color, 2.4f * s);
-        } else if (!row.value.empty()) {
-            const bool arrows = selected && row.adjustable;
+            x -= 20.0f * s;
+        }
+        if (!row.value.empty()) {
+            const bool arrows = selected && row.adjustable && !row.opens;
             if (arrows) { chevron(draw, x - 3.0f * s, y, 6.0f * s, true, color, 2.2f * s); x -= 20.0f * s; }
-            x -= width_of(fonts.menu, row.value.c_str());
-            text(draw, fonts.menu, x, y, color, row.value.c_str());
+            const float room = x - (edge + 18.0f * s + width_of(fonts.menu, row.label.c_str())) - (arrows ? 40.0f : 18.0f) * s;
+            const auto value = shortened(fonts.menu, row.value, room);
+            x -= width_of(fonts.menu, value.c_str());
+            text(draw, fonts.menu, x, y, color, value.c_str());
             if (arrows) chevron(draw, x - 15.0f * s, y, 6.0f * s, false, color, 2.2f * s);
         }
         if (row.fill >= 0.0f) { // a slim bar along the bottom of the row
@@ -109,8 +140,17 @@ bool draw(const menu::View& view, Animation& a) {
         }
     }
 
+    draw->PopClipRect();
+
+    if (shown < count) {
+        const float x = inner + 12.0f * s, height = list_bottom - list_top, part = height / static_cast<float>(count);
+        const float from = list_top + a.scroll * part;
+        draw->AddRectFilled({x, list_top}, {x + 4.0f * s, list_bottom}, with_alpha(theme::kWhite, 0.15f * alpha), 2.0f * s);
+        draw->AddRectFilled({x, from}, {x + 4.0f * s, from + part * static_cast<float>(shown)}, with_alpha(theme::kWhite, 0.8f * alpha), 2.0f * s);
+    }
+
     if (v.cursor >= 0 && v.cursor < static_cast<int>(v.rows.size())) {
-        const float y = row_top(static_cast<float>(v.rows.size())) + 18.0f * s;
+        const float y = list_bottom + 26.0f * s;
         draw->AddText(fonts.menu_small, fonts.menu_small->FontSize, {edge + 18.0f * s, y},
             with_alpha(IM_COL32(200, 202, 214, 255), alpha), v.rows[static_cast<std::size_t>(v.cursor)].help.c_str(), nullptr,
             inner - edge - 36.0f * s);

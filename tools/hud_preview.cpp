@@ -1,4 +1,4 @@
-// Renders the real HUD and panel code offscreen with sample data and saves PNG files, so the
+// Renders the real HUD and menu code offscreen with sample data and saves PNG files, so the
 // look can be checked without the game. Usage: hud_preview [output directory]
 #include "hud/gauge.hpp"
 #include "hud/menu_view.hpp"
@@ -12,7 +12,6 @@
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
-#include <imgui_internal.h>
 
 #include <cstdio>
 #include <filesystem>
@@ -20,30 +19,6 @@
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
-
-// The panel's commands do nothing here.
-namespace mod {
-const char* field_name(Field field) {
-    static const char* const names[] = {"gear", "next_gear", "rpm", "clutch", "top_gear", "throttle"};
-    return names[static_cast<int>(field)];
-}
-void scan_start(ValueType) {}
-void scan_filter(re::Filter, double, double) {}
-void scan_clear() {}
-void freeze(const FieldSpec&, double) {}
-void unfreeze(std::size_t) {}
-void assign_field(Field, const FieldSpec&) {}
-void clear_field(Field) {}
-void reload_config() {}
-void automap_start() {}
-void automap_stop() {}
-void automap_apply() {}
-void record_start() {}
-void engine_test_start() {}
-void set_feel(const Feel&, bool) {}
-Config config_copy() { return {}; }
-void test_stop() {}
-} // namespace mod
 
 namespace {
 
@@ -145,6 +120,7 @@ mod::DebugState panel_state() {
     d.field_specs[0] = "c16+0xD4:i32";
     d.field_known[0] = true;
     d.field_values[0] = 3;
+    d.build_time = "Dec 23, 19:40:12";
     d.config_warnings = {"Unknown key 'FOO' in controls.shift_up"};
     return d;
 }
@@ -187,19 +163,12 @@ int main(int argc, char** argv) {
     mapping.automap.highest_gear_seen = 2;
     mapping.automap.gear = re::AutomapPick{{}, 0.81f, 2, 3};
     const Config config = default_config(); // the shipped position
-    const auto in_game = [&](bool open, const mod::DebugState& state) {
-        return [&config, &states, &state, open] {
-            gauge::Animation animation;
-            animation.shown = 1.0f;
-            gauge::draw(states[1], config, animation);
-            if (open) panel::draw(state);
-            else panel::draw_status_card(state);
-        };
-    };
-    ok &= render(out / "panel-idle.png", 1920, 1080, 1.0f, in_game(true, idle));
-    ok &= render(out / "panel-mapping.png", 1920, 1080, 1.0f, in_game(true, mapping));
-    ok &= render(out / "card-mapping.png", 1920, 1080, 1.0f, in_game(false, mapping));
-    ok &= render(out / "panel-1440p.png", 2560, 1440, 1.0f, in_game(true, idle));
+    ok &= render(out / "card-mapping.png", 1920, 1080, 1.0f, [&] {
+        gauge::Animation animation;
+        animation.shown = 1.0f;
+        gauge::draw(states[1], config, animation);
+        panel::draw_status_card(mapping);
+    });
 
     // The in-game menu: each page, with the keyboard and the controller, and the tip.
     const auto page = [&](int index, bool pad) {
@@ -234,22 +203,45 @@ int main(int argc, char** argv) {
         menu_view::draw_hint("Press F4, or hold RB + D-pad down, to set up Manual Transmission.", 1.0f);
     });
 
-    // Every Advanced section open, scrolled to the end.
-    auto advanced = panel_state();
-    advanced.scan_active = true;
-    advanced.scan_count = 512;
-    advanced.snapshot_bytes = 90000;
-    for (int i = 0; i < 8; ++i) advanced.candidates.push_back({{false, 16, 0x60u + 4u * i, ValueType::F32}, 0.1 * i});
-    advanced.freezes.push_back({{false, 16, 0xD4, ValueType::I32}, 2});
-    ok &= render(out / "panel-advanced.png", 1920, 1080, 1.0f, [&] {
-        if (auto* window = ImGui::FindWindowByName("Developer Panel")) {
-            for (const char* name : {"Diagnostics", "Drivetrain fields", "Value scanner (manual mapping)",
-                     "Frozen values (written every frame)"}) window->StateStorage.SetInt(window->GetID(name), 1);
-            window->Scroll.y = window->ScrollMax.y;
-        }
-        ImGui::SetNextWindowSize({820, 1020});
-        panel::draw(advanced);
-    });
+    // The developer pages: the rows to open on the way there, then how far to move down.
+    auto scan = panel_state();
+    scan.scan_active = true;
+    scan.scan_count = 512;
+    scan.snapshot_bytes = 90000;
+    for (int i = 0; i < 40; ++i) scan.candidates.push_back({{false, 16, 0x60u + 4u * i, ValueType::F32}, 0.1 * i});
+    scan.freezes.push_back({{false, 16, 0x64, ValueType::F32}, 2});
+    const auto developer = [&](const mod::DebugState& state, std::vector<int> rows, int down) {
+        return [&state, rows, down] {
+            Config c = default_config();
+            c.developer_tools = true;
+            menu::Menu m;
+            const auto tap = [&](bool menu::Input::*key) {
+                menu::Input input;
+                input.*key = true;
+                m.update(input, 0.02f, true, c, state);
+                m.update({}, 0.02f, true, c, state);
+            };
+            tap(&menu::Input::open_dev_key);
+            for (const int row : rows) {
+                for (int i = 0; i < row; ++i) tap(&menu::Input::down);
+                tap(&menu::Input::select);
+            }
+            for (int i = 0; i < down; ++i) tap(&menu::Input::down);
+            auto view = m.view(c, state);
+            view.pad = true;
+            menu_view::Animation animation;
+            animation.shown = 1.0f;
+            menu_view::draw(view, animation);
+        };
+    };
+    ok &= render(out / "dev-main.png", 1920, 1080, 1.0f, developer(idle, {}, 0));
+    ok &= render(out / "dev-automap.png", 1920, 1080, 1.0f, developer(mapping, {0}, 0));
+    ok &= render(out / "dev-fields.png", 1920, 1080, 1.0f, developer(idle, {3}, 0));
+    ok &= render(out / "dev-scanner.png", 2560, 1440, 1.0f, developer(scan, {4}, 7));
+    ok &= render(out / "dev-candidates.png", 1920, 1080, 1.0f, developer(scan, {4, 2}, 25));
+    ok &= render(out / "dev-candidate.png", 1920, 1080, 1.0f, developer(scan, {4, 2, 1}, 1));
+    ok &= render(out / "dev-frozen.png", 1920, 1080, 1.0f, developer(scan, {5}, 0));
+    ok &= render(out / "dev-diagnostics.png", 1920, 1080, 1.0f, developer(idle, {6}, 9));
 
     ImGui_ImplDX11_Shutdown();
     ImGui::DestroyContext();

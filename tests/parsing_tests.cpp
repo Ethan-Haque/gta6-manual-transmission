@@ -104,6 +104,7 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(back.hud.mph);
     CHECK(back.bindings.open_menu == c.bindings.open_menu);
     CHECK(back.bindings.open_menu_pad == c.bindings.open_menu_pad);
+    CHECK(back.bindings.open_dev_pad == c.bindings.open_dev_pad);
 }
 
 TEST(settings_from_before_the_menu_are_moved_over) {
@@ -116,6 +117,7 @@ TEST(settings_from_before_the_menu_are_moved_over) {
     CHECK(old.drivetrain.gear.has_value()); // never mapped: the known field for this build
     const auto own = parse_config("[controls]\ntoggle_mod = F2\n", nullptr);
     CHECK_EQ(own.bindings.toggle_mod.size(), 1u);
+    CHECK_EQ(own.bindings.open_dev_pad.size(), 2u); // files from before it get the default
     const auto chosen = parse_config("[controls]\ntoggle_mod = F9\nopen_menu = F4\n", nullptr);
     CHECK_EQ(chosen.bindings.toggle_mod.size(), 1u); // set after the move: the player's own choice
 }

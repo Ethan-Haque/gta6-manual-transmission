@@ -9,7 +9,6 @@ namespace input {
 struct Frame {
     trans::DriverInput driver;
     bool toggle_mod{};
-    bool toggle_panel{};
     bool controller_connected{};
     menu::Input menu;
     bool key_throttle{};   // the throttle comes from a key or button, not a trigger
@@ -27,7 +26,7 @@ private:
         bool previous{};
         bool rising(bool now) { const bool r = now && !previous; previous = now; return r; }
     };
-    Edge up_, down_, neutral_, engine_, toggle_mod_, toggle_panel_;
+    Edge up_, down_, neutral_, engine_, toggle_mod_;
     float keyboard_clutch_{};
 };
 

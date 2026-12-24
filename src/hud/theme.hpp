@@ -2,7 +2,7 @@
 
 #include <imgui.h>
 
-// Shared look of the HUD and the setup panel: white and grey on dark glass, red only for the
+// Shared look of the HUD, menu and status card: white and grey on dark glass, red only for the
 // redline, the shift point, a stall and other problems. The other colours only light up the gauge after a
 // downshift.
 namespace theme {
@@ -17,8 +17,8 @@ constexpr ImU32 kGlass = IM_COL32(12, 13, 15, 178);
 
 // Text sizes are baked for the current window, so each is drawn 1:1 and stays sharp.
 struct Fonts {
-    ImFont* body{};    // panel
-    ImFont* heading{}; // panel
+    ImFont* body{};    // status card
+    ImFont* heading{}; // status card
     ImFont* gear{};    // HUD: digits, N, R and ? only
     ImFont* speed{};   // HUD
     ImFont* label{};   // HUD

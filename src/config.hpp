@@ -18,9 +18,10 @@ struct Bindings {
     std::vector<keys::Binding> engine_start;
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;
-    std::vector<keys::Binding> toggle_panel;
+    std::vector<keys::Binding> toggle_panel;  // opens the developer pages
     std::vector<keys::Binding> open_menu;     // any of them
     std::vector<keys::Binding> open_menu_pad; // all of them together, buttons only
+    std::vector<keys::Binding> open_dev_pad;  // the same, straight to the developer pages
 };
 
 // How to stop the engine driving the wheels in neutral or with the clutch in.
@@ -33,7 +34,7 @@ struct Bindings {
 enum class DriveCut { Auto, Physics, Input, Clutch, Throttle, Power, None };
 const char* drive_cut_name(DriveCut mode);
 
-// Where each drivetrain value lives. Defaults are for Scarlett 1.0.2.1; the developer panel finds them
+// Where each drivetrain value lives. Defaults are for Scarlett 1.0.2.1; the developer pages find them
 // in other builds.
 struct DrivetrainLayout {
     std::optional<FieldSpec> gear = FieldSpec{false, 16, 0xE0, ValueType::U8};
@@ -104,7 +105,7 @@ struct HudConfig {
 struct Config {
     bool enabled = false;          // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
-    bool developer_tools = false;  // adds the mapping and diagnostics panel to the menu
+    bool developer_tools = false;  // adds the mapping and diagnostics pages to the menu
     bool use_controller = true;
     bool direct_clutch = true; // [engine] the pedal is the clutch; false: the game may slip it further
     bool slip_clutch = true;   // [engine] the clutch slips until the revs meet, instead of snapping

@@ -8,7 +8,8 @@ namespace menu_view {
 struct Animation {
     float shown{};      // 0 closed .. 1 open
     float cursor{-1.0f}; // row the highlight is at, eased
-    int depth{};
+    int top{};          // first row in view, on pages that do not fit
+    float scroll{};     // the same, eased
     std::string title;
     menu::View last;    // still drawn while it fades out
 };

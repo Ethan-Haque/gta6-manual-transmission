@@ -103,6 +103,7 @@ Config default_config() {
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
     b.open_menu_pad = keys::parse_list("PAD_RB, PAD_DOWN");
+    b.open_dev_pad = keys::parse_list("PAD_RB, PAD_UP");
     return config;
 }
 
@@ -128,6 +129,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
     read_bindings(doc, "open_menu", c.bindings.open_menu, warnings);
     read_bindings(doc, "open_menu_pad", c.bindings.open_menu_pad, warnings);
+    read_bindings(doc, "open_dev_pad", c.bindings.open_dev_pad, warnings);
     // Files from before the in-game menu hold the old default keys, which VODKA uses itself.
     if (!doc.get("controls", "open_menu")) {
         if (c.bindings.toggle_mod == keys::parse_list("F9")) c.bindings.toggle_mod.clear();
@@ -263,7 +265,7 @@ std::string serialize_config(const Config& c) {
     o << "[general]\n"
       << "enabled = " << (c.enabled ? "true" : "false") << " ; manual mode, set in the in-game menu\n"
       << "menu_hint_shown = " << (c.menu_hint_shown ? "true" : "false") << "\n"
-      << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics panel to the menu\n"
+      << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics pages to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n\n";
@@ -277,7 +279,8 @@ std::string serialize_config(const Config& c) {
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
       << "open_menu = " << keys::format_list(b.open_menu) << "\n"
-      << "open_menu_pad = " << keys::format_list(b.open_menu_pad) << " ; held together\n\n";
+      << "open_menu_pad = " << keys::format_list(b.open_menu_pad) << " ; held together\n"
+      << "open_dev_pad = " << keys::format_list(b.open_dev_pad) << " ; held together, with developer_tools only\n\n";
     o << "[gearbox]\n"
       << "default_top_gear = " << g.top_gear << "      ; used until drivetrain.top_gear is known\n"
       << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; a sequential box: no clutch, no stalling\n"
@@ -315,7 +318,7 @@ std::string serialize_config(const Config& c) {
       << "key_throttle_ramp = " << yes(c.key_throttle_ramp) << " ; ease a throttle key in and out\n\n";
     o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
          "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Empty: the default. none: not\n"
-         "; known. The developer panel finds them; see docs/reverse-engineering.md.\n"
+         "; known. The developer pages find them; see docs/reverse-engineering.md.\n"
          "[drivetrain]\n"
       << "gear = " << field(d.gear) << "\n"
       << "next_gear = " << field(d.next_gear) << "\n"

@@ -3,9 +3,12 @@
 //   mt-inject list            list vodka.exe processes
 //   mt-inject attach <pid>
 //   mt-inject detach [pid]
+//   mt-inject reload [pid]    swap the loaded mod for the DLL next to mt-inject.exe
+// The game gets a copy of the DLL, so the build can replace the original at any time.
 #include <Windows.h>
 #include <TlHelp32.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cwchar>
 #include <filesystem>
@@ -34,15 +37,41 @@ std::filesystem::path dll_path() {
     return std::filesystem::path(self).parent_path() / kDllName;
 }
 
-HMODULE remote_module(DWORD pid, const wchar_t* name) {
+struct LoadedMod {
+    HMODULE module{};
+    std::filesystem::path path;
+};
+
+// The mod in the game, whether VODKA's mods folder or mt-inject loaded it: gta6_mt.dll or gta6_mt-<number>.dll.
+LoadedMod loaded_mod(DWORD pid) {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
-    if (snapshot == INVALID_HANDLE_VALUE) return nullptr;
+    if (snapshot == INVALID_HANDLE_VALUE) return {};
     MODULEENTRY32W module{sizeof(module)};
-    HMODULE found{};
+    LoadedMod found;
     for (BOOL more = Module32FirstW(snapshot, &module); more; more = Module32NextW(snapshot, &module))
-        if (_wcsicmp(module.szModule, name) == 0) { found = module.hModule; break; }
+        if (_wcsicmp(module.szModule, kDllName) == 0 || _wcsnicmp(module.szModule, L"gta6_mt-", 8) == 0) {
+            found = {module.hModule, module.szExePath};
+            break;
+        }
     CloseHandle(snapshot);
     return found;
+}
+
+// Copies the DLL to where the game may keep it open, and deletes earlier copies that are no longer loaded.
+std::filesystem::path copy_for_game(const std::filesystem::path& dll) {
+    wchar_t local[MAX_PATH]{};
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH)) return {};
+    const auto directory = std::filesystem::path(local) / L"gta6-mt" / L"dev";
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    std::vector<std::filesystem::path> old;
+    for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+        if (entry.path().filename().wstring().rfind(L"gta6_mt-", 0) == 0) old.push_back(entry.path());
+    for (const auto& path : old) std::filesystem::remove(path, error); // fails for one still loaded
+    const auto copy = directory / (L"gta6_mt-" + std::to_wstring(GetTickCount64()) + L".dll");
+    error.clear();
+    std::filesystem::copy_file(dll, copy, error);
+    return error ? std::filesystem::path{} : copy;
 }
 
 bool run_remote(HANDLE process, LPTHREAD_START_ROUTINE start, void* argument, DWORD& exit_code) {
@@ -60,8 +89,8 @@ int attach(DWORD pid) {
         std::fwprintf(stderr, L"%ls not found next to mt-inject.exe\n", path.c_str());
         return 1;
     }
-    if (remote_module(pid, kDllName)) {
-        std::fwprintf(stderr, L"Already loaded in %lu. Use: mt-inject detach %lu\n", pid, pid);
+    if (loaded_mod(pid).module) {
+        std::fwprintf(stderr, L"Already loaded in %lu. Use: mt-inject reload %lu\n", pid, pid);
         return 1;
     }
     const HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION |
@@ -70,7 +99,13 @@ int attach(DWORD pid) {
         std::fwprintf(stderr, L"OpenProcess(%lu) failed: %lu. Run as the same user (or as administrator).\n", pid, GetLastError());
         return 1;
     }
-    const std::wstring text = path.wstring();
+    const auto copy = copy_for_game(path);
+    if (copy.empty()) {
+        std::fwprintf(stderr, L"Could not copy %ls to %%LOCALAPPDATA%%\\gta6-mt\\dev.\n", path.c_str());
+        CloseHandle(process);
+        return 1;
+    }
+    const std::wstring text = copy.wstring();
     const SIZE_T bytes = (text.size() + 1) * sizeof(wchar_t);
     void* remote = VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     DWORD exit_code{};
@@ -79,7 +114,7 @@ int attach(DWORD pid) {
             GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW")), remote, exit_code);
     if (remote) VirtualFreeEx(process, remote, 0, MEM_RELEASE);
     CloseHandle(process);
-    if (!ok || !remote_module(pid, kDllName)) {
+    if (!ok || !loaded_mod(pid).module) {
         std::fwprintf(stderr, L"Injection into %lu failed (%lu).\n", pid, GetLastError());
         return 1;
     }
@@ -87,39 +122,68 @@ int attach(DWORD pid) {
     return 0;
 }
 
+std::uint32_t link_time(const IMAGE_DOS_HEADER* image) {
+    return reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const std::uint8_t*>(image) + image->e_lfanew)
+        ->FileHeader.TimeDateStamp;
+}
+
 int detach(DWORD pid) {
-    const HMODULE remote = remote_module(pid, kDllName);
-    if (!remote) {
-        std::fwprintf(stderr, L"%ls is not loaded in %lu.\n", kDllName, pid);
+    const auto mod = loaded_mod(pid);
+    if (!mod.module) {
+        std::fwprintf(stderr, L"The mod is not loaded in %lu.\n", pid);
         return 1;
     }
-    // MtUnload's offset in our own copy of the DLL equals its offset in the game process.
-    const HMODULE local = LoadLibraryExW(dll_path().c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
+    // MtUnload's offset in our own copy of the DLL equals its offset in the game process. It must be the
+    // very file the game loaded: in another build the function is somewhere else.
+    const HMODULE local = LoadLibraryExW(mod.path.c_str(), nullptr, DONT_RESOLVE_DLL_REFERENCES);
     const auto local_export = local ? reinterpret_cast<std::uintptr_t>(GetProcAddress(local, "MtUnload")) : 0;
     if (!local_export) {
-        std::fwprintf(stderr, L"Could not find MtUnload in %ls.\n", dll_path().c_str());
+        std::fwprintf(stderr, L"Could not find MtUnload in %ls.\n", mod.path.c_str());
         if (local) FreeLibrary(local);
         return 1;
     }
     const auto offset = local_export - reinterpret_cast<std::uintptr_t>(local);
+    const auto local_time = link_time(reinterpret_cast<const IMAGE_DOS_HEADER*>(local));
     FreeLibrary(local);
     const HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION |
         PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
+    if (!process) {
+        std::fwprintf(stderr, L"OpenProcess(%lu) failed: %lu.\n", pid, GetLastError());
+        return 1;
+    }
+    std::uint8_t header[0x400]{};
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(header);
+    if (!ReadProcessMemory(process, mod.module, header, sizeof(header), nullptr) || dos->e_lfanew < 0 ||
+        dos->e_lfanew > static_cast<LONG>(sizeof(header) - sizeof(IMAGE_NT_HEADERS64)) || link_time(dos) != local_time) {
+        std::fwprintf(stderr, L"%ls changed after the game loaded it. Restart the game.\n", mod.path.c_str());
+        CloseHandle(process);
+        return 1;
+    }
     DWORD exit_code{};
-    const bool ok = process && run_remote(process,
-        reinterpret_cast<LPTHREAD_START_ROUTINE>(reinterpret_cast<std::uintptr_t>(remote) + offset), nullptr, exit_code);
-    if (process) CloseHandle(process);
+    const bool ok = run_remote(process,
+        reinterpret_cast<LPTHREAD_START_ROUTINE>(reinterpret_cast<std::uintptr_t>(mod.module) + offset), nullptr, exit_code);
+    CloseHandle(process);
     if (!ok) {
         std::fwprintf(stderr, L"Unload request failed (%lu).\n", GetLastError());
         return 1;
     }
-    for (int i = 0; i < 50 && remote_module(pid, kDllName); ++i) Sleep(100);
-    if (remote_module(pid, kDllName)) {
+    for (int i = 0; i < 150 && loaded_mod(pid).module; ++i) Sleep(100); // each hook may wait 5 s for a quiet moment
+    if (loaded_mod(pid).module) {
         std::fwprintf(stderr, L"Unload requested, but the DLL is still loaded. Check mt.log.\n");
         return 1;
     }
     std::wprintf(L"Unloaded from %lu.\n", pid);
     return 0;
+}
+
+int reload(DWORD pid) {
+    if (!std::filesystem::exists(dll_path())) {
+        std::fwprintf(stderr, L"%ls not found next to mt-inject.exe\n", dll_path().c_str());
+        return 1;
+    }
+    if (loaded_mod(pid).module)
+        if (const int failed = detach(pid)) return failed;
+    return attach(pid);
 }
 
 DWORD only_game_process() {
@@ -139,11 +203,11 @@ int wmain(int argc, wchar_t** argv) {
         for (const auto p : game_processes()) std::wprintf(L"%lu  %ls\n", p, kGameProcess);
         return 0;
     }
-    if (command == L"attach" || command == L"detach") {
+    if (command == L"attach" || command == L"detach" || command == L"reload") {
         if (!pid) pid = only_game_process();
         if (!pid) return 1;
-        return command == L"attach" ? attach(pid) : detach(pid);
+        return command == L"attach" ? attach(pid) : command == L"detach" ? detach(pid) : reload(pid);
     }
-    std::fwprintf(stderr, L"usage: mt-inject [list | attach [pid] | detach [pid]]\n");
+    std::fwprintf(stderr, L"usage: mt-inject [list | attach [pid] | detach [pid] | reload [pid]]\n");
     return 2;
 }

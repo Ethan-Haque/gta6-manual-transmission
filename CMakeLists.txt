@@ -63,6 +63,7 @@ add_library(mt_core STATIC
     src/re/automap.cpp
     src/re/probe.cpp
     src/menu/menu.cpp
+    src/menu/dev_pages.cpp
     src/config.cpp)
 target_include_directories(mt_core PUBLIC src)
 
@@ -92,7 +93,7 @@ target_compile_options(gta6_mt PRIVATE /EHa)
 
 add_executable(mt-inject src/injector/main.cpp)
 
-# Dev only: renders the HUD and panel with sample data to PNG files, without the game.
+# Dev only: renders the HUD and menu with sample data to PNG files, without the game.
 #   cmake --build build --config Release --target hud_preview
 add_executable(hud_preview EXCLUDE_FROM_ALL
     tools/hud_preview.cpp
@@ -130,6 +131,11 @@ add_custom_target(install_mod
     COMMAND ${CMAKE_COMMAND} -E make_directory "${VODKA_DIR}/mods"
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:gta6_mt> "${VODKA_DIR}/mods/gta6_mt.dll"
     DEPENDS gta6_mt VERBATIM)
+
+# Hot reload: swaps the mod in the running game for this build. A failed build leaves the old one in.
+add_custom_target(reload
+    COMMAND mt-inject reload
+    DEPENDS gta6_mt mt-inject VERBATIM)
 
 install(TARGETS gta6_mt mt-inject RUNTIME DESTINATION .)
 install(FILES README.md THIRD_PARTY_NOTICES.md DESTINATION .)

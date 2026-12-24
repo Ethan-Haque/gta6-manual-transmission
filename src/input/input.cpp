@@ -112,6 +112,9 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
         if (pad.connected) frame.menu.pad = pad.pad.wButtons;
         for (const auto& b : config.bindings.open_menu_pad)
             if (b.kind == keys::Kind::PadButton) frame.menu.open_combo |= b.code;
+        frame.menu.open_dev_key = digital_held(config.bindings.toggle_panel, pad, true);
+        for (const auto& b : config.bindings.open_dev_pad)
+            if (b.kind == keys::Kind::PadButton) frame.menu.open_dev_combo |= b.code;
     }
     pad.pad.wButtons &= static_cast<WORD>(~captured);
     const float dz = config.trigger_deadzone;
@@ -123,7 +126,6 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured) {
     frame.driver.neutral = neutral_.rising(held(b.neutral));
     frame.driver.engine_start = engine_.rising(held(b.engine_start));
     frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
-    frame.toggle_panel = toggle_panel_.rising(held(b.toggle_panel));
     frame.key_throttle = digital_held(b.throttle, pad, focused);
     frame.driver.throttle = value(b.throttle, pad, focused, dz);
 

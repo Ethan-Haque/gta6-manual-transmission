@@ -23,11 +23,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <functional>
 #include <mutex>
 #include <optional>
 #include <sstream>
+
+extern "C" IMAGE_DOS_HEADER __ImageBase; // this DLL
 
 namespace mod {
 namespace {
@@ -491,6 +494,16 @@ std::string engine_status(const physics_hook::Engine& engine) {
     return text;
 }
 
+// Tells after a hot reload which build is running.
+std::string build_time() {
+    const auto* base = reinterpret_cast<const std::uint8_t*>(&__ImageBase);
+    const std::time_t linked = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + __ImageBase.e_lfanew)->FileHeader.TimeDateStamp;
+    std::tm local{};
+    char text[32]{};
+    if (localtime_s(&local, &linked) == 0) std::strftime(text, sizeof(text), "%b %d, %H:%M:%S", &local);
+    return text;
+}
+
 std::string test_status() {
     char text[96]{};
     if (g_probe_running)
@@ -502,7 +515,7 @@ std::string test_status() {
 
 void refresh_scan(float dt) {
     g_scan_refresh -= dt;
-    if (!g_scanner.active() || g_scan_refresh > 0.0f || !overlay::panel_open()) return;
+    if (!g_scanner.active() || g_scan_refresh > 0.0f || !g_menu.shows_candidates()) return;
     g_scan_refresh = kScanRefreshSeconds;
     g_last_snapshot = drivetrain::snapshot(g_vehicle_object, g_config.game);
 }
@@ -531,15 +544,35 @@ void set_manual(bool on) {
     mtlog::write(on ? "Manual mode enabled." : "Manual mode disabled.");
 }
 
+void run_dev_action(const menu::DevAction& action) {
+    using Kind = menu::DevAction::Kind;
+    switch (action.kind) {
+    case Kind::AutomapStart: automap_start(); break;
+    case Kind::AutomapApply: automap_apply(); break;
+    case Kind::AutomapStop: automap_stop(); break;
+    case Kind::EngineTest: engine_test_start(); break;
+    case Kind::Record: record_start(); break;
+    case Kind::StopTest: test_stop(); break;
+    case Kind::AssignField: assign_field(action.field, action.spec); break;
+    case Kind::ClearField: clear_field(action.field); break;
+    case Kind::ScanStart: scan_start(action.type); break;
+    case Kind::ScanFilter: scan_filter(action.filter, action.a, action.b); break;
+    case Kind::ScanClear: scan_clear(); break;
+    case Kind::Freeze: freeze(action.spec, action.a); break;
+    case Kind::Unfreeze: unfreeze(action.spec); break;
+    case Kind::ReloadSettings: reload_config(); break;
+    }
+}
+
 void update_menu(const menu::Input& input, float dt, bool allowed) {
     const bool was_open = g_menu.is_open();
-    const auto result = g_menu.update(input, dt, allowed, g_config);
+    const auto result = g_menu.update(input, dt, allowed, g_config, g_debug); // only this thread writes g_debug
     pad_hook::set_captured(g_menu.captured());
     if (result.changed) {
         set_manual(g_config.enabled);
         config_changed();
     }
-    if (result.toggle_panel) overlay::toggle_panel();
+    if (result.action) run_dev_action(*result.action);
     if (g_menu.is_open() && !g_config.menu_hint_shown) {
         g_config.menu_hint_shown = true;
         g_hint_left = 0.0f;
@@ -568,36 +601,12 @@ void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
     g_hud.visible = false;
     g_hud.menu = {};
+    g_hud.status_card = false;
     g_hud.hint.clear();
 }
 
 void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::string hint) {
     const auto engine = physics_hook::engine();
-    HudState hud;
-    hud.menu = g_menu.view(g_config);
-    hud.hint = std::move(hint);
-    hud.manual_enabled = g_manual_enabled;
-    hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
-    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled;
-    hud.speed = speed;
-    hud.message = g_message;
-    hud.message_age = g_message_age;
-    hud.match = g_match;
-    hud.match_age = g_match_age;
-    hud.drive_cut = drive_cut_name(effective_drive_cut());
-    if (out) {
-        hud.gear = out->gear;
-        hud.rpm = out->rpm;
-        hud.engagement = out->engagement;
-        hud.stalled = !out->engine_on;
-        hud.shift_light = out->shift_light;
-        if (engine.live) hud.engine_rpm = engine.rpm;
-        if (engine.live) hud.max_rpm = engine.max_rpm;
-        if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
-            !g_config.gearbox.auto_clutch)
-            hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
-    }
-
     DebugState debug;
     debug.natives_ready = natives::ready();
     debug.handler_count = natives::handler_count();
@@ -607,7 +616,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     debug.is_driver = is_driver;
     debug.vehicle_object = g_vehicle_object;
     debug.speed = speed;
-    debug.drive_cut = hud.drive_cut;
+    debug.drive_cut = drive_cut_name(effective_drive_cut());
     debug.engine = engine_status(engine);
     for (int i = 0; i < kFieldCount; ++i) {
         const auto& spec = layout_field(static_cast<Field>(i));
@@ -634,6 +643,33 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     debug.automap_active = g_automap.active();
     debug.automap = g_automap_result;
     debug.test_status = test_status();
+    debug.build_time = build_time();
+
+    HudState hud;
+    hud.menu = g_menu.view(g_config, debug);
+    hud.status_card = debug.automap_active || !debug.test_status.empty();
+    hud.hint = std::move(hint);
+    hud.manual_enabled = g_manual_enabled;
+    hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
+    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled;
+    hud.speed = speed;
+    hud.message = g_message;
+    hud.message_age = g_message_age;
+    hud.match = g_match;
+    hud.match_age = g_match_age;
+    hud.drive_cut = debug.drive_cut;
+    if (out) {
+        hud.gear = out->gear;
+        hud.rpm = out->rpm;
+        hud.engagement = out->engagement;
+        hud.stalled = !out->engine_on;
+        hud.shift_light = out->shift_light;
+        if (engine.live) hud.engine_rpm = engine.rpm;
+        if (engine.live) hud.max_rpm = engine.max_rpm;
+        if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
+            !g_config.gearbox.auto_clutch)
+            hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
+    }
 
     std::lock_guard lock(g_publish_mutex);
     g_hud = std::move(hud);
@@ -689,7 +725,6 @@ void tick() {
         publish_hidden();
         return;
     }
-    if (frame.toggle_panel && g_config.developer_tools) overlay::toggle_panel();
     if (frame.toggle_mod) {
         set_manual(!g_manual_enabled);
         config_changed();
@@ -893,7 +928,7 @@ bool wait_for_game(HANDLE unload, memory::Image& image) {
 }
 
 bool start(void* unload_event) {
-    mtlog::write("---- GTA 6 Manual Transmission starting ----");
+    mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", build_time().c_str());
     load_config();
     g_manual_enabled = g_config.enabled;
 
@@ -977,8 +1012,8 @@ void freeze(const FieldSpec& spec, double value) {
     });
 }
 
-void unfreeze(std::size_t index) {
-    queue([index] { if (index < g_freezes.size()) g_freezes.erase(g_freezes.begin() + static_cast<std::ptrdiff_t>(index)); });
+void unfreeze(const FieldSpec& spec) {
+    queue([spec] { std::erase_if(g_freezes, [&](const FreezeView& f) { return f.spec == spec; }); });
 }
 
 void write_once(const FieldSpec& spec, double value) {
@@ -1088,22 +1123,6 @@ void engine_test_start() {
         g_probe.start();
         g_probe_running = true;
         mtlog::write("Engine test started.");
-    });
-}
-
-void set_feel(const Feel& feel, bool save) {
-    queue([=] {
-        g_config.clutch_sync_time = feel.clutch_sync_time;
-        g_config.clutch_button_time = feel.clutch_button_time;
-        g_config.flywheel = feel.flywheel;
-        g_config.downshift_time = feel.downshift_time;
-        g_config.drift_momentum = feel.drift_momentum;
-        g_config.engine_inertia = feel.engine_inertia;
-        g_config.stall_lurch = feel.stall_lurch;
-        g_config.rev_rise_time = feel.rev_rise_time;
-        g_config.rev_fall_time = feel.rev_fall_time;
-        g_config.coast_sound = feel.coast_sound;
-        if (save) save_config();
     });
 }
 

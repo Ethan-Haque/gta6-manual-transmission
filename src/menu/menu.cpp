@@ -1,4 +1,4 @@
-#include "menu/menu.hpp"
+#include "menu/pages.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,25 +9,6 @@ namespace {
 
 constexpr float kComboSeconds = 0.2f;
 constexpr float kRepeatDelay = 0.4f, kRepeatEvery = 0.09f;
-
-enum PageId { kMain, kFeel, kHud, kControls };
-
-struct Item {
-    std::string label;
-    std::string help;
-    std::function<std::string(const Config&)> value;
-    std::function<void(Config&, int)> change;   // -1 left, 1 right, 0 select
-    std::function<float(const Config&)> fill;
-    std::function<bool(const Config&)> dim;
-    int page{-1};                               // select opens this page
-    bool panel{};
-    bool select_only{};
-};
-
-struct Page {
-    const char* title;
-    std::vector<Item> items;
-};
 
 std::string readable(std::string text) {
     // "PAD_RIGHT" -> "D-pad right", "LSHIFT" -> "Left Shift", ...
@@ -82,12 +63,6 @@ int spot_of(const Config& c) {
     return -1;
 }
 
-Item link(std::string label, std::string help, int page) {
-    Item item{std::move(label), std::move(help)};
-    item.page = page;
-    return item;
-}
-
 Page main_page(const Config& config) {
     Page page{"Manual Transmission", {}};
     const auto off = [](const Config& c) { return !c.enabled; };
@@ -106,11 +81,8 @@ Page main_page(const Config& config) {
     page.items.push_back(link("Driving Feel", "How the clutch, engine and sound respond.", kFeel));
     page.items.push_back(link("Gauge", "The rev counter shown while you drive.", kHud));
     page.items.push_back(link("Controls", "The buttons for shifting, clutch and starting the engine.", kControls));
-    if (config.developer_tools) {
-        Item item{"Developer Panel", "Mapping, recordings and diagnostics. Needs the mouse."};
-        item.panel = true;
-        page.items.push_back(std::move(item));
-    }
+    if (config.developer_tools) // the last one: Menu::update counts on it
+        page.items.push_back(link("Developer", "Mapping, recordings and diagnostics.", kDeveloper));
     return page;
 }
 
@@ -195,8 +167,9 @@ Page controls_page() {
     return page;
 }
 
-Page build(int id, const Config& config) {
-    switch (id) {
+Page build(const Place& place, const ScanSettings& scan, const Config& config, const mod::DebugState& state) {
+    if (place.page >= kDeveloper) return dev_page(place, scan, state);
+    switch (place.page) {
     case kFeel: return feel_page();
     case kHud: return hud_page();
     case kControls: return controls_page();
@@ -206,9 +179,28 @@ Page build(int id, const Config& config) {
 
 } // namespace
 
+Item link(std::string label, std::string help, int page) {
+    Item item{std::move(label), std::move(help)};
+    item.page = page;
+    return item;
+}
+
+bool Menu::Combo::update(std::uint16_t pad, std::uint16_t buttons, float dt) {
+    held = buttons && (pad & buttons) == buttons;
+    time = held ? time + dt : 0.0f;
+    if (!held) done = false;
+    if (!held || done || time < kComboSeconds) return false;
+    done = true;
+    return true;
+}
+
+bool Menu::shows_candidates() const noexcept {
+    return is_open() && (stack_.back().page == kCandidates || stack_.back().page == kCandidate);
+}
+
 void Menu::close() { stack_.clear(); }
 
-Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& config) {
+Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& config, const mod::DebugState& state) {
     Result result;
 
     // The last device used decides which buttons count and which hints show.
@@ -227,11 +219,14 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
 
     const bool open_pressed = input.open_key && !open_key_held_;
     open_key_held_ = input.open_key;
-    const bool combo = input.open_combo && (input.pad & input.open_combo) == input.open_combo;
-    combo_time_ = combo ? combo_time_ + dt : 0.0f;
-    if (!combo) combo_done_ = false;
-    const bool combo_pressed = combo && !combo_done_ && combo_time_ >= kComboSeconds;
-    if (combo_pressed) combo_done_ = true;
+    const bool dev_key_pressed = input.open_dev_key && !dev_key_held_ && config.developer_tools;
+    dev_key_held_ = input.open_dev_key;
+    const bool combo_pressed = open_combo_.update(input.pad, input.open_combo, dt);
+    const bool dev_combo_pressed = dev_combo_.update(input.pad, config.developer_tools ? input.open_dev_combo : 0, dt);
+    const bool combo = open_combo_.held || dev_combo_.held;
+
+    // The settings file can take the developer pages away while one is open.
+    if (!config.developer_tools && stack_.size() > 1 && stack_[1].page >= kDeveloper) stack_.resize(1);
 
     if (!allowed) {
         close();
@@ -239,8 +234,18 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
         if (is_open()) {
             close();
         } else {
-            stack_.push_back({kMain, 0});
+            stack_.push_back({kMain});
             pad_mode_ = combo_pressed;
+            repeat_ = kRepeatDelay;
+        }
+    } else if (dev_key_pressed || dev_combo_pressed) {
+        if (stack_.size() > 1 && stack_[1].page >= kDeveloper) {
+            close();
+        } else { // back from there leads to the first page
+            Place first{kMain};
+            first.cursor = static_cast<int>(main_page(config).items.size()) - 1;
+            stack_ = {first, {kDeveloper}};
+            pad_mode_ = dev_combo_pressed;
             repeat_ = kRepeatDelay;
         }
     } else if (is_open()) {
@@ -251,17 +256,23 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
             repeat_ -= dt;
             if (repeat_ <= 0.0f) { act |= now & kDirections; repeat_ = kRepeatEvery; }
         }
-        const Page page = build(stack_.back().page, config);
+        const Page page = build(stack_.back(), scan_, config, state);
         auto& cursor = stack_.back().cursor;
         const int count = static_cast<int>(page.items.size());
+        cursor = std::clamp(cursor, 0, count - 1); // live lists get shorter
         if (act & kUp) cursor = (cursor + count - 1) % count;
         else if (act & kDown) cursor = (cursor + 1) % count;
         else if (act & kB) stack_.pop_back();
         else {
             const auto& item = page.items[static_cast<std::size_t>(cursor)];
             const int direction = act & kLeft ? -1 : act & kRight ? 1 : 0;
-            if (act & kA && item.page >= 0) stack_.push_back({item.page, 0});
-            else if (act & kA && item.panel) { result.toggle_panel = true; close(); }
+            const bool worked = act & kA || (direction && item.adjustable);
+            if (act & kA && item.page >= 0) stack_.push_back({item.page, 0, item.field, item.spec});
+            else if (item.tune && worked) item.tune(scan_, direction);
+            else if (item.act && worked) {
+                result.action = item.act(direction);
+                if (result.action && item.closes) close();
+            }
             else if (item.change && ((direction && !item.select_only) || (act & kA && !item.fill))) {
                 item.change(config, direction);
                 result.changed = true;
@@ -276,19 +287,20 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
         if (pad_mode_) wanted |= kA | kB | kX | kY;
         else wanted |= static_cast<std::uint16_t>((input.select ? kA : 0) | (input.back ? kB : 0));
     }
-    if (combo && allowed) wanted |= input.open_combo;
+    if (open_combo_.held && allowed) wanted |= input.open_combo;
+    if (dev_combo_.held && allowed) wanted |= input.open_dev_combo;
     captured_ = static_cast<std::uint16_t>(allowed ? wanted | (captured_ & input.pad) : 0);
     return result;
 }
 
-View Menu::view(const Config& config) const {
+View Menu::view(const Config& config, const mod::DebugState& state) const {
     View view;
     if (!is_open()) return view;
-    const Page page = build(stack_.back().page, config);
+    const Page page = build(stack_.back(), scan_, config, state);
     view.open = true;
     view.pad = pad_mode_;
     view.title = page.title;
-    view.cursor = stack_.back().cursor;
+    view.cursor = std::clamp(stack_.back().cursor, 0, static_cast<int>(page.items.size()) - 1);
     view.depth = static_cast<int>(stack_.size()) - 1;
     for (const auto& item : page.items) {
         Row row;
@@ -296,7 +308,7 @@ View Menu::view(const Config& config) const {
         row.help = item.help;
         if (item.value) row.value = item.value(config);
         if (item.fill) row.fill = item.fill(config);
-        row.adjustable = item.change && !item.select_only;
+        row.adjustable = item.adjustable || (item.change && !item.select_only);
         row.opens = item.page >= 0;
         row.dim = item.dim && item.dim(config);
         view.rows.push_back(std::move(row));

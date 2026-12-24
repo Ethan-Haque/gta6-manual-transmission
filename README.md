@@ -33,7 +33,20 @@ are saved. Arrows, Enter and Backspace work it on the keyboard; D-pad, A and B o
 The gauge and menu are part of the game's own picture. In the pause menu, the map, loading screens
 and fades they disappear, and all buttons go back to the game.
 
-For development, `mt-inject` loads the DLL into a running game and `mt-inject detach` unloads it.
+### Hot reload
+
+With the game running, this builds the mod and swaps it in, also when VODKA loaded it from `mods`:
+
+```
+cmake --build build --config Release --target reload
+```
+
+The old one stays in until the build has succeeded. The game gets a copy of the DLL, so it never blocks a build. The
+file in `mods` is not changed: run `install_mod` to keep the new version for the next start, which works with the game open
+after a reload. `mt-inject` (attach), `mt-inject detach` and `mt-inject reload` do the steps without building.
+
+`developer_tools = true` in `mt.ini` adds the **Developer** pages to the menu: mapping, recordings, a value scanner and
+diagnostics. Its **Diagnostics** page shows when the running DLL was built.
 
 Settings and logs: `%LOCALAPPDATA%\gta6-mt\mt.ini` and `mt.log`.
 
@@ -49,6 +62,7 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 | Neutral | N | — |
 | Start engine | X | D-pad right |
 | Open the menu | F4 | RB + D-pad down (hold) |
+| Developer pages (`developer_tools` only) | `toggle_panel`, empty | RB + D-pad up (hold) |
 
 All rebindable in `[controls]`. `toggle_mod` can hold a key that switches manual mode directly; it is
 empty by default. A button can also be a trigger (`PAD_LT`) for an analog
@@ -110,13 +124,14 @@ src/game/drivetrain.*   read/write mapped fields, memory snapshots
 src/input/*             keyboard + XInput, edge detection, clutch ramp
 src/game/game_state.*   in the world or in a menu (physics stand still while paused)
 src/menu/menu.*         the in-game menu: pages, navigation (pure, unit tested)
+src/menu/dev_pages.cpp  its developer pages: auto-map, scanner, recordings (developer_tools in mt.ini)
 src/hud/renderer_dx12.* draws ImGui into the game's frame by hooking Present
-src/hud/overlay.*       what is drawn: gauge, menu, tip, developer panel
+src/hud/overlay.*       what is drawn: gauge, menu, tip, status card
 src/hud/menu_view.*     look of the in-game menu
 src/hud/gauge.*         driving HUD: tachometer, gear, speed, clutch, notices
-src/hud/panel.*         developer panel: auto-map, scanner, recordings (developer_tools in mt.ini)
+src/hud/panel.*         status card while a mapping, test or recording runs
 src/hud/theme.*         shared colours, fonts and ImGui style
-tools/hud_preview.cpp   renders the HUD and panel to PNG without the game (dev only)
+tools/hud_preview.cpp   renders the HUD and menu to PNG without the game (dev only)
 src/mod.*               glue: tick, commands, published state
 src/injector/main.cpp   mt-inject
 tests/                  unit tests (ctest)
