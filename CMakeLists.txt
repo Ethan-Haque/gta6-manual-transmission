@@ -131,7 +131,8 @@ add_executable(mt_tests
     tests/runners_tests.cpp
     tests/wheel_tests.cpp
     tests/device_tests.cpp
-    tests/hdr_tests.cpp)
+    tests/hdr_tests.cpp
+    tests/stretch_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 add_test(NAME mt_tests COMMAND mt_tests)
 

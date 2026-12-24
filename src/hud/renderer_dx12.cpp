@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "hud/hdr.hpp"
+#include "hud/stretch.hpp"
 
 #include <Windows.h>
 #include <d3d12.h>
@@ -138,6 +139,33 @@ void to_hdr(ImDrawData* data) {
         }
 }
 
+// How much DXGI stretches this frame sideways to fill the window.
+float stretch_of(IDXGISwapChain1* chain, HWND window, float width, float height) {
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    RECT client{};
+    if (FAILED(chain->GetDesc1(&desc)) || !GetClientRect(window, &client)) return 1.0f;
+    const float factor = desc.Scaling == DXGI_SCALING_STRETCH ? stretch::factor(width, height,
+        static_cast<float>(client.right), static_cast<float>(client.bottom)) : 1.0f;
+    static float logged_width{}, logged_height{}, logged_factor{};
+    if (width != logged_width || height != logged_height || factor != logged_factor) {
+        logged_width = width; logged_height = height; logged_factor = factor;
+        MONITORINFO monitor{sizeof(monitor)};
+        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
+        mtlog::writef("Frame %.0fx%.0f in a window of %ldx%ld on a screen of %ldx%ld (scaling %d): stretched x%.2f.", width, height,
+            client.right, client.bottom, monitor.rcMonitor.right - monitor.rcMonitor.left,
+            monitor.rcMonitor.bottom - monitor.rcMonitor.top, static_cast<int>(desc.Scaling), factor);
+    }
+    return factor;
+}
+
+// Laid out as wide as the window shows it, squeezed into the frame.
+void squeeze(ImDrawData* data, float factor) {
+    for (auto* list : data->CmdLists)
+        for (auto& vertex : list->VtxBuffer) vertex.pos.x /= factor;
+    data->ScaleClipRects({1.0f / factor, 1.0f});
+    data->DisplaySize.x /= factor;
+}
+
 // False: something is wrong for good, stop drawing.
 bool draw_frame(IDXGISwapChain* chain) {
     if (*reinterpret_cast<void**>(chain) != g_chain_vtable) return true; // not DXGI's own class
@@ -166,7 +194,9 @@ bool draw_frame(IDXGISwapChain* chain) {
     const auto size = buffer->GetDesc();
 
     auto& io = ImGui::GetIO();
-    io.DisplaySize = {static_cast<float>(size.Width), static_cast<float>(size.Height)};
+    const float width = static_cast<float>(size.Width), height = static_cast<float>(size.Height);
+    const float factor = stretch_of(chain3.Get(), desc.OutputWindow, width, height);
+    io.DisplaySize = {width * factor, height};
     LARGE_INTEGER now{}, frequency{};
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
@@ -183,6 +213,7 @@ bool draw_frame(IDXGISwapChain* chain) {
     ImGui::Render();
     auto* data = ImGui::GetDrawData();
     if (data->TotalVtxCount == 0) return true;
+    if (factor != 1.0f) squeeze(data, factor);
     if (g_r.format == DXGI_FORMAT_R10G10B10A2_UNORM) to_hdr(data);
 
     if (FAILED(frame.allocator->Reset()) || FAILED(g_r.list->Reset(frame.allocator.Get(), nullptr))) return false;

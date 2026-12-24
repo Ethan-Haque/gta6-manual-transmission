@@ -7,14 +7,14 @@ and keyboard + Xbox (XInput) controller support.
 Supports the **Scarlett 1.0.2.1** image under VODKA, the same build as
 [GTA6Master](https://github.com/dliedke/gta6master-vodka). The two can run together.
 
-Other runners with the same image should work. Not all are tested yet:
+These runners have the same image:
 
 | Runner | Program | Loading the mod | State |
 |---|---|---|---|
 | VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested |
-| LARP (larp-amd) | `larp.exe` | `mt-inject`, or `install_mod_larp` (`LARP_DIR`) | works, partly tested (4.6.1) |
+| LARP (larp-amd) | `larp.exe` | `mt-inject`, or `install_mod_larp` (`LARP_DIR`) | tested (4.6.1) |
 | LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mt-inject` | tested (0.8.1); for the keyboard see below |
-| VIctory Bogdy | `victory-amd.exe` | `mt-inject`, or `install_mod_victory` (`VICTORY_DIR`) | untested |
+| VIctory Bogdy | `victory-amd.exe` | `mt-inject`, or `install_mod_victory` (`VICTORY_DIR`) | tested with the keyboard (2.7) |
 
 LMB gives gas and brakes with the mouse buttons by default. For W and S, turn on **Keyboard driving** in its settings and restart the
 game: the mod takes W for the gas.
@@ -114,6 +114,8 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
   softly as the engine needs, so it does not stall (`launch_throttle` in `[gearbox]`: how little gas is
   too little). `launch_assist = false` in `[engine]` turns that help off. `stall_lurch` sets how hard
   the car jumps when it stalls.
+- Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes
+  for reverse while rolling forwards. Without gas the engine stalls.
 - Already rolling, the car keeps rolling at idle without gas. Braking to a stop in gear without the
   clutch stalls. A car that is still rolling then slows
   down against the dead engine, with its wheels turning.

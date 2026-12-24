@@ -185,8 +185,8 @@ through `GetRawInputData`.
 
 ## Other runners
 
-LMB 0.8.1 was driven with a controller and the keyboard: every hook installs, reloads and detaches, and hidden buttons do not reach the game. LARP was driven
-with the keyboard for a moment: every hook installs. VIctory is not tried; what is said of it is read from an installed copy. LARP (larp-amd 4.6.1) and LMB 0.8.1 log the same game image
+LMB 0.8.1 was driven with a controller and the keyboard: every hook installs, reloads and detaches, and hidden buttons do not reach the game. The same goes for
+LARP, and for VIctory Bogdy 2.7 with the keyboard, next to its BogdyMenu and ViceHook. LARP (larp-amd 4.6.1) and LMB 0.8.1 log the same game image
 (`b99f876b...`) and answer `GameInputCreate` themselves, as VODKA does. The bindings built into VIctory Bogdy 2.7 are the same
 as VODKA's; LARP's `bindings.ini` is a part of them (no X, E, C, Mouse4 or Mouse5),
 but it has built-in keys too: E is RB there. `runner_keys.hpp` joins them all. In LMB, Shift, Space, E, Q, F
