@@ -76,6 +76,7 @@ add_custom_target(reload
     COMMAND mt-inject reload
     DEPENDS gta6_mt mt-inject VERBATIM)
 
-install(TARGETS gta6_mt mt-inject RUNTIME DESTINATION .)
+# mt-inject is for development only: the runners load the mod themselves.
+install(TARGETS gta6_mt RUNTIME DESTINATION .)
 install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
 install(DIRECTORY docs DESTINATION .)

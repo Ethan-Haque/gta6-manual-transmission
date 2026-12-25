@@ -80,9 +80,6 @@ when you open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission
 
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game: the mod takes W for the gas.
-- **The runner has no `mods` folder support**: download the Windows zip, start the game and run `mt-inject attach <pid>` from it.
-- **`mt-inject` fails with error 5**: the game runs as administrator (a launcher started that way passes it on). Run `mt-inject` as administrator
-  too, or start the runner without it.
 
 ## How it works
 

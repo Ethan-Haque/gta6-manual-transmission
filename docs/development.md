@@ -37,7 +37,7 @@ cmake --build build --config Release --target reload
 The old one stays in until the build has succeeded. The game gets a copy of the DLL, so it never blocks a build. The file in `mods` is not
 changed: run `install_mod` to keep the new version for the next start, which works with the game open after a reload.
 
-`mt-inject` does the steps without building:
+`mt-inject` does the steps without building. It is a tool for development and not part of the releases, since the runners load the mod themselves:
 
 | Command | What it does |
 |---|---|
@@ -45,6 +45,9 @@ changed: run `install_mod` to keep the new version for the next start, which wor
 | `mt-inject detach [pid]` | unloads the mod |
 | `mt-inject reload [pid]` | swaps the loaded mod for the DLL beside it |
 | `mt-inject list` | lists the running runners |
+
+If it fails with error 5, the game runs as administrator (a launcher started that way passes it on). Run `mt-inject` as administrator too, or start
+the runner without it.
 
 ## Developer pages
 
