@@ -19,6 +19,7 @@ namespace {
 mod::HudState g_hud;
 gauge::Animation g_gauge;
 menu_view::Animation g_menu;
+menu_view::LessonAnimation g_lesson;
 float g_hint_alpha{};
 std::string g_hint;
 bool g_drew{}; // something was on screen in the last frame: it may still have to fade out
@@ -30,8 +31,9 @@ bool wanted() {
         g_hud.menu.open = false;
         g_hud.status_card = false;
         g_hud.hint.clear();
+        g_hud.lesson = {};
     }
-    return g_drew || g_hud.visible || g_hud.menu.open || !g_hud.hint.empty() || g_hud.status_card;
+    return g_drew || g_hud.visible || g_hud.menu.open || !g_hud.hint.empty() || !g_hud.lesson.lines.empty() || g_hud.status_card;
 }
 
 bool prepare(const ImVec2& size) { return theme::update(size.y, mod::config_copy().hud.scale); }
@@ -40,6 +42,8 @@ void draw() {
     const auto config = mod::config_copy();
     bool drew = gauge::draw(g_hud, config, g_gauge);
     drew |= menu_view::draw(g_hud.menu, g_menu);
+
+    drew |= menu_view::draw_lesson(g_hud.lesson, gauge::place(config), g_lesson);
 
     // The menu takes the tip's place.
     const bool hint = !g_hud.hint.empty() && !g_hud.menu.open;

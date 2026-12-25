@@ -49,6 +49,7 @@ add_executable(hud_preview EXCLUDE_FROM_ALL
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/menu_view.cpp
+    src/hud/glyphs.cpp
     src/hud/panel.cpp)
 target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodecs)
 

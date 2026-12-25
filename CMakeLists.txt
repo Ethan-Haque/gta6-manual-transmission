@@ -57,6 +57,7 @@ add_library(mt_core STATIC
     src/re/automap.cpp
     src/re/probe.cpp
     src/menu/menu.cpp
+    src/menu/lesson.cpp
     src/menu/dev_pages.cpp
     src/config.cpp)
 target_include_directories(mt_core PUBLIC src)
@@ -73,6 +74,7 @@ set(MT_SHARED_SOURCES
     src/input/input.cpp
     src/hud/overlay.cpp
     src/hud/menu_view.cpp
+    src/hud/glyphs.cpp
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/panel.cpp)
@@ -109,6 +111,7 @@ add_executable(mt_tests
     tests/drive_input_tests.cpp
     tests/gear_hold_tests.cpp
     tests/menu_tests.cpp
+    tests/lesson_tests.cpp
     tests/runner_keys_tests.cpp
     tests/runners_tests.cpp
     tests/view_layer_tests.cpp

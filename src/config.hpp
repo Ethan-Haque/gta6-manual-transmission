@@ -96,6 +96,10 @@ struct NativeHashes {
     std::uint64_t phone_state = 0xA0567FFC02A30D36;       // _GET_MOBILE_PHONE_STATE_FOR_PED(ped)
 };
 
+// What the controller's buttons are called on the screen. Auto: as on the one that is connected.
+enum class ButtonNames { Auto, Xbox, PlayStation };
+const char* button_names_name(ButtonNames names);
+
 struct HudConfig {
     bool enabled = true;
     float x = 0.86f;   // fraction of the game window, top-left of the HUD box
@@ -119,10 +123,12 @@ struct Feel {
 constexpr int kPengvinStages = 4;
 
 struct Config {
-    bool enabled = false;          // manual mode, as last set in the menu
+    bool enabled = true;           // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
+    bool lesson = true;            // tips on the first drive, see menu/lesson.hpp; off once it is over
     bool developer_tools = false;  // adds the mapping and diagnostics pages to the menu
     bool use_controller = true;
+    ButtonNames button_names = ButtonNames::Auto;
     bool direct_clutch = true; // [engine] the pedal is the clutch; false: the game may slip it further
     bool slip_clutch = true;   // [engine] the clutch slips until the revs meet, instead of snapping
     float clutch_bite = 0.15f; // [engine] pedal travel before the clutch grips

@@ -97,6 +97,13 @@ void draw_match(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s) {
 
 } // namespace
 
+Place place(const Config& config) {
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float radius = kRadius * theme::hud_scale(screen.y, config.hud.scale), size = radius * 2.0f;
+    return {std::max(0.0f, std::min(screen.x * config.hud.x, screen.x - size)) + radius,
+        std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + radius, radius};
+}
+
 bool draw(const mod::HudState& current, const Config& config, Animation& animation) {
     const auto& io = ImGui::GetIO();
     // Gone at once when a menu opens, back a little slower.
@@ -106,9 +113,8 @@ bool draw(const mod::HudState& current, const Config& config, Animation& animati
     const auto& hud = animation.last;
     const ImVec2 screen = io.DisplaySize;
     const float s = theme::hud_scale(screen.y, config.hud.scale);
-    const float size = kRadius * 2.0f * s;
-    const ImVec2 c{std::max(0.0f, std::min(screen.x * config.hud.x, screen.x - size)) + size * 0.5f,
-                   std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + size * 0.5f};
+    const auto at_screen = place(config);
+    const ImVec2 c{at_screen.x, at_screen.y};
     auto* draw = ImGui::GetForegroundDrawList();
     const int first_vertex = draw->VtxBuffer.Size;
     const auto& fonts = theme::fonts();

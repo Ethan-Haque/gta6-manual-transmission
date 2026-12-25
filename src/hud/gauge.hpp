@@ -12,6 +12,9 @@ struct Animation {
     mod::HudState last; // still drawn while it fades out
 };
 
+struct Place { float x, y, radius; }; // centre
+Place place(const Config& config);
+
 // True while something is on screen.
 bool draw(const mod::HudState& hud, const Config& config, Animation& animation);
 

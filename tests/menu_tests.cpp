@@ -44,11 +44,11 @@ TEST(menu_opens_by_key_and_switches_manual_mode) {
     Config c = default_config();
     Menu m = opened(c);
     CHECK(m.is_open());
-    CHECK(!c.enabled);
+    CHECK(c.enabled); // from the first start
     CHECK(tap(m, c, key(&Input::select)).changed);
-    CHECK(c.enabled);
-    tap(m, c, key(&Input::left));
     CHECK(!c.enabled);
+    tap(m, c, key(&Input::left));
+    CHECK(c.enabled);
     tap(m, c, key(&Input::open_key));
     CHECK(!m.is_open());
 }
@@ -483,6 +483,49 @@ TEST(controls_tell_how_to_reach_the_games_buttons) {
     CHECK(!tap(m, c, key(&Input::select)).changed);
     CHECK(!tap(m, c, key(&Input::right)).changed);
     CHECK(!m.listening());
+}
+
+TEST(a_playstation_controller_has_its_own_button_names) {
+    Config c = default_config();
+    Menu m = on_controls(c, 8);
+    CHECK(m.view(c).rows[8].label == "Button Names");
+    CHECK(m.view(c).rows[8].value == "Auto");
+    tap(m, c, key(&Input::left));
+    CHECK(c.button_names == ButtonNames::PlayStation);
+    CHECK(parse_config(serialize_config(c)).button_names == ButtonNames::PlayStation);
+    keys::use_playstation_names(true);
+    CHECK(m.view(c).rows[0].value == "E  /  Wheel up  /  Circle");
+    CHECK(m.view(c).rows[2].value == "Left Shift  /  L1");
+    CHECK(m.view(c).rows[2].glyphs == "[LSHIFT]  [PAD_LB]");
+    CHECK(m.view(c).rows.back().glyphs == "Hold [PAD_BACK]");
+    CHECK(m.view(c).rows.back().value == "Hold Create");
+    CHECK(m.view(c).rows.back().help.find("L1 for the weapons") != std::string::npos);
+    CHECK(keys::display_list(c.bindings.open_menu_pad, " + ") == "Create + Triangle");
+    CHECK(list(c.bindings.shift_up) == "E, WHEEL_UP, PAD_B"); // the file keeps its names
+    keys::use_playstation_names(false);
+    CHECK(m.view(c).rows[2].value == "Left Shift  /  LB");
+}
+
+TEST(how_to_drive_shows_the_keys_in_use_and_starts_the_lesson) {
+    Config c = default_config();
+    c.lesson = false;
+    Menu m = opened(c);
+    for (int i = 0; i < 8; ++i) tap(m, c, key(&Input::down));
+    tap(m, c, key(&Input::select));
+    CHECK(m.view(c).title == "How to Drive");
+    CHECK(tap(m, c, key(&Input::select)).changed);
+    CHECK(c.lesson);
+    CHECK(m.view(c).rows[1].value == "LB");
+    use_device(c, true);
+    CHECK(m.view(c).rows[1].value == "Left Shift");
+    c.bindings.clutch = keys::parse_list("C, PAD_LB");
+    CHECK(m.view(c).rows[1].value == "C");
+    CHECK(m.view(c).rows[3].value == "E or Wheel up");
+    const auto rows = m.view(c).rows.size();
+    tap(m, c, key(&Input::down));
+    CHECK(!tap(m, c, key(&Input::select)).changed); // only tells
+    c.gearbox.auto_clutch = true;
+    CHECK_EQ(m.view(c).rows.size(), rows - 3); // no clutch, no stopping with it, no dead engine
 }
 
 TEST(gears_get_their_own_keys_and_controls_can_be_reset) {

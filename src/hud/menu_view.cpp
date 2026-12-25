@@ -1,5 +1,6 @@
 #include "hud/menu_view.hpp"
 
+#include "hud/glyphs.hpp"
 #include "hud/theme.hpp"
 
 #include <algorithm>
@@ -51,15 +52,13 @@ std::string shortened(ImFont* font, const std::string& value, float width) {
     return std::string(value.c_str(), end) + "...";
 }
 
-// A key cap or controller button with its meaning; returns the x after it.
-float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const char* meaning, bool round, float alpha) {
+// A key or controller button with its meaning; returns the x after it.
+float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const char* meaning, float alpha) {
     ImFont* font = theme::fonts().menu_small;
-    const float h = 28.0f * s, key_width = std::max(h, width_of(font, key) + 14.0f * s);
-    draw->AddRectFilled({x, y - h * 0.5f}, {x + key_width, y + h * 0.5f}, with_alpha(theme::kWhite, alpha), round ? h * 0.5f : 5.0f * s);
-    text(draw, font, x + (key_width - width_of(font, key)) * 0.5f, y, with_alpha(kDark, alpha), key);
-    x += key_width + 9.0f * s;
-    text(draw, font, x, y, with_alpha(theme::kWhite, alpha), meaning);
-    return x + width_of(font, meaning) + 22.0f * s;
+    const std::string line = std::string("[") + key + "]  " + meaning;
+    const glyphs::Style style{font, font, 32.0f * s, alpha};
+    glyphs::draw(draw, x, y, line, style);
+    return x + glyphs::width(line, style) + 22.0f * s;
 }
 
 } // namespace
@@ -127,9 +126,16 @@ bool draw(const menu::View& view, Animation& a) {
             const bool arrows = selected && row.adjustable && !row.opens;
             if (arrows) { chevron(draw, x - 3.0f * s, y, 6.0f * s, true, color, 2.2f * s); x -= 20.0f * s; }
             const float room = x - (edge + 18.0f * s + width_of(fonts.menu, row.label.c_str())) - (arrows ? 40.0f : 18.0f) * s;
-            const auto value = shortened(fonts.menu, row.value, room);
-            x -= width_of(fonts.menu, value.c_str());
-            text(draw, fonts.menu, x, y, color, value.c_str());
+            const glyphs::Style style{fonts.menu, fonts.menu_small, 34.0f * s, strength, selected};
+            const float pictures = glyphs::width(row.glyphs, style);
+            if (!row.glyphs.empty() && pictures <= room) {
+                x -= pictures;
+                glyphs::draw(draw, x, y, row.glyphs, style);
+            } else {
+                const auto value = shortened(fonts.menu, row.value, room);
+                x -= width_of(fonts.menu, value.c_str());
+                text(draw, fonts.menu, x, y, color, value.c_str());
+            }
             if (arrows) chevron(draw, x - 15.0f * s, y, 6.0f * s, false, color, 2.2f * s);
         }
         if (row.fill >= 0.0f) { // a slim bar along the bottom of the row
@@ -157,8 +163,8 @@ bool draw(const menu::View& view, Animation& a) {
     }
     float x = edge;
     const float y = screen.y - 48.0f * s;
-    x = button_hint(draw, x, y, s, v.pad ? "A" : "Enter", "SELECT", v.pad, alpha);
-    button_hint(draw, x, y, s, v.pad ? "B" : "Backspace", v.depth ? "BACK" : "CLOSE", v.pad, alpha);
+    x = button_hint(draw, x, y, s, v.pad ? "PAD_A" : "ENTER", "SELECT", alpha);
+    button_hint(draw, x, y, s, v.pad ? "PAD_B" : "BACKSPACE", v.depth ? "BACK" : "CLOSE", alpha);
     return true;
 }
 
@@ -173,6 +179,62 @@ void draw_hint(const std::string& value, float alpha) {
     draw->AddRectFilled(at, {at.x + 4.0f * s, at.y + size.y + 28.0f * s}, with_alpha(kPink, alpha));
     draw->AddText(font, font->FontSize, {at.x + 22.0f * s, at.y + 14.0f * s}, with_alpha(theme::kWhite, alpha), value.c_str(),
         nullptr, 440.0f * s);
+}
+
+bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, LessonAnimation& a) {
+    const float dt = ImGui::GetIO().DeltaTime;
+    const bool wanted = !tip.lines.empty();
+    a.shown = std::clamp(a.shown + (wanted ? dt : -dt) / 0.2f, 0.0f, 1.0f);
+    a.fresh = std::max(0.0f, a.fresh - dt / 0.7f);
+    if (wanted) {
+        if (a.last.title != tip.title) a.fresh = 1.0f;
+        a.last = tip;
+    } else if (a.shown <= 0.0f) {
+        a.last = {};
+        return false;
+    }
+
+    const auto& lines = a.last.lines;
+    const int count = static_cast<int>(lines.size());
+    const bool complete = a.last.done >= count;
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const float s = theme::panel_scale(screen.y), alpha = a.shown;
+    ImFont* small = theme::fonts().menu_small;
+    glyphs::Style style{theme::fonts().menu, small, 34.0f * s, alpha};
+    const float indent = a.last.info ? 0.0f : 34.0f * s; // for the marks
+    constexpr float kPitch = 44.0f;
+    float width = width_of(small, a.last.title.c_str());
+    for (const auto& line : lines) width = std::max(width, glyphs::width(line, style) + indent);
+    width += 44.0f * s;
+    const float height = (56.0f + kPitch * static_cast<float>(count)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
+    float x = gauge.x - gauge.radius - gap - width;
+    if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gap, screen.x - width - 8.0f * s);
+    const float y = std::clamp(gauge.y - height * 0.5f, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
+
+    auto* draw = ImGui::GetForegroundDrawList();
+    const ImVec2 from{x, y}, to{x + width, y + height};
+    const ImU32 accent = complete ? theme::kMatched : kPink;
+    draw->AddRectFilled(from, to, with_alpha(kPanel, alpha), 8.0f * s);
+    draw->AddRect(from, to, with_alpha(accent, alpha * (complete ? 1.0f : 0.35f + 0.65f * a.fresh)), 8.0f * s, 0,
+        (complete ? 2.5f : 1.5f + 2.5f * a.fresh) * s);
+    x += 22.0f * s;
+    text(draw, small, x, y + 25.0f * s, with_alpha(accent, alpha), a.last.title.c_str());
+    for (int i = 0; i < count; ++i) {
+        const float at = y + (46.0f + kPitch * (static_cast<float>(i) + 0.5f)) * s, mark = x + 9.0f * s;
+        if (a.last.info) {
+            // no marks
+        } else if (i < a.last.done) {
+            const ImVec2 tick[]{{mark - 8.0f * s, at}, {mark - 2.0f * s, at + 6.0f * s}, {mark + 8.0f * s, at - 7.0f * s}};
+            draw->AddPolyline(tick, 3, with_alpha(theme::kMatched, alpha), 0, 3.0f * s);
+        } else if (i == a.last.done) {
+            chevron(draw, mark, at, 8.0f * s, true, with_alpha(kPink, alpha), 3.0f * s);
+        } else {
+            draw->AddCircleFilled({mark, at}, 3.0f * s, with_alpha(theme::kGrey, alpha), 16);
+        }
+        style.alpha = alpha * (a.last.info || i == a.last.done || complete ? 1.0f : i < a.last.done ? 0.5f : 0.75f);
+        glyphs::draw(draw, x + indent, at, lines[static_cast<std::size_t>(i)], style);
+    }
+    return true;
 }
 
 } // namespace menu_view

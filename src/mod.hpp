@@ -4,6 +4,7 @@
 #include "core/field_spec.hpp"
 #include "core/memory.hpp"
 #include "dev_state.hpp"
+#include "menu/lesson.hpp"
 #include "menu/menu.hpp"
 #include "re/scanner.hpp"
 
@@ -40,6 +41,7 @@ struct HudState {
     menu::View menu;
     bool status_card{};       // a mapping, test or recording is running
     std::string hint;         // tip about the menu, empty for none
+    menu::Lesson::Tip lesson; // of the first drive, no lines when it does not run
     std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
 };
 

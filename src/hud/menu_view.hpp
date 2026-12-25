@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hud/gauge.hpp"
 #include "menu/menu.hpp"
 
 // Draws the in-game menu in the look of the game's own pause menu.
@@ -19,5 +20,14 @@ bool draw(const menu::View& view, Animation& animation);
 
 // A short tip in the top left corner, as the game shows its own.
 void draw_hint(const std::string& text, float alpha);
+
+struct LessonAnimation {
+    float shown{};
+    float fresh{};      // 1 when there is a new list .. 0
+    menu::Lesson::Tip last; // still drawn while it fades out
+};
+
+// The step of the driving lesson, beside the gauge. True while something is on screen.
+bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, LessonAnimation& animation);
 
 } // namespace menu_view

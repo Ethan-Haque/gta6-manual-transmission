@@ -108,6 +108,30 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(back.bindings.game_buttons == c.bindings.game_buttons);
 }
 
+TEST(a_first_start_is_manual_with_the_lesson) {
+    CHECK(default_config().enabled && default_config().lesson);
+    const auto fresh = parse_config(serialize_config(default_config()));
+    CHECK(fresh.enabled && fresh.lesson);
+    const auto used = parse_config("[general]\nenabled = false\nmenu_hint_shown = true\n"); // from before the lesson
+    CHECK(!used.enabled && !used.lesson);
+    CHECK(parse_config("[general]\nmenu_hint_shown = false\n").lesson);
+    CHECK(parse_config("[general]\nmenu_hint_shown = true\nlesson = true\n").lesson);
+    Config over = default_config();
+    over.lesson = false;
+    CHECK(!parse_config(serialize_config(over)).lesson);
+}
+
+TEST(the_menu_and_developer_combos_changed_places) {
+    const auto now = default_config().bindings;
+    CHECK(keys::format_list(now.open_menu_pad) == "PAD_BACK, PAD_Y");
+    const auto moved = parse_config("[controls]\nlayout = 4\nopen_menu_pad = PAD_BACK, PAD_START\nopen_dev_pad = PAD_BACK, PAD_Y\n").bindings;
+    CHECK(moved.open_menu_pad == now.open_menu_pad && moved.open_dev_pad == now.open_dev_pad);
+    const auto own = parse_config("[controls]\nlayout = 4\nopen_menu_pad = PAD_LS, PAD_RS\nopen_dev_pad = PAD_BACK, PAD_Y\n").bindings;
+    CHECK(keys::format_list(own.open_menu_pad) == "PAD_LS, PAD_RS" && keys::format_list(own.open_dev_pad) == "PAD_BACK, PAD_Y");
+    const auto chosen = parse_config("[controls]\nlayout = 5\nopen_menu_pad = PAD_BACK, PAD_START\nopen_dev_pad = PAD_BACK, PAD_Y\n").bindings;
+    CHECK(keys::format_list(chosen.open_menu_pad) == "PAD_BACK, PAD_START");
+}
+
 TEST(settings_from_before_the_menu_are_moved_over) {
     const auto old = parse_config("[general]\nenabled_on_start = true\n[controls]\ntoggle_mod = F9\ntoggle_panel = F8\n"
                                   "[drivetrain]\ngear = \n", nullptr);

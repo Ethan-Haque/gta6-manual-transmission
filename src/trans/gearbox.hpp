@@ -81,6 +81,9 @@ public:
     void reset(bool engine_running = true);
     GearboxOutput update(float dt, const DriverInput& input, const VehicleSnapshot& vehicle);
 
+    // The game's engine was found off, or running after all.
+    void set_running(bool running) noexcept { stalled_ = !running; lug_timer_ = 0.0f; }
+
     [[nodiscard]] int gear() const noexcept { return gear_; }
     [[nodiscard]] bool stalled() const noexcept { return stalled_; }
     [[nodiscard]] float learned_top_speed() const noexcept { return top_speed_; }

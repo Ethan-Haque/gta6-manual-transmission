@@ -406,7 +406,7 @@ void controller(const char* library) {
     g_callbacks.overlay(0, &o);
     CHECK(g_canvas == 0 && g_meshes == 0);
     pengvin_pad_t open{};
-    open.buttons = PENGVIN_PAD_VIEW | PENGVIN_PAD_MENU;
+    open.buttons = PENGVIN_PAD_VIEW | PENGVIN_PAD_Y;
     frames(60, open);
     frames(5);
     pengvin_pad_t down{};
@@ -453,7 +453,7 @@ void drive(const char* library) {
     CHECK(!g_bad_mesh && g_clips == 0);
     const auto gauge = g_triangles / 40;
     pengvin_pad_t open{};
-    open.buttons = PENGVIN_PAD_VIEW | PENGVIN_PAD_MENU;
+    open.buttons = PENGVIN_PAD_VIEW | PENGVIN_PAD_Y;
     frames(120, open);
     frames(5);
     g_triangles = 0;

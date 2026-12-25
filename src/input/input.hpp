@@ -53,5 +53,7 @@ struct SystemPad {
 };
 // A controller that is not read through the game. False if there is none.
 bool read_system_pad(SystemPad& pad);
+// A PlayStation controller is connected. Cheap enough for every frame.
+[[nodiscard]] bool playstation_pad() noexcept;
 
 } // namespace input

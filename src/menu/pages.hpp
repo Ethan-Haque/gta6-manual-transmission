@@ -10,13 +10,14 @@
 // How the menu's pages are described. Only for menu.cpp and dev_pages.cpp.
 namespace menu {
 
-enum PageId { kMain, kFeel, kHud, kControls, kGears,
+enum PageId { kMain, kFeel, kHud, kControls, kGears, kHelp,
     kDeveloper, kAutomap, kFields, kField, kScanner, kCandidates, kCandidate, kFrozen, kDiagnostics };
 
 struct Item {
     std::string label;
     std::string help;
     std::function<std::string(const Config&)> value;
+    std::function<std::string(const Config&)> glyphs; // the same as pictures, see hud/glyphs.hpp
     std::function<void(Config&, int)> change;   // -1 left, 1 right, 0 select
     std::function<float(const Config&)> fill;
     std::function<bool(const Config&)> dim;

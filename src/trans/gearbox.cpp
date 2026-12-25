@@ -150,7 +150,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     if (input.shift_up || input.shift_down || input.neutral || input.select != kNoGear) out.event = try_shift(input, vehicle, clutch_ready);
     else out.event = update_pending(dt, vehicle, clutch_ready);
 
-    if (config_.auto_clutch && stalled_) { // stalled before the clutch was set to automatic
+    if ((config_.auto_clutch || !config_.stalling) && stalled_) { // found off, or stalled before the setting was changed
         stalled_ = false;
         out.event = Event::Started;
     }

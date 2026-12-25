@@ -59,6 +59,7 @@ struct Place {
 struct Row {
     std::string label;
     std::string value;
+    std::string glyphs;   // the value as pictures of keys and buttons, see hud/glyphs.hpp; empty if it has none
     std::string help;
     float fill{-1.0f};    // 0..1 for a slider, negative for none
     bool adjustable{};    // left and right change it

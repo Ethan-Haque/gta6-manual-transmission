@@ -12,24 +12,11 @@ constexpr float kComboSeconds = 0.2f;
 constexpr float kListenSeconds = 5.0f, kSettleSeconds = 0.05f;
 constexpr float kRepeatDelay = 0.4f, kRepeatEvery = 0.09f;
 
-std::string readable(std::string text) {
-    // "PAD_RIGHT" -> "D-pad right", "LSHIFT" -> "Left Shift", ...
-    static const std::pair<const char*, const char*> names[]{
-        {"PAD_UP", "D-pad up"}, {"PAD_DOWN", "D-pad down"}, {"PAD_LEFT", "D-pad left"}, {"PAD_RIGHT", "D-pad right"},
-        {"PAD_START", "Menu"}, {"PAD_BACK", "View"}, {"LSHIFT", "Left Shift"}, {"RSHIFT", "Right Shift"},
-        {"MOUSE3", "Middle mouse"}, {"MOUSE4", "Mouse 4"}, {"MOUSE5", "Mouse 5"}, {"WHEEL_UP", "Wheel up"}, {"WHEEL_DOWN", "Wheel down"},
-        {"LCTRL", "Left Ctrl"}, {"RCTRL", "Right Ctrl"}, {"LALT", "Left Alt"}, {"RALT", "Right Alt"}};
-    for (const auto& [from, to] : names) if (text == from) return to;
-    return text.rfind("PAD_", 0) == 0 ? text.substr(4) : text;
-}
+using keys::display_name;
 
 std::string keys_text(const std::vector<keys::Binding>& bindings) {
-    std::string out;
-    for (const auto& b : bindings) {
-        if (!out.empty()) out += "  /  ";
-        out += readable(keys::format_list({b}));
-    }
-    return out.empty() ? "Not set" : out;
+    const auto text = keys::display_list(bindings, "  /  ");
+    return text.empty() ? "Not set" : text;
 }
 
 Item toggle(std::string label, std::string help, std::function<bool&(Config&)> field, const char* on = "On", const char* off = "Off") {
@@ -80,9 +67,9 @@ bool contains(const std::vector<keys::Binding>& list, const keys::Binding& b) {
 std::string refusal(const Bindings& b, const keys::Binding& wanted) {
     static const auto menu_keys = keys::parse_list("UP, DOWN, LEFT, RIGHT, ENTER, PAD_START");
     if (contains(menu_keys, wanted) || (wanted.kind == keys::Kind::Key && (contains(b.open_menu, wanted) || contains(b.toggle_panel, wanted))))
-        return readable(keys::format_list({wanted})) + " belongs to the menu.";
-    if (contains(b.game_buttons, wanted)) return readable(keys::format_list({wanted})) + " gives you the game's own buttons.";
-    if (contains(b.throttle, wanted)) return readable(keys::format_list({wanted})) + " is the throttle.";
+        return display_name(wanted) + " belongs to the menu.";
+    if (contains(b.game_buttons, wanted)) return display_name(wanted) + " gives you the game's own buttons.";
+    if (contains(b.throttle, wanted)) return display_name(wanted) + " is the throttle.";
     return {};
 }
 
@@ -185,6 +172,7 @@ Page main_page(const Config& config) {
     page.items.push_back(std::move(feel));
     page.items.push_back(link("Gauge", "The rev counter shown while you drive.", kHud));
     page.items.push_back(link("Controls", "The buttons for shifting, clutch and starting the engine.", kControls));
+    page.items.push_back(link("How to Drive", "What to press and when, and short tips while you drive.", kHelp));
     if (config.developer_tools) // the last one: Menu::update counts on it
         page.items.push_back(link("Developer", "Mapping, recordings and diagnostics.", kDeveloper));
     return page;
@@ -264,8 +252,24 @@ Page hud_page() {
 void add_binding(Page& page, std::string label, const char* help, std::function<std::vector<keys::Binding>&(Bindings&)> list) {
     Item item{std::move(label), std::string(help) + " Select to change it."};
     item.value = [list](const Config& c) { return keys_text(list(const_cast<Config&>(c).bindings)); };
+    item.glyphs = [list](const Config& c) { return keys::glyph_list(list(const_cast<Config&>(c).bindings), "  "); };
     item.binding = std::move(list);
     page.items.push_back(std::move(item));
+}
+
+Item game_buttons_item() {
+    const auto name = [](const char* pad) { return display_name(*keys::parse_one(pad)); };
+    Item item{"Weapons, Headlights", "In a car, the other buttons are the game's while you hold it: hold " + name("PAD_LB") +
+        " for the weapons, tap " + name("PAD_B") + " for the headlights, " + name("PAD_X") + " hits someone beside the car."};
+    item.value = [](const Config& c) {
+        const auto& layer = c.bindings.game_buttons;
+        return layer.empty() ? std::string("Not set") : "Hold " + keys_text(layer);
+    };
+    item.glyphs = [](const Config& c) {
+        const auto text = keys::glyph_list(c.bindings.game_buttons, "  ");
+        return text.empty() ? text : "Hold " + text;
+    };
+    return item;
 }
 
 Page controls_page() {
@@ -286,12 +290,63 @@ Page controls_page() {
         for (std::size_t i = 0; i < to.size(); ++i) *to[i].list = *from[i].list;
     };
     page.items.push_back(std::move(reset));
-    Item own{"Weapons, Lights, Door", "In a car, the other buttons are the game's while you hold it, such as LB for the weapons."};
-    own.value = [](const Config& c) {
-        const auto& layer = c.bindings.game_buttons;
-        return layer.empty() ? std::string("Not set") : "Hold " + keys_text(layer);
+    Item names{"Button Names", "What the controller's buttons are called here. Auto: as on the one that is connected."};
+    names.value = [](const Config& c) {
+        return std::string(c.button_names == ButtonNames::Xbox ? "Xbox" : c.button_names == ButtonNames::PlayStation ? "PlayStation" : "Auto");
     };
-    page.items.push_back(std::move(own));
+    names.change = [](Config& c, int direction) {
+        c.button_names = static_cast<ButtonNames>((static_cast<int>(c.button_names) + (direction < 0 ? 2 : 1)) % 3);
+    };
+    page.items.push_back(std::move(names));
+    page.items.push_back(game_buttons_item());
+    return page;
+}
+
+// The keys are those of the device in use.
+void add_help(Page& page, const char* label, const char* help, std::function<const std::vector<keys::Binding>&(const Bindings&)> list) {
+    Item item{label, help};
+    item.value = [list](const Config& c) { return keys::display_for(list(c.bindings), c.keyboard_active); };
+    item.glyphs = [list = std::move(list)](const Config& c) { return keys::glyphs_for(list(c.bindings), c.keyboard_active, "  "); };
+    page.items.push_back(std::move(item));
+}
+
+Page help_page(const Config& config) {
+    Page page{"How to Drive", {}};
+    const bool pedal = !config.gearbox.auto_clutch;
+    page.items.push_back(toggle("Driving Lesson", "Tips while you drive, one step at a time. Turn it on to start from the beginning.",
+        [](Config& c) -> bool& { return c.lesson; }));
+    page.items.back().dim = [](const Config& c) { return !c.enabled; };
+    if (pedal) {
+        add_help(page, "Clutch", "Hold it to change gear, to start the engine and before you stop.",
+            [](const Bindings& b) -> auto& { return b.clutch; });
+        add_help(page, "Pull Away", "Clutch in, 1st gear. Give some gas, then let the clutch out.",
+            [](const Bindings& b) -> auto& { return b.throttle; });
+    } else {
+        add_help(page, "Pull Away", "Shift into 1st gear and give gas. The clutch works by itself.",
+            [](const Bindings& b) -> auto& { return b.throttle; });
+    }
+    add_help(page, "Shift Up", pedal ? "Clutch in, shift, clutch out. The gauge turns red when it is time." : "The gauge turns red when it is time.",
+        [](const Bindings& b) -> auto& { return b.shift_up; });
+    add_help(page, "Shift Down", pedal ? "Slow down. Clutch in, shift, tap the gas until the revs reach the ring on the gauge, clutch out." : "Slow down first.",
+        [](const Bindings& b) -> auto& { return b.shift_down; });
+    if (pedal)
+        add_help(page, "Stop", "Hold the clutch and brake. Once you stand, shift down until the gauge shows N. Then you can let go of the clutch.",
+            [](const Bindings& b) -> auto& { return b.shift_down; });
+    add_help(page, "Reverse", "Nearly stop, then shift down past 1st gear and neutral.",
+        [](const Bindings& b) -> auto& { return b.shift_down; });
+    if (pedal)
+        add_help(page, "Engine Died", "Hold the clutch, or go to neutral, and start it again.",
+            [](const Bindings& b) -> auto& { return b.engine_start; });
+    Item open{"Open This Menu", "On the controller, hold the first button and press the second. Only in a car."};
+    open.value = [](const Config& c) {
+        const auto& b = c.bindings;
+        return c.keyboard_active ? keys_text(b.open_menu) : b.open_menu_pad.empty() ? "Not set" : keys::display_list(b.open_menu_pad, " + ");
+    };
+    open.glyphs = [](const Config& c) {
+        return c.keyboard_active ? keys::glyph_list(c.bindings.open_menu, "  ") : keys::glyph_list(c.bindings.open_menu_pad, " + ");
+    };
+    page.items.push_back(std::move(open));
+    page.items.push_back(game_buttons_item());
     return page;
 }
 
@@ -310,6 +365,7 @@ Page build(const Place& place, const ScanSettings& scan, const Config& config, c
     case kHud: return hud_page();
     case kControls: return controls_page();
     case kGears: return gears_page();
+    case kHelp: return help_page(config);
     default: return main_page(config);
     }
 }
@@ -495,6 +551,7 @@ View Menu::view(const Config& config, const mod::DebugState& state) const {
         row.label = item.label;
         row.help = item.help;
         if (item.value) row.value = item.value(config);
+        if (item.glyphs) row.glyphs = item.glyphs(config);
         if (item.fill) row.fill = item.fill(config);
         row.adjustable = item.adjustable || (item.change && !item.select_only);
         row.opens = item.page >= 0;
@@ -505,6 +562,7 @@ View Menu::view(const Config& config, const mod::DebugState& state) const {
     if (!note_.empty()) selected.help = note_;
     if (listening() && listen_ != Listen::Drain) {
         selected.value = "Press a key or button";
+        selected.glyphs.clear();
         selected.help = "Backspace cancels.";
     }
     return view;

@@ -37,6 +37,12 @@ bool key_down(int virtual_key) noexcept {
 
 bool read_system_pad(SystemPad&) { return false; } // on_gamepad sees them all
 
+bool playstation_pad() noexcept {
+    const auto vendor = pengvin::host().input.pad_vendor;
+    const int slot = pengvin::pad_slot();
+    return vendor && slot >= 0 && vendor(static_cast<std::uint32_t>(slot)) == PENGVIN_PAD_VENDOR_PLAYSTATION;
+}
+
 } // namespace input
 
 namespace pengvin {

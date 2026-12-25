@@ -21,6 +21,7 @@
 #include "input/input.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
+#include "menu/lesson.hpp"
 #include "re/probe.hpp"
 #include "trans/gearbox.hpp"
 
@@ -51,6 +52,8 @@ Config g_config;
 menu::Menu g_menu;
 float g_save_in{-1.0f};     // seconds until a menu change is written, negative when saved
 float g_hint_left{};        // seconds the tip about the menu stays
+menu::Lesson g_lesson;
+bool g_lesson_on{};         // it was on in the last tick
 trans::Gearbox g_gearbox;
 trans::SlideAmount g_slide;
 float g_slide_now{};        // for recordings
@@ -100,6 +103,7 @@ trans::RumbleMixer g_rumble;
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
+trans::EngineWatch g_engine_watch;
 trans::ParkingBrake g_parking;
 trans::RestHold g_rest;
 bool g_rest_now{};
@@ -803,8 +807,32 @@ std::string menu_hint(float dt, bool is_driver) {
         return {};
     }
     const auto key = keys::format_list(g_config.bindings.open_menu);
-    const bool pad = g_config.bindings.open_menu_pad == default_config().bindings.open_menu_pad;
-    return key.empty() ? std::string{} : "Press " + key + (pad ? ", or hold View and press Menu," : "") + " to set up Manual Transmission.";
+    const auto pad = keys::display_list(g_config.bindings.open_menu_pad, " + ");
+    return key.empty() ? std::string{} : "Press " + key + (pad.empty() ? "" : ", or " + pad + ",") + " to set up Manual Transmission.";
+}
+
+// The lesson of the first drive. `out`: the manual gearbox works this car.
+menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float speed, float throttle, float clutch) {
+    if (g_config.lesson && !g_lesson_on) g_lesson.restart();
+    g_lesson_on = g_config.lesson;
+    if (!g_config.lesson || !out || g_menu.is_open() || g_phone || g_without_menu) return {};
+    if (g_engine_watch.stopped()) return {}; // in a moment it is known whether the game starts it
+    menu::Lesson::Car car{out->gear, out->engagement, speed, out->engine_on, throttle, g_starter.cranking()};
+    const auto engine = physics_hook::engine();
+    car.matched = engine.live ? engine.wheel_rpm > 0.0f && engine.rpm >= engine.wheel_rpm - trans::kCleanMatch * engine.max_rpm : throttle > 0.1f;
+    car.pedal = clutch;
+    const auto pad = pad_hook::latest();
+    const auto layer = keys::pad_buttons(g_config.bindings.game_buttons);
+    car.layer = (pad.buttons & layer) != 0;
+    car.weapons = (pad.layered & keys::pad_buttons(keys::parse_list("PAD_LB"))) != 0;
+    auto tip = g_lesson.update(dt, car, g_config);
+    if (tip.finished || (tip.menu_told && !g_config.menu_hint_shown)) {
+        // Given up before its end, the ordinary tip about the menu follows.
+        g_config.menu_hint_shown |= tip.menu_told;
+        g_config.lesson = g_lesson_on = !tip.finished;
+        config_changed();
+    }
+    return tip;
 }
 
 // In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
@@ -814,9 +842,10 @@ void publish_hidden() {
     g_hud.menu = {};
     g_hud.status_card = false;
     g_hud.hint.clear();
+    g_hud.lesson = {};
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::string hint) {
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::string hint, menu::Lesson::Tip lesson) {
     const auto engine = physics_hook::engine();
     DebugState debug;
     debug.natives_ready = natives::ready();
@@ -860,6 +889,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     hud.menu = g_menu.view(g_config, debug);
     hud.status_card = debug.automap_active || !debug.test_status.empty();
     hud.hint = std::move(hint);
+    hud.lesson = std::move(lesson);
     hud.manual_enabled = g_manual_enabled;
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
     hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled;
@@ -935,6 +965,10 @@ void tick() {
         g_config_shared = g_config;
     }
     const float raw_throttle = frame.driver.throttle;
+    const bool playstation = g_config.button_names == ButtonNames::PlayStation ||
+        (g_config.button_names == ButtonNames::Auto && input::playstation_pad());
+    if (playstation != keys::playstation_names()) mtlog::writef("Button names: %s.", playstation ? "PlayStation" : "Xbox");
+    keys::use_playstation_names(playstation);
     const bool paused = game_state::paused();
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
@@ -1005,6 +1039,7 @@ void tick() {
         g_last_snapshot.clear();
         g_freezes.clear();
         g_gearbox.reset(true);
+        g_engine_watch = {};
         g_last_forward_gear = 1;
         g_engine_logged = false;
         g_peak_torque.reset();
@@ -1052,8 +1087,20 @@ void tick() {
                 notify("Engine started");
                 mtlog::writef("Engine running after %.1f s.", g_starter.time());
                 break;
-            case trans::Starter::Result::GaveUp: mtlog::write("The engine did not start."); break;
+            case trans::Starter::Result::GaveUp:
+                g_engine_watch.give_up();
+                mtlog::write("The engine did not start.");
+                break;
             default: break;
+            }
+            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), dt);
+            if (g_engine_watch.off() || (g_engine_watch.stopped() && frame.driver.engine_start)) {
+                g_gearbox.set_running(false);
+                notify("ENGINE OFF  -  clutch in + start");
+                mtlog::write("The engine is off: it waits for the start key.");
+            } else if (g_gearbox.stalled() && !g_engine_held_off && g_engine_watch.running()) {
+                g_gearbox.set_running(true);
+                mtlog::write("The game has started the engine.");
             }
             // While the starter turns it there is nothing to stall yet.
             state.engine_simulated = engine.simulated || engine.own_stall || g_starter.cranking();
@@ -1141,11 +1188,13 @@ void tick() {
         g_rest.release();
         g_rest_now = false;
     }
-    if (g_settle.update(g_rest_now, speed, dt) && natives::available(n.set_dynamic)) {
+    // Asleep the starter turns slowly or not at all.
+    const bool may_sleep = g_rest_now && !g_starter.cranking() && !g_engine_watch.waiting();
+    if (g_settle.update(may_sleep, speed, dt) && natives::available(n.set_dynamic)) {
         invoke<void>(n.set_dynamic, vehicle, false);
         if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);
         g_asleep = true;
-    } else if (g_asleep && !g_rest_now) {
+    } else if (g_asleep && !may_sleep) {
         wake_vehicle();
     }
     physics_hook::set_control(control);
@@ -1172,8 +1221,15 @@ void tick() {
             g_automap_result = g_automap.result();
         }
     }
-    if (in_world) publish(out ? &*out : nullptr, speed, is_driver, menu_hint(dt, is_driver && g_vehicle_object));
-    else publish_hidden();
+    if (in_world) {
+        const auto* gearbox = out ? &*out : nullptr;
+        auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
+        std::string hint;
+        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object);
+        publish(gearbox, speed, is_driver, std::move(hint), std::move(lesson));
+    } else {
+        publish_hidden();
+    }
 }
 
 } // namespace

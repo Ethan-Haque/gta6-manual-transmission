@@ -29,5 +29,19 @@ const std::vector<Binding>& all();
 // The pad buttons in it, as XINPUT_GAMEPAD_* masks.
 std::uint16_t pad_buttons(const std::vector<Binding>& bindings);
 std::string format_list(const std::vector<Binding>& bindings);
+// The names of a PlayStation controller's buttons from here on, or an Xbox one's. Only what the player reads changes,
+// mt.ini keeps PAD_A and so on. Any thread may ask.
+void use_playstation_names(bool on) noexcept;
+bool playstation_names() noexcept;
+// As the player reads it: "Left Shift", "D-pad right", "Circle".
+std::string display_name(const Binding& binding);
+std::string display_list(const std::vector<Binding>& bindings, std::string_view separator);
+// "E or Wheel up": what the keyboard and mouse, or the controller, have for an action. If they have nothing, what the
+// other one has.
+std::string display_for(const std::vector<Binding>& bindings, bool keyboard);
+
+// For hud/glyphs.hpp: "[E] or [WHEEL_UP]", all of them or what display_for() names. Empty for none.
+std::string glyph_list(const std::vector<Binding>& bindings, std::string_view separator);
+std::string glyphs_for(const std::vector<Binding>& bindings, bool keyboard, std::string_view separator);
 
 } // namespace keys

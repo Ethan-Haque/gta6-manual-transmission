@@ -41,4 +41,28 @@ private:
     int tries_{1};
 };
 
+// Whether the game's engine runs at all. A car can be found with its engine off, such as one left stalled, and the start
+// can fail. Then the gearbox has to know, or the start key would do nothing.
+class EngineWatch {
+public:
+    // `thinks_running`: what the gearbox believes.
+    void update(float rpm, float idle_rpm, bool thinks_running, bool cranking, float dt) {
+        const bool known = idle_rpm > 0.0f;
+        running_ = known && rpm >= kRuns * idle_rpm;
+        stopped_ = known && rpm < kStands * idle_rpm && thinks_running && !cranking; // false for NaN
+        time_ = stopped_ ? time_ + dt : 0.0f;
+    }
+    void give_up() { hopeless_ = true; } // it was tried: do not go on by itself
+    [[nodiscard]] bool running() const noexcept { return running_; }
+    [[nodiscard]] bool stopped() const noexcept { return stopped_; }        // at this moment, though it should run
+    [[nodiscard]] bool off() const noexcept { return stopped_ && !hopeless_ && time_ >= kWait; } // the game did not start it either
+    [[nodiscard]] bool waiting() const noexcept { return stopped_ && !hopeless_; }
+
+private:
+    static constexpr float kRuns = 0.8f, kStands = 0.1f; // of idle
+    static constexpr float kWait = 1.0f;                 // seconds the game has to start it when the player gets in
+    bool running_{}, stopped_{}, hopeless_{};
+    float time_{};
+};
+
 } // namespace trans

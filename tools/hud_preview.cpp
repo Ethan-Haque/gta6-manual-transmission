@@ -3,9 +3,11 @@
 #include "core/platform.hpp"
 #include "hud/free_fonts.hpp"
 #include "hud/gauge.hpp"
+#include "hud/glyphs.hpp"
 #include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
 #include "hud/theme.hpp"
+#include "menu/lesson.hpp"
 
 #include <Windows.h>
 #include <d3d11.h>
@@ -211,6 +213,118 @@ int main(int argc, char** argv) {
     ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
         menu_view::draw_hint("Press F4, or hold View and press Menu, to set up Manual Transmission.", 1.0f);
+    });
+
+    ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, [&] {
+        Config c = default_config();
+        c.keyboard_active = true;
+        menu::Menu m;
+        const auto tap = [&](bool menu::Input::*key) {
+            menu::Input input;
+            input.*key = true;
+            m.update(input, 0.02f, true, c);
+            m.update({}, 0.02f, true, c);
+        };
+        tap(&menu::Input::open_key);
+        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
+        tap(&menu::Input::select);
+        for (int i = 0; i < 4; ++i) tap(&menu::Input::down);
+        menu_view::Animation animation;
+        animation.shown = 1.0f;
+        menu_view::draw(m.view(c), animation);
+    });
+    const auto lesson = [&](float x, float y, bool keyboard, menu::Lesson::Car car) {
+        return [&states, x, y, keyboard, car]() mutable {
+            Config c = default_config();
+            c.keyboard_active = keyboard;
+            c.hud.x = x;
+            c.hud.y = y;
+            if (car.gear != 0) car.pedal = 1.0f - car.engagement;
+            menu::Lesson l;
+            if (car.speed > 0.0f) { l.update(0.1f, {1, 1.0f, 3.0f, true, 0.5f}, c); l.update(2.1f, {1, 1.0f, 3.0f}, c); }
+            const auto tip = l.update(0.1f, car, c);
+            gauge::Animation animation;
+            animation.shown = 1.0f;
+            gauge::draw(states[0], c, animation);
+            menu_view::LessonAnimation a;
+            a.shown = 1.0f;
+            menu_view::draw_lesson(tip, gauge::place(c), a);
+        };
+    };
+    ok &= render(out / "lesson-keys.png", 1920, 1080, 1.0f, lesson(0.86f, 0.78f, true, {0, 0.0f}));
+    ok &= render(out / "lesson-pad.png", 1920, 1080, 1.0f, lesson(0.46f, 0.78f, false, {2, 1.0f, 8.0f}));
+    ok &= render(out / "lesson-left.png", 2560, 1440, 1.0f, lesson(0.0f, 0.04f, true, {1, 0.0f, 0.0f, true, 0.5f}));
+
+    keys::use_playstation_names(true);
+    ok &= render(out / "lesson-ps.png", 1920, 1080, 1.0f, lesson(0.86f, 0.78f, false, {1, 0.0f}));
+    ok &= render(out / "lesson-end.png", 1920, 1080, 1.0f, [&] {
+        const Config c = default_config();
+        menu::Lesson l;
+        menu::Lesson::Tip tip;
+        for (const auto& car : {menu::Lesson::Car{1, 1.0f, 3.0f, true, 0.5f}, menu::Lesson::Car{2, 1.0f, 8.0f}, menu::Lesson::Car{1, 1.0f, 5.0f},
+                 menu::Lesson::Car{0, 0.0f, 0.0f}}) {
+            l.update(0.1f, car, c);
+            tip = l.update(2.1f, car, c);
+        }
+        menu::Lesson::Car wheel{1, 0.0f, 0.0f};
+        menu::Lesson stop;
+        for (const auto& car : {menu::Lesson::Car{1, 1.0f, 3.0f, true, 0.5f}, menu::Lesson::Car{2, 1.0f, 8.0f}, menu::Lesson::Car{1, 1.0f, 5.0f}}) {
+            stop.update(0.1f, car, c);
+            stop.update(2.1f, car, c);
+        }
+        menu::Lesson::Car standing{1, 0.0f, 0.0f};
+        standing.pedal = 1.0f;
+        menu_view::LessonAnimation first;
+        first.shown = 1.0f;
+        const auto below = gauge::place(c);
+        menu_view::draw_lesson(stop.update(0.1f, standing, c), {below.x, below.y - 600.0f, below.radius}, first);
+        wheel.layer = true;
+        auto practice = l.update(0.1f, wheel, c);
+        menu_view::LessonAnimation above;
+        above.shown = 1.0f;
+        auto place = gauge::place(c);
+        menu_view::draw_lesson(practice, {place.x, place.y - 300.0f, place.radius}, above);
+        wheel.weapons = true;
+        l.update(0.6f, wheel, c);
+        tip = l.update(2.1f, wheel, c);
+        menu_view::LessonAnimation a;
+        a.shown = 1.0f;
+        menu_view::draw_lesson(tip, gauge::place(c), a);
+        Config help = c;
+        menu::Menu m;
+        const auto tap = [&](bool menu::Input::*key) {
+            menu::Input input;
+            input.*key = true;
+            m.update(input, 0.02f, true, help);
+            m.update({}, 0.02f, true, help);
+        };
+        tap(&menu::Input::open_key);
+        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
+        tap(&menu::Input::select);
+        menu_view::Animation animation;
+        animation.shown = 1.0f;
+        menu_view::draw(m.view(help), animation);
+    });
+    ok &= render(out / "menu-ps.png", 1920, 1080, 1.0f, page(7, true));
+    keys::use_playstation_names(false);
+
+    // Every picture of a key or button, as on both controllers, on dark and on light.
+    ok &= render(out / "glyphs.png", 1920, 1080, 1.0f, [] {
+        auto* draw = ImGui::GetForegroundDrawList();
+        const auto& fonts = theme::fonts();
+        for (int i = 0; i < 4; ++i) {
+            keys::use_playstation_names(i % 2 == 0);
+            const bool light = i >= 2;
+            const float top = 20.0f + 260.0f * static_cast<float>(i);
+            draw->AddRectFilled({20, top}, {1900, top + 240}, light ? IM_COL32(240, 240, 244, 255) : IM_COL32(32, 32, 44, 255));
+            const glyphs::Style style{fonts.menu, fonts.menu_small, 48.0f, 1.0f, light};
+            glyphs::draw(draw, 40, top + 45, "[PAD_A] [PAD_B] [PAD_X] [PAD_Y]  [PAD_LB] [PAD_RB] [PAD_LT] [PAD_RT] [PAD_LS] [PAD_RS]  "
+                "[PAD_UP] [PAD_DOWN] [PAD_LEFT] [PAD_RIGHT]  [PAD_BACK] [PAD_START]", style);
+            glyphs::draw(draw, 40, top + 120, "[E] [LSHIFT] [RSHIFT] [LCTRL] [F4] [ENTER] [BACKSPACE] [SPACE] [UP] [NUMPAD1]  "
+                "[WHEEL_UP] [WHEEL_DOWN] [MOUSE3] [MOUSE4]", style);
+            glyphs::draw(draw, 40, top + 195, "Keep [LSHIFT] held, give gas: [W]", {fonts.menu, fonts.menu_small, 34.0f, 1.0f, light});
+        }
+        keys::use_playstation_names(false);
     });
 
     // The developer pages: the rows to open on the way there, then how far to move down.

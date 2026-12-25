@@ -26,7 +26,7 @@ std::uintptr_t g_game_input_address{}; // where the game keeps its IGameInput
 std::atomic<std::uint16_t> g_buttons{};
 std::atomic<float> g_left{}, g_right{};
 std::atomic<std::uint64_t> g_read_at{};
-int g_slot{-1}; // of the pad in use; only touched by the input thread
+std::atomic<int> g_slot{-1}; // of the pad in use; only the input thread changes it
 
 constexpr int kThrottleKey = 'W', kBrakeKey = 'S';
 
@@ -168,6 +168,8 @@ bool wants_handbrake() noexcept { return g_router.wants_handbrake(); }
 } // namespace pad_hook
 
 namespace pengvin {
+
+int pad_slot() noexcept { return pad_hook::g_slot.load(std::memory_order_relaxed); }
 
 // Every poll and for every slot, also the empty ones. On PengVIn's input thread.
 void on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept {

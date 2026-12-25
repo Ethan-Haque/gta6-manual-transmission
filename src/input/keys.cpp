@@ -3,6 +3,8 @@
 #include "core/ini.hpp"
 
 #include <array>
+#include <atomic>
+#include <utility>
 
 namespace keys {
 namespace {
@@ -118,6 +120,63 @@ std::string format_list(const std::vector<Binding>& bindings) {
         out += name;
     }
     return out;
+}
+
+namespace { std::atomic<bool> g_playstation{}; }
+
+void use_playstation_names(bool on) noexcept { g_playstation.store(on, std::memory_order_relaxed); }
+bool playstation_names() noexcept { return g_playstation.load(std::memory_order_relaxed); }
+
+std::string display_name(const Binding& binding) {
+    static const std::pair<const char*, const char*> playstation[]{
+        {"PAD_A", "Cross"}, {"PAD_B", "Circle"}, {"PAD_X", "Square"}, {"PAD_Y", "Triangle"}, {"PAD_LB", "L1"}, {"PAD_RB", "R1"},
+        {"PAD_LT", "L2"}, {"PAD_RT", "R2"}, {"PAD_LS", "L3"}, {"PAD_RS", "R3"}, {"PAD_START", "Options"}, {"PAD_BACK", "Create"}};
+    static const std::pair<const char*, const char*> names[]{
+        {"PAD_UP", "D-pad up"}, {"PAD_DOWN", "D-pad down"}, {"PAD_LEFT", "D-pad left"}, {"PAD_RIGHT", "D-pad right"},
+        {"PAD_START", "Menu"}, {"PAD_BACK", "View"}, {"LSHIFT", "Left Shift"}, {"RSHIFT", "Right Shift"},
+        {"MOUSE3", "Middle mouse"}, {"MOUSE4", "Mouse 4"}, {"MOUSE5", "Mouse 5"}, {"WHEEL_UP", "Wheel up"}, {"WHEEL_DOWN", "Wheel down"},
+        {"LCTRL", "Left Ctrl"}, {"RCTRL", "Right Ctrl"}, {"LALT", "Left Alt"}, {"RALT", "Right Alt"},
+        {"ENTER", "Enter"}, {"BACKSPACE", "Backspace"}, {"SPACE", "Space"}, {"TAB", "Tab"}};
+    const auto text = format_list({binding});
+    if (playstation_names())
+        for (const auto& [from, to] : playstation) if (text == from) return to;
+    for (const auto& [from, to] : names) if (text == from) return to;
+    return text.rfind("PAD_", 0) == 0 ? text.substr(4) : text;
+}
+
+std::string display_list(const std::vector<Binding>& bindings, std::string_view separator) {
+    std::string out;
+    for (const auto& b : bindings) {
+        if (!out.empty()) out += separator;
+        out += display_name(b);
+    }
+    return out;
+}
+
+namespace {
+std::vector<Binding> of_device(const std::vector<Binding>& bindings, bool keyboard) {
+    std::vector<Binding> own;
+    for (const auto& b : bindings) if ((device(b) != Device::Pad) == keyboard) own.push_back(b);
+    return own.empty() ? bindings : own;
+}
+} // namespace
+
+std::string display_for(const std::vector<Binding>& bindings, bool keyboard) {
+    const auto text = display_list(of_device(bindings, keyboard), " or ");
+    return text.empty() ? "(not set)" : text;
+}
+
+std::string glyph_list(const std::vector<Binding>& bindings, std::string_view separator) {
+    std::string out;
+    for (const auto& b : bindings) {
+        if (!out.empty()) out += separator;
+        out += "[" + format_list({b}) + "]";
+    }
+    return out;
+}
+
+std::string glyphs_for(const std::vector<Binding>& bindings, bool keyboard, std::string_view separator) {
+    return glyph_list(of_device(bindings, keyboard), separator);
 }
 
 } // namespace keys

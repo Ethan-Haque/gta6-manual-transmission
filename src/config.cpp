@@ -82,7 +82,7 @@ bool has_old_layout(const Bindings& b, int layout) {
         b.clutch == first.clutch && b.engine_start == first.engine_start && b.gears == first.gears;
 }
 
-constexpr int kLayout = 4, kDrivingLayout = 3; // the driving keys are those of 3
+constexpr int kLayout = 5, kDrivingLayout = 3; // the driving keys are those of 3
 
 bool g_native_keyboard{};
 
@@ -99,6 +99,10 @@ const char* drive_cut_name(DriveCut mode) {
     case DriveCut::None: return "none";
     }
     return "auto";
+}
+
+const char* button_names_name(ButtonNames names) {
+    return names == ButtonNames::Xbox ? "xbox" : names == ButtonNames::PlayStation ? "playstation" : "auto";
 }
 
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings) {
@@ -175,8 +179,8 @@ Config default_config() {
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
-    b.open_menu_pad = keys::parse_list("PAD_BACK, PAD_START");
-    b.open_dev_pad = keys::parse_list("PAD_BACK, PAD_Y");
+    b.open_menu_pad = keys::parse_list("PAD_BACK, PAD_Y");
+    b.open_dev_pad = keys::parse_list("PAD_BACK, PAD_START");
     b.game_buttons = keys::parse_list("PAD_BACK");
     return config;
 }
@@ -187,8 +191,14 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
 
     c.enabled = doc.get_bool("general", "enabled", doc.get_bool("general", "enabled_on_start", c.enabled)); // its old name
     c.menu_hint_shown = doc.get_bool("general", "menu_hint_shown", c.menu_hint_shown);
+    c.lesson = doc.get_bool("general", "lesson", !c.menu_hint_shown); // files from before it: not for players who know the mod
     c.developer_tools = doc.get_bool("general", "developer_tools", c.developer_tools);
     c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
+    if (const auto names = doc.get("general", "button_names")) {
+        const auto wanted = ini::lower(ini::trim(*names));
+        for (const auto n : {ButtonNames::Auto, ButtonNames::Xbox, ButtonNames::PlayStation})
+            if (wanted == button_names_name(n)) c.button_names = n;
+    }
     // Replaces keyboard_clutch_release_time, whose old default of 0.3 made every shift late.
     c.clutch_button_time = doc.get_float("general", "clutch_button_time", c.clutch_button_time);
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
@@ -224,6 +234,12 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         const auto now = default_config().bindings;
         if (c.bindings.open_menu_pad == keys::parse_list("PAD_RB, PAD_DOWN")) c.bindings.open_menu_pad = now.open_menu_pad;
         if (c.bindings.open_dev_pad == keys::parse_list("PAD_RB, PAD_UP")) c.bindings.open_dev_pad = now.open_dev_pad;
+    }
+    if (layout < 5) { // the two have changed places
+        const auto now = default_config().bindings;
+        auto& b = c.bindings;
+        if (b.open_menu_pad == keys::parse_list("PAD_BACK, PAD_START")) b.open_menu_pad = now.open_menu_pad;
+        if (b.open_menu_pad == now.open_menu_pad && b.open_dev_pad == keys::parse_list("PAD_BACK, PAD_Y")) b.open_dev_pad = now.open_dev_pad;
     }
     // Files from before the in-game menu hold the old default keys, which VODKA used itself.
     if (!doc.get("controls", "open_menu")) {
@@ -379,8 +395,10 @@ std::string serialize_config(const Config& config) {
     o << "[general]\n"
       << "enabled = " << (c.enabled ? "true" : "false") << " ; manual mode, set in the in-game menu\n"
       << "menu_hint_shown = " << (c.menu_hint_shown ? "true" : "false") << "\n"
+      << "lesson = " << (c.lesson ? "true" : "false") << " ; tips while you drive, one step at a time; turns itself off at the end\n"
       << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics pages to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
+      << "button_names = " << button_names_name(c.button_names) << " ; auto | xbox | playstation, what the menu and the lesson call the buttons\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";

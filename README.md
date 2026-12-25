@@ -49,8 +49,12 @@ For the Linux version see [PengVIn](#pengvin-linux).
    folder of VODKA, LARP and VIctory Bogdy, whichever it finds, and the runner loads it with the game. By hand: copy
    `gta6_mt.dll` into the `mods` folder beside `vodka.exe` or `victory-amd.exe`; for LARP, the one beside its `bin` folder.
    With LMB, start the game and run `mt-inject`.
-2. Get in a car and press **F4**, or hold **View** and press **Menu** on a controller.
-3. Set **Manual Transmission** to On. It stays on until you turn it off.
+2. Get in a car. Manual mode is on from the first start, and a short lesson beside the gauge tells you what to press: first gear, pulling
+   away, shifting up and down with matched revs, stopping, and the weapon wheel. Each step is a short list that is ticked off as you go.
+3. Press **F4**, or hold **View** and press **Y** on a controller, for the menu. **Manual Transmission** turns the mod off and on.
+   **How to Drive** lists the keys and starts the lesson again (**Driving Lesson**).
+
+An `mt.ini` from an older version keeps manual mode as it was, and there the lesson waits in the menu if you have used the mod before.
 
 The menu also has the clutch, stalling, driving feel and gauge settings. Changes work at once and
 are saved. Arrows, Enter and Backspace work it on the keyboard; D-pad, A and B on a controller.
@@ -87,13 +91,17 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 | Neutral | Z | — |
 | Start engine (when it has stalled) | X | D-pad right |
 | The game's own buttons | — | hold View |
-| Open the menu | F4 | View + Menu (in a car) |
-| Developer pages (`developer_tools` only) | `toggle_panel`, empty | View + Y (in a car) |
+| Open the menu | F4 | View + Y (in a car) |
+| Developer pages (`developer_tools` only) | `toggle_panel`, empty | View + Menu (in a car) |
 
-In a car, hold **View** and the other buttons are the game's own: LB opens the weapon chooser, B works the headlights, X the
-door. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it.
+In a car, hold **View** and the other buttons are the game's own: hold LB for the weapon chooser, tap B for the
+headlights, X hits someone beside the car. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it.
 On foot and with the phone out View is only the game's. `game_buttons` in `mt.ini` picks another button; leave it empty to turn this off.
 While the engine runs, D-pad right is the game's too.
+
+With a PlayStation controller the menu and the lesson use its names: LB is L1, B Circle, X Square, Y Triangle, Menu Options, and View
+is Create, the small button left of the touchpad. If the wrong ones show, set **Controls > Button Names** (`button_names` in `mt.ini`). `mt.ini` itself always uses the
+Xbox names.
 
 Change them in the menu under **Controls**, or in `[controls]` in `mt.ini`. **Gear Keys** there gives each gear its own key or
 button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers are not supported. `toggle_mod` can hold a key that switches manual mode directly; it is
@@ -191,7 +199,7 @@ cmake --install build --prefix dist
    off there.
 2. Start the game and get in a car. `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder;
    PengVIn's own log of the mod is `.pengvin/logs/gta6-manual-transmission.log`.
-3. Open the menu with **F4** or **View + Menu** and set **Manual Transmission** to On.
+3. Drive: manual mode is on from the first start. **F4** or **View + Y** opens the menu.
 
 If something goes wrong, for example after an update of PengVIn, set `stage` under `[pengvin]` in `mt.ini` lower to find the part
 that does it, and restart the game. The default is 4, everything:
@@ -199,7 +207,7 @@ that does it, and restart the game. The default is 4, everything:
 | `stage` | What is on |
 |---|---|
 | 1 | Looks for the game's code and the car, changes nothing |
-| 2 | The gearbox, with a controller. There is no menu yet: set `enabled = true` under `[general]` |
+| 2 | The gearbox, with a controller. There is no menu yet: `enabled` under `[general]` turns it off and on |
 | 3 | Gauge and menu |
 | 4 | Keyboard, mouse wheel and rumble |
 
@@ -230,6 +238,7 @@ src/input/wheel.*         the mouse wheel, taken from the runner's raw input
 src/input/*             keyboard + XInput, edge detection, clutch ramp
 src/game/game_state.*   in the world or in a menu (physics stand still while paused)
 src/menu/menu.*         the in-game menu: pages, navigation (pure, unit tested)
+src/menu/lesson.*       the tips of the first drive (pure, unit tested)
 src/menu/dev_pages.cpp  its developer pages: auto-map, scanner, recordings (developer_tools in mt.ini)
 src/hud/renderer_dx12.* draws ImGui into the game's frame by hooking Present
 src/input/pad_router.*  what the game gets to see of the controller (pure, unit tested)
@@ -238,6 +247,7 @@ src/platform/windows/   its Windows side: MinHook, SEH, key state, start
 src/platform/pengvin/   the PengVIn version: entry, hooks, natives, pads, keys, drawing
 cmake/                  the targets of each version
 src/hud/overlay.*       what is drawn: gauge, menu, tip, status card
+src/hud/glyphs.*        pictures of keys and controller buttons
 src/hud/menu_view.*     look of the in-game menu
 src/hud/gauge.*         driving HUD: tachometer, gear, speed, clutch, notices
 src/hud/panel.*         status card while a mapping, test or recording runs

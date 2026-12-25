@@ -3,6 +3,8 @@
 #include <Windows.h>
 #include <Xinput.h>
 
+#include <vector>
+
 namespace input {
 
 bool game_has_focus() noexcept {
@@ -31,6 +33,34 @@ bool read_system_pad(SystemPad& pad) {
     }
     if (last_slot < 0 && now >= next_probe) next_probe = now + 1000;
     return false;
+}
+
+// The runners hand the pad on as an Xbox one, so Windows is asked what is plugged in. Also finds one that a tool such as
+// DS4Windows shows as an Xbox controller, unless it hides the real one.
+bool playstation_pad() noexcept {
+    constexpr DWORD kSony = 0x054C, kEvery = 2000; // ms
+    constexpr USHORT kDesktopPage = 0x01, kJoystick = 0x04, kGamepad = 0x05;
+    static bool found = false, asked = false;
+    static DWORD asked_at = 0;
+    const DWORD now = GetTickCount();
+    if (asked && now - asked_at < kEvery) return found;
+    asked = true;
+    asked_at = now;
+    UINT count = 0;
+    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0) return found;
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    count = count ? GetRawInputDeviceList(devices.data(), &count, sizeof(RAWINPUTDEVICELIST)) : 0;
+    if (count == static_cast<UINT>(-1)) return found; // changed meanwhile: next time
+    found = false;
+    for (UINT i = 0; i < count && !found; ++i) {
+        if (devices[i].dwType != RIM_TYPEHID) continue;
+        RID_DEVICE_INFO info{};
+        UINT size = info.cbSize = sizeof(info);
+        if (GetRawInputDeviceInfoW(devices[i].hDevice, RIDI_DEVICEINFO, &info, &size) == static_cast<UINT>(-1)) continue;
+        found = info.hid.dwVendorId == kSony && info.hid.usUsagePage == kDesktopPage &&
+            (info.hid.usUsage == kJoystick || info.hid.usUsage == kGamepad);
+    }
+    return found;
 }
 
 } // namespace input
