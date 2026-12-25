@@ -995,10 +995,21 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
     return tip;
 }
 
+// The game shows these for as long as it sees the button: left the car, up the people around, down the couple, right
+// the view. The phone has its buttons there the whole time it is out, and the D-pad only moves around in it.
+CornerMenu corner_menu() {
+    constexpr std::uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008;
+    if (g_phone) return CornerMenu::Phone;
+    const auto game = pad_hook::latest().passed;
+    return game & kUp ? CornerMenu::People : game & kDown ? CornerMenu::Couple : game & kRight ? CornerMenu::View
+        : game & kLeft ? CornerMenu::Car : CornerMenu::None;
+}
+
 // In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
 void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
     g_hud.visible = false;
+    g_hud.corner = CornerMenu::None;
     g_hud.menu = {};
     g_hud.status_card = false;
     g_hud.hint.clear();
@@ -1054,6 +1065,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
     hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed;
     hud.speed = speed;
+    hud.corner = corner_menu();
     hud.message = g_message;
     hud.message_age = g_message_age;
     hud.match = g_match;

@@ -24,6 +24,9 @@ enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
 // Not known, or the game's alone: nothing to show.
 enum class HandbrakeLamp { None, Off, On };
 
+// What the game shows in the bottom right corner, while a D-pad button is held or the phone is out.
+enum class CornerMenu { None, Car, People, Couple, View, Phone };
+
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
     bool manual_enabled{};
@@ -38,6 +41,7 @@ struct HudState {
     bool stalled{};
     bool shift_light{};
     HandbrakeLamp handbrake{HandbrakeLamp::None};
+    CornerMenu corner{CornerMenu::None}; // the gauge makes room for it
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
     Match match{Match::None}; // of the last shift

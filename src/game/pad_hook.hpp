@@ -17,6 +17,7 @@ namespace pad_hook {
 struct RawPad {
     std::uint16_t buttons{};
     std::uint16_t layered{}; // of these, pressed while View was held: not for driving
+    std::uint16_t passed{};  // what the game got, after all changes
     float left_trigger{};
     float right_trigger{};
     bool present{};       // the game read a pad within the last second

@@ -260,6 +260,44 @@ int main(int argc, char** argv) {
     ok &= render(out / "lesson-pad.png", 1920, 1080, 1.0f, lesson(0.46f, 0.78f, false, {2, 1.0f, 8.0f}));
     ok &= render(out / "lesson-left.png", 2560, 1440, 1.0f, lesson(0.0f, 0.04f, true, {1, 0.0f, 0.0f, true, 0.5f}));
 
+    // Beside the game's D-pad menus, whose measured places are the boxes: {from the right, from the bottom} at 1080.
+    const auto corner = [&](mod::CornerMenu menu, float scale) {
+        return [menu, scale] {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const float u = screen.y / 1080.0f;
+            const ImVec2 box = menu == mod::CornerMenu::Car ? ImVec2{463, 390} : menu == mod::CornerMenu::People ? ImVec2{168, 175}
+                : menu == mod::CornerMenu::Couple ? ImVec2{212, 225} : menu == mod::CornerMenu::View ? ImVec2{230, 165} : ImVec2{190, 165};
+            if (menu != mod::CornerMenu::None)
+                ImGui::GetBackgroundDrawList()->AddRectFilled({screen.x - box.x * u, screen.y - box.y * u}, screen, IM_COL32(200, 60, 60, 255));
+            Config c = default_config();
+            c.hud.scale = scale;
+            auto state = hud(1, 0.17f, 0.0f);
+            state.corner = menu;
+            gauge::Animation animation;
+            animation.shown = 1.0f;
+            for (int i = 0; i < 100; ++i) { // until it has moved; only the last one is seen
+                auto* draw = ImGui::GetForegroundDrawList();
+                draw->_ResetForNewFrame();
+                draw->PushTextureID(ImGui::GetIO().Fonts->TexID);
+                draw->PushClipRectFullScreen();
+                gauge::draw(state, c, animation);
+            }
+            menu::Lesson l;
+            menu_view::LessonAnimation a;
+            a.shown = 1.0f;
+            menu_view::draw_lesson(l.update(0.1f, {1, 0.0f}, c), gauge::place(c, animation.aside), a);
+        };
+    };
+    ok &= render(out / "corner-none.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::None, 1.0f));
+    ok &= render(out / "corner-people.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::People, 1.0f));
+    ok &= render(out / "corner-couple.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Couple, 1.0f));
+    ok &= render(out / "corner-view.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::View, 1.0f));
+    ok &= render(out / "corner-phone.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Phone, 1.0f));
+    ok &= render(out / "corner-phone-wide.png", 3840, 1600, 1.0f, corner(mod::CornerMenu::Phone, 1.0f));
+    ok &= render(out / "corner-car.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Car, 1.0f));
+    ok &= render(out / "corner-car-large.png", 1920, 1080, 1.6f, corner(mod::CornerMenu::Car, 1.6f));
+    ok &= render(out / "corner-car-wide.png", 3840, 1600, 1.0f, corner(mod::CornerMenu::Car, 1.0f));
+
     keys::use_playstation_names(true);
     ok &= render(out / "lesson-ps.png", 1920, 1080, 1.0f, lesson(0.86f, 0.78f, false, {1, 0.0f}));
     ok &= render(out / "lesson-end.png", 1920, 1080, 1.0f, [&] {

@@ -58,6 +58,8 @@ public:
 
     // Buttons pressed while the layer was held: not for driving.
     [[nodiscard]] std::uint16_t layered() const noexcept { return layer_.layered(); }
+    // What the game got at the last reading, XINPUT_GAMEPAD_* masks.
+    [[nodiscard]] std::uint16_t passed() const noexcept { return passed_.load(std::memory_order_relaxed); }
     [[nodiscard]] bool routing() const noexcept { return routing_.load(std::memory_order_acquire); }
     [[nodiscard]] float player_throttle() const noexcept { return player_throttle_.load(std::memory_order_relaxed); }
     [[nodiscard]] float player_brake() const noexcept { return player_brake_.load(std::memory_order_relaxed); }
@@ -67,13 +69,14 @@ public:
 private:
     float ease_throttle(float pressed, std::uint64_t now) noexcept;
     std::uint16_t apply_layer(Pad& pad, const Moment& moment) noexcept;
+    Result filter_buttons(Pad& pad, const Moment& moment) noexcept;
     void hide_buttons(Pad& pad, const Moment& moment, std::uint16_t owned) noexcept;
 
     std::atomic<bool> routing_{};
     std::atomic<int> gear_{};
     std::atomic<float> engagement_{1.0f}, speed_{}, forward_{};
     std::atomic<bool> stalled_{}, burnout_{}, free_engine_{}, free_revs_{}, at_rest_{}, free_roll_{};
-    std::atomic<std::uint16_t> hidden_{}, blocked_{}; // XInput masks
+    std::atomic<std::uint16_t> hidden_{}, blocked_{}, passed_{}; // XInput masks
     std::atomic<std::uint32_t> own_keys_{};
     runner_keys::Linger keys_;
     ViewLayer layer_;

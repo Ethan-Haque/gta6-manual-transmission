@@ -43,7 +43,7 @@ void draw() {
     bool drew = gauge::draw(g_hud, config, g_gauge);
     drew |= menu_view::draw(g_hud.menu, g_menu);
 
-    drew |= menu_view::draw_lesson(g_hud.lesson, gauge::place(config), g_lesson);
+    drew |= menu_view::draw_lesson(g_hud.lesson, gauge::place(config, g_gauge.aside), g_lesson);
 
     // The menu takes the tip's place.
     const bool hint = !g_hud.hint.empty() && !g_hud.menu.open;

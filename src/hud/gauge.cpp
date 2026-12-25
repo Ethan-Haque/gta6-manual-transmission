@@ -22,6 +22,22 @@ constexpr float kMatchHold = 0.3f, kMatchFade = 0.6f; // seconds the dial stays 
 constexpr float kGlow = 26.0f;                      // how far the light reaches past the dial
 constexpr float kNoticeSeconds = 2.0f;
 
+// The game's D-pad menus and the phone's buttons, measured from the bottom right corner, for a screen 1080 high.
+struct Corner { float width, height; };
+constexpr float kCornerGap = 14.0f; // between the menu and the dial
+
+Corner corner_of(mod::CornerMenu menu) {
+    switch (menu) {
+    case mod::CornerMenu::Car: return {463.0f, 390.0f};
+    case mod::CornerMenu::People: return {168.0f, 175.0f};
+    case mod::CornerMenu::Couple: return {212.0f, 225.0f};
+    case mod::CornerMenu::View: return {230.0f, 165.0f};
+    case mod::CornerMenu::Phone: return {190.0f, 165.0f};
+    case mod::CornerMenu::None: break;
+    }
+    return {};
+}
+
 float angle(float fraction) { return kStart + kSweep * std::clamp(fraction, 0.0f, 1.0f); }
 
 ImVec2 polar(ImVec2 c, float radius, float a) { return {c.x + std::cos(a) * radius, c.y + std::sin(a) * radius}; }
@@ -104,17 +120,32 @@ void draw_match(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s) {
     draw->AddCircle(c, kRadius * s, fade(color, strength * 0.75f), 96, 3.0f * s);
 }
 
+// How far the gauge has to move left for the menu, 0 if it is not in its way.
+float room_for(mod::CornerMenu menu, const Config& config) {
+    if (menu == mod::CornerMenu::None) return 0.0f;
+    const auto corner = corner_of(menu);
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const auto at = place(config);
+    const float unit = screen.y / 1080.0f, reach = at.radius + kCornerGap * unit;
+    if (at.y + reach <= screen.y - corner.height * unit) return 0.0f;
+    return std::max(0.0f, at.x + reach - (screen.x - corner.width * unit)) / unit;
+}
+
 } // namespace
 
-Place place(const Config& config) {
+Place place(const Config& config, float aside) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float radius = kRadius * theme::hud_scale(screen.y, config.hud.scale), size = radius * 2.0f;
-    return {std::max(0.0f, std::min(screen.x * config.hud.x, screen.x - size)) + radius,
+    const float x = std::min(screen.x * config.hud.x, screen.x - size) - aside * screen.y / 1080.0f;
+    return {std::max(0.0f, x) + radius,
         std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + radius, radius};
 }
 
 bool draw(const mod::HudState& current, const Config& config, Animation& animation) {
     const auto& io = ImGui::GetIO();
+    const float aside = room_for(current.corner, config);
+    animation.aside += (aside - animation.aside) * (1.0f - std::exp(-io.DeltaTime * 20.0f));
+    if (std::fabs(aside - animation.aside) < 0.25f) animation.aside = aside;
     // Gone at once when a menu opens, back a little slower.
     animation.shown = std::clamp(animation.shown + (current.visible ? io.DeltaTime / 0.25f : -io.DeltaTime / 0.1f), 0.0f, 1.0f);
     if (current.visible) animation.last = current;
@@ -122,7 +153,7 @@ bool draw(const mod::HudState& current, const Config& config, Animation& animati
     const auto& hud = animation.last;
     const ImVec2 screen = io.DisplaySize;
     const float s = theme::hud_scale(screen.y, config.hud.scale);
-    const auto at_screen = place(config);
+    const auto at_screen = place(config, animation.aside);
     const ImVec2 c{at_screen.x, at_screen.y};
     auto* draw = ImGui::GetForegroundDrawList();
     const int first_vertex = draw->VtxBuffer.Size;

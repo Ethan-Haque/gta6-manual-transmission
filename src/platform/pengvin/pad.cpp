@@ -120,6 +120,7 @@ RawPad latest() noexcept {
     if (!installed() || !read) return pad;
     pad.buttons = g_buttons.load(std::memory_order_acquire);
     pad.layered = g_router.layered();
+    pad.passed = g_router.passed();
     pad.left_trigger = g_left.load(std::memory_order_relaxed);
     pad.right_trigger = g_right.load(std::memory_order_relaxed);
     return pad;

@@ -151,6 +151,25 @@ TEST(under_view_the_hidden_buttons_are_the_games) {
     CHECK_EQ(game(kView | kMenu, 2020), 0u);
 }
 
+TEST(the_router_tells_what_the_game_got) {
+    PadRouter r;
+    r.set_routing(true, in_gear(2), hide(0x0008)); // D-pad right starts a dead engine
+    Pad pad{kRight | kUp, 0.0f, 0.0f};
+    r.apply(pad, at(1000));
+    CHECK_EQ(r.passed(), 0x0001);
+    r.set_routing(true, in_gear(2), {});
+    pad = {kRight, 0.0f, 0.0f};
+    r.apply(pad, at(1010));
+    CHECK_EQ(r.passed(), 0x0008);
+    r.set_captured(0x0008); // the mod's menu is open
+    pad = {kRight, 0.0f, 0.0f};
+    r.apply(pad, at(1020));
+    CHECK_EQ(r.passed(), 0);
+    pad = {};
+    r.apply(pad, at(1030));
+    CHECK_EQ(r.passed(), 0);
+}
+
 TEST(buttons_can_be_filtered_without_touching_the_pedals) {
     PadRouter r;
     r.set_routing(true, in_gear(-1), hide(kXiB));
