@@ -127,4 +127,5 @@ tools/hud_preview.cpp      renders the HUD and menu to PNG without the game
 ## Releases
 
 GitHub Actions builds and tests both versions on every push. Pushing a tag such as `v0.1.0` also publishes a release with the DLL and a zip for
-each system. The version in `cmake/mod.toml` has to be raised by hand.
+each system. Raise the version in the first lines of `CMakeLists.txt` before: a tag that does not match it is not released. The log, the
+properties of the DLL and `mod.toml` take it from there.

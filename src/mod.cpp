@@ -1499,7 +1499,7 @@ const char* field_name(Field field) {
 
 void begin() {
     mtlog::start();
-    mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", platform::build_time().c_str());
+    mtlog::writef("---- GTA 6 Manual Transmission " MT_VERSION " starting (built %s) ----", platform::build_time().c_str());
     mtlog::writef("Runner: %s", platform::program().c_str());
     load_config();
     g_manual_enabled = g_config.enabled;

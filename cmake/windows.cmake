@@ -21,7 +21,9 @@ target_sources(imgui PRIVATE
     ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR}/backends)
 
+configure_file(cmake/version.rc.in version.rc @ONLY)
 add_library(gta6_mt SHARED
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
     ${MT_SHARED_SOURCES}
     src/dllmain.cpp
     src/core/fault_guard.cpp

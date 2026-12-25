@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(gta6_manual_transmission LANGUAGES C CXX)
+project(gta6_manual_transmission VERSION 0.1.0 LANGUAGES C CXX) # the only place with the version; a release tag must match it
 
 # Windows: gta6_mt.dll for the Windows runners. Linux: libgta6_mt.so for PengVIn.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT (MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
@@ -79,6 +79,8 @@ set(MT_SHARED_SOURCES
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
     src/hud/panel.cpp)
+
+set_source_files_properties(src/mod.cpp PROPERTIES COMPILE_DEFINITIONS "MT_VERSION=\"${PROJECT_VERSION}\"")
 
 enable_testing()
 if(MSVC)

@@ -18,7 +18,8 @@ target_link_options(gta6_mt PRIVATE -static-libstdc++ -static-libgcc -Wl,--exclu
 
 set(MT_PACKAGE gta6-manual-transmission)
 install(TARGETS gta6_mt LIBRARY DESTINATION ${MT_PACKAGE})
-install(FILES cmake/mod.toml README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${MT_PACKAGE})
+configure_file(cmake/mod.toml.in mod.toml @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/mod.toml" README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${MT_PACKAGE})
 install(DIRECTORY assets/fonts/ DESTINATION ${MT_PACKAGE}/fonts)
 install(DIRECTORY docs DESTINATION ${MT_PACKAGE})
 
