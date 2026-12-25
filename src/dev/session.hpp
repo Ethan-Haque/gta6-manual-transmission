@@ -11,6 +11,7 @@
 
 // The test driver in the game: takes requests from tools/drive/mt_drive.py, puts the car back to where a test starts and
 // lets dev::Driver work the controller. Only with the developer tools. See docs/development.md.
+// Built without MT_TEST_DRIVER, as the releases are, it takes no requests and does nothing.
 //
 // Requests are files in drive/ beside mt.ini, answers are in drive/status.json:
 //   <id> run          with the script in the lines after it
@@ -47,6 +48,24 @@ struct Host {
     std::function<void()> park;                        // neutral, handbrake on
 };
 
+#ifndef MT_TEST_DRIVER
+class Session {
+public:
+    void set_host(const Host&) {}
+    void tick(float, const Scene&, const Config&) {}
+    void stop(const char*) {}
+    [[nodiscard]] bool busy() const noexcept { return false; }
+    [[nodiscard]] bool driving() const noexcept { return false; }
+    [[nodiscard]] bool travelling() const noexcept { return false; }
+    [[nodiscard]] bool keyboard() const noexcept { return false; }
+    [[nodiscard]] const char* step_name() const noexcept { return ""; }
+    [[nodiscard]] const Controls& controls() const noexcept { return controls_; }
+    [[nodiscard]] std::string status_line() const { return {}; }
+
+private:
+    Controls controls_;
+};
+#else
 #ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable : 4324) // padding: the game's GUIDs and vectors are aligned to 16 bytes
@@ -132,5 +151,6 @@ private:
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
+#endif // MT_TEST_DRIVER
 
 } // namespace dev

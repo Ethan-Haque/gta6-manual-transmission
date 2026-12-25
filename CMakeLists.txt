@@ -67,11 +67,9 @@ target_include_directories(mt_core PUBLIC src)
 # The mod itself, except for what depends on the system and the runner.
 set(MT_SHARED_SOURCES
     src/mod.cpp
-    src/dev/session.cpp
     src/core/find_unique.cpp
     src/core/log.cpp
     src/game/entity.cpp
-    src/game/spawn.cpp
     src/game/drivetrain.cpp
     src/game/game_state.cpp
     src/game/physics_hook.cpp
@@ -84,6 +82,12 @@ set(MT_SHARED_SOURCES
     src/hud/gauge_looks.cpp
     src/hud/panel.cpp)
 
+# Drives the car by script and makes cars to test (docs/development.md). Not for players: the releases are built without.
+option(MT_TEST_DRIVER "Put the test driver into the mod" ON)
+if(MT_TEST_DRIVER)
+    list(APPEND MT_SHARED_SOURCES src/dev/session.cpp src/game/spawn.cpp)
+endif()
+
 set_source_files_properties(src/mod.cpp PROPERTIES COMPILE_DEFINITIONS "MT_VERSION=\"${PROJECT_VERSION}\"")
 
 enable_testing()
@@ -91,6 +95,9 @@ if(MSVC)
     include(cmake/windows.cmake)
 else()
     include(cmake/pengvin.cmake)
+endif()
+if(MT_TEST_DRIVER)
+    target_compile_definitions(gta6_mt PRIVATE MT_TEST_DRIVER)
 endif()
 
 add_executable(mt_tests

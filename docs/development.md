@@ -59,7 +59,8 @@ the runner without it.
 
 The mod can drive the car itself, the same way every time, and measure it. That shows what a change did better than two drives by hand. It works
 the controller where the game reads it, so clutch, shifts and pedals take the same way through the mod as a player's. Only for the Windows
-runners, and only with `developer_tools = true`. The tools need Python 3; films also need ffmpeg.
+runners, and only with `developer_tools = true`. The releases are built without it (`-DMT_TEST_DRIVER=OFF`), a build of your own has it.
+The tools need Python 3; films also need ffmpeg.
 
 1. Save the game. Sit in a car with manual mode on.
 2. `python tools/drive/mt_drive.py go straight` takes the car to the drag strip of Gellhorn Raceway, where the scripts start: flat, straight and

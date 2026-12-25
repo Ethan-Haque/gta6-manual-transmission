@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -A x64
+      - run: cmake -S . -B build -A x64 -DMT_TEST_DRIVER=OFF
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
       - run: cmake --install build --config Release --prefix dist
@@ -23,6 +23,10 @@ jobs:
           name: gta6-manual-transmission
           path: dist
           if-no-files-found: error
+      - name: The test driver, which is not in the package, has to build too
+        run: |
+          cmake -B build -DMT_TEST_DRIVER=ON
+          cmake --build build --config Release --target gta6_mt
 
   linux:
     runs-on: ubuntu-22.04 # an old glibc, so that the library runs on most distributions
@@ -36,7 +40,7 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME, but CMakeLists.txt has version $version."
             exit 1
           fi
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMT_TEST_DRIVER=OFF
       - run: cmake --build build -j4
       - run: ctest --test-dir build -j4 --output-on-failure
       - run: cmake --install build --prefix dist
