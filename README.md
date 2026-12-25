@@ -11,10 +11,10 @@ These programs ("runners") all run that image:
 
 | Runner | Program | Loading the mod | State |
 |---|---|---|---|
-| VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested, the main one for development |
-| LARP (larp-amd) | `larp.exe` | `install_mod` or `mt-inject` | tested (4.6.1) |
-| LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mt-inject` | tested (0.8.1); for the keyboard see below |
-| VIctory Bogdy | `victory-amd.exe` | `install_mod` or `mt-inject` | tested with the keyboard (2.7, 3.1.1) |
+| VODKA | `vodka.exe` | `mods` folder or `mt-inject` | tested, the main one for development |
+| LARP (larp-amd) | `larp.exe` | `mods` folder or `mt-inject` | tested (4.6.1) |
+| LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mods` folder or `mt-inject` | tested (0.8.1); for the keyboard see below |
+| VIctory Bogdy | `victory-amd.exe` | `mods` folder or `mt-inject` | tested with the keyboard (2.7, 3.1.1) |
 | PengVIn (Linux) | | see [PengVIn](#pengvin-linux) | tested |
 
 LMB gives gas and brakes with the mouse buttons by default. For W and S, turn on **Keyboard driving** in its settings and restart the
@@ -23,10 +23,26 @@ game: the mod takes W for the gas.
 If `mt-inject` fails with error 5, the game runs as administrator (a launcher started that way passes it on): run `mt-inject` as
 administrator too, or start the runner without it.
 
-`install_mod` looks in the usual folders. For others set `VODKA_DIR`, `LARP_DIR` or `VICTORY_DIR` when configuring CMake.
-`install_mod_vodka`, `install_mod_larp` and `install_mod_victory` install for one runner only.
-
 For any other runner, start the game and run `mt-inject attach <pid>`. The first lines of `mt.log` name the runner.
+
+## Install
+
+No building needed: download `gta6_mt.dll` from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page,
+close the game and copy the file into the runner's `mods` folder. Make the folder if it is not there. The runner then loads the mod
+with every start.
+
+| Runner | Folder |
+|---|---|
+| LarpMoreBetter (LMB) | `mods` beside `larp-launcher.exe`, usually `%LOCALAPPDATA%\larp-more-better\mods` |
+| VODKA | `mods` beside `vodka.exe` |
+| VIctory Bogdy | `mods` beside `victory-amd.exe` |
+| LARP | `mods` beside its `bin` folder |
+
+LMB's own launcher can also do it: drop `gta6_mt.dll` on its window.
+
+To update, replace the file with the game closed. To remove the mod, delete it.
+
+For PengVIn see [PengVIn](#pengvin-linux).
 
 ## Build
 
@@ -41,14 +57,15 @@ ctest --test-dir build -C Release
 
 The output is in `build/Release/`: `gta6_mt.dll` and `mt-inject.exe` (keep them together).
 
+To install your own build, close the game and run `cmake --build build --config Release --target install_mod`. It copies the mod into
+the `mods` folder of every runner it finds in the usual place. For other folders set `VODKA_DIR`, `LARP_DIR`, `LMB_DIR` or `VICTORY_DIR` when
+configuring CMake. `install_mod_vodka`, `install_mod_larp`, `install_mod_lmb` and `install_mod_victory` install for one runner only.
+
 For the Linux version see [PengVIn](#pengvin-linux).
 
 ## Use
 
-1. Close the game and run `cmake --build build --config Release --target install_mod`. It copies the mod into the `mods`
-   folder of VODKA, LARP and VIctory Bogdy, whichever it finds, and the runner loads it with the game. By hand: copy
-   `gta6_mt.dll` into the `mods` folder beside `vodka.exe` or `victory-amd.exe`; for LARP, the one beside its `bin` folder.
-   With LMB, start the game and run `mt-inject`.
+1. [Install](#install) the mod and start the game.
 2. Get in a car. Manual mode is on from the first start, and a short lesson beside the gauge tells you what to press: first gear, pulling
    away, shifting up and down with matched revs, stopping, and the weapon wheel. Each step is a short list that is ticked off as you go.
 3. Press **F4**, or hold **View** and press **Y** on a controller, for the menu. **Manual Transmission** turns the mod off and on.

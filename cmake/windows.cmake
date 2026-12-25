@@ -55,6 +55,7 @@ target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodec
 
 # Puts the mod where a runner loads it with the game (close the game first).
 set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
+set(LMB_DIR "$ENV{LOCALAPPDATA}/larp-more-better" CACHE PATH "Folder with LMB's larp-launcher.exe")
 set(VICTORY_DIR "$ENV{LOCALAPPDATA}/VIctoryBogdy" CACHE PATH "Folder with victory-amd.exe")
 set(VODKA_DIR "$ENV{LOCALAPPDATA}/VODKA" CACHE PATH "Folder with vodka.exe")
 function(add_install_mod target)
@@ -64,8 +65,9 @@ function(add_install_mod target)
             -P "${CMAKE_SOURCE_DIR}/cmake/install_mod.cmake"
         DEPENDS gta6_mt VERBATIM)
 endfunction()
-add_install_mod(install_mod "${VODKA_DIR}" "${LARP_DIR}" "${VICTORY_DIR}") # every one that is there
+add_install_mod(install_mod "${VODKA_DIR}" "${LARP_DIR}" "${LMB_DIR}" "${VICTORY_DIR}") # every one that is there
 add_install_mod(install_mod_larp "${LARP_DIR}")
+add_install_mod(install_mod_lmb "${LMB_DIR}")
 add_install_mod(install_mod_victory "${VICTORY_DIR}")
 add_install_mod(install_mod_vodka "${VODKA_DIR}")
 

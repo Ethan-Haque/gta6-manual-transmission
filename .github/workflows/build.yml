@@ -55,7 +55,7 @@ jobs:
           path: dist-pengvin
       - run: cd dist && zip -r "../gta6-manual-transmission-$GITHUB_REF_NAME-windows.zip" .
       - run: cd dist-pengvin && zip -r "../gta6-manual-transmission-$GITHUB_REF_NAME-pengvin-linux.zip" .
-      - run: gh release create "$GITHUB_REF_NAME" gta6-manual-transmission-"$GITHUB_REF_NAME"-*.zip --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/gta6_mt.dll gta6-manual-transmission-"$GITHUB_REF_NAME"-*.zip --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

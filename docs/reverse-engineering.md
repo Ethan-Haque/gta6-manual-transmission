@@ -224,6 +224,8 @@ but it has built-in keys too: E is RB there. `runner_keys.hpp` joins them all. I
 and Esc become the same buttons as in VODKA, X none. Its wheel also becomes a D-pad left or right press of 25 to 50 ms, about 40 ms
 after the raw input and even when that hides the wheel (`wheel::echo`). W and S are gas and brake only with its **Keyboard driving**
 on; without it they are the mouse buttons. It also looks for a `truekeys` keyboard mod.
+LMB 0.8.1 loads every `.dll` in `mods` beside its launcher, `bin\mods` and `%LOCALAPPDATA%\larp\mods` once the game image is ready; of
+files with the same name only the first is loaded. `LARP_NO_MODS=1` turns that off.
 
 ## Trucks
 
