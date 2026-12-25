@@ -3,6 +3,7 @@
 #include "core/ini.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <sstream>
 
@@ -15,9 +16,9 @@ std::string hex(std::uint64_t value) {
 }
 
 std::string number(float value) {
-    char text[32];
-    std::snprintf(text, sizeof(text), "%g", value);
-    return text;
+    char text[32]; // not printf: its decimal point is the host program's
+    const auto end = std::to_chars(text, text + sizeof(text), value, std::chars_format::general, 6).ptr;
+    return {text, end};
 }
 
 void read_bindings(const ini::Document& doc, const char* key, std::vector<keys::Binding>& out,
@@ -403,15 +404,90 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     return c;
 }
 
+namespace {
+
+// What depends on the build of the game.
+std::string game_sections(const Config& c) {
+    std::ostringstream o;
+    const auto& d = c.drivetrain;
+    const auto& a = c.game;
+    const auto& n = c.natives;
+    o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
+         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. none: not known. The developer pages\n"
+         "; find them; see docs/reverse-engineering.md. In this section and the next two a line that starts\n"
+         "; with ';' shows the default, which a new version of the mod may change: remove the ';' to set your own.\n"
+         "[drivetrain]\n"
+      << "gear = " << field(d.gear) << "\n"
+      << "next_gear = " << field(d.next_gear) << "\n"
+      << "rpm = " << field(d.rpm) << "\n"
+      << "clutch = " << field(d.clutch) << "\n"
+      << "top_gear = " << field(d.top_gear) << "\n"
+      << "throttle = " << field(d.throttle) << "\n"
+      << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
+      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | physics | input | clutch | throttle | power | none\n"
+      << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
+      << "reverse_gear_value = " << d.reverse_gear_value << "\n"
+      << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
+    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1).\n"
+         "[game]\n"
+      << "image_timestamp = " << hex(a.image_timestamp) << "\n"
+      << "image_size = " << hex(a.image_size) << "\n"
+      << "vehicle_resolver_rva = " << hex(a.vehicle_resolver_rva) << "\n"
+      << "component_index_table_rva = " << hex(a.component_index_table_rva) << "\n"
+      << "component_count_rva = " << hex(a.component_count_rva) << "\n"
+      << "component_data_table_rva = " << hex(a.component_data_table_rva) << "\n"
+      << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
+      << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
+      << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
+      << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
+      << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
+    o << "[natives]\n"
+      << "player_ped = " << hex(n.player_ped) << "\n"
+      << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
+      << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
+      << "entity_exists = " << hex(n.entity_exists) << "\n"
+      << "entity_speed = " << hex(n.entity_speed) << "\n"
+      << "set_engine_on = " << hex(n.set_engine_on) << "\n"
+      << "power_multiplier = " << hex(n.power_multiplier) << "\n"
+      << "set_handbrake = " << hex(n.set_handbrake) << "\n"
+      << "speed_vector = " << hex(n.speed_vector) << "\n"
+      << "forward_vector = " << hex(n.forward_vector) << "\n"
+      << "set_velocity = " << hex(n.set_velocity) << "\n"
+      << "in_air = " << hex(n.in_air) << "\n"
+      << "set_dynamic = " << hex(n.set_dynamic) << "\n"
+      << "set_burnout = " << hex(n.set_burnout) << "\n"
+      << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
+      << "player_dead = " << hex(n.player_dead) << "\n"
+      << "estimated_max_speed = " << hex(n.estimated_max_speed) << "\n"
+      << "vehicle_class = " << hex(n.vehicle_class) << "\n"
+      << "phone_active = " << hex(n.phone_active) << "\n"
+      << "phone_task = " << hex(n.phone_task) << "\n"
+      << "phone_state = " << hex(n.phone_state) << "\n"
+      << "\n";
+    return o.str();
+}
+
+// The lines that are as in `defaults` become comments. Saved as values, they would outlive the build they are for, and the
+// next version of the mod would look for the old game.
+std::string overrides(const std::string& text, const std::string& defaults) {
+    std::istringstream lines(text), standard(defaults);
+    std::string out, line, usual;
+    while (std::getline(lines, line)) {
+        std::getline(standard, usual);
+        const bool setting = !line.empty() && line.front() != ';' && line.front() != '[';
+        out += (setting && line == usual ? "; " : "") + line + "\n";
+    }
+    return out;
+}
+
+} // namespace
+
 std::string serialize_config(const Config& config) {
     Config c = config;
     use_device(c, false); // the ordinary sections are the controller's
     std::ostringstream o;
     const auto& b = c.bindings;
     const auto& g = c.gearbox;
-    const auto& d = c.drivetrain;
-    const auto& a = c.game;
-    const auto& n = c.natives;
     o << "; GTA 6 Manual Transmission settings. Lines starting with ';' are comments.\n"
          "; Keys: A-Z, 0-9, F1-F24, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT, SPACE, ENTER, TAB,\n"
          ";       UP, DOWN, LEFT, RIGHT, NUMPAD0-9, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN\n"
@@ -498,57 +574,7 @@ std::string serialize_config(const Config& config) {
       << "engine_inertia = " << number(k.engine_inertia) << "\n"
       << "flywheel = " << number(k.flywheel) << "\n"
       << "downshift_time = " << number(k.downshift_time) << "\n\n";
-    o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
-         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Empty: the default. none: not\n"
-         "; known. The developer pages find them; see docs/reverse-engineering.md.\n"
-         "[drivetrain]\n"
-      << "gear = " << field(d.gear) << "\n"
-      << "next_gear = " << field(d.next_gear) << "\n"
-      << "rpm = " << field(d.rpm) << "\n"
-      << "clutch = " << field(d.clutch) << "\n"
-      << "top_gear = " << field(d.top_gear) << "\n"
-      << "throttle = " << field(d.throttle) << "\n"
-      << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
-      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | physics | input | clutch | throttle | power | none\n"
-      << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
-      << "reverse_gear_value = " << d.reverse_gear_value << "\n"
-      << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
-    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1).\n"
-         "[game]\n"
-      << "image_timestamp = " << hex(a.image_timestamp) << "\n"
-      << "image_size = " << hex(a.image_size) << "\n"
-      << "vehicle_resolver_rva = " << hex(a.vehicle_resolver_rva) << "\n"
-      << "component_index_table_rva = " << hex(a.component_index_table_rva) << "\n"
-      << "component_count_rva = " << hex(a.component_count_rva) << "\n"
-      << "component_data_table_rva = " << hex(a.component_data_table_rva) << "\n"
-      << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
-      << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
-      << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
-      << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
-      << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
-    o << "[natives]\n"
-      << "player_ped = " << hex(n.player_ped) << "\n"
-      << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
-      << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
-      << "entity_exists = " << hex(n.entity_exists) << "\n"
-      << "entity_speed = " << hex(n.entity_speed) << "\n"
-      << "set_engine_on = " << hex(n.set_engine_on) << "\n"
-      << "power_multiplier = " << hex(n.power_multiplier) << "\n"
-      << "set_handbrake = " << hex(n.set_handbrake) << "\n"
-      << "speed_vector = " << hex(n.speed_vector) << "\n"
-      << "forward_vector = " << hex(n.forward_vector) << "\n"
-      << "set_velocity = " << hex(n.set_velocity) << "\n"
-      << "in_air = " << hex(n.in_air) << "\n"
-      << "set_dynamic = " << hex(n.set_dynamic) << "\n"
-      << "set_burnout = " << hex(n.set_burnout) << "\n"
-      << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
-      << "player_dead = " << hex(n.player_dead) << "\n"
-      << "estimated_max_speed = " << hex(n.estimated_max_speed) << "\n"
-      << "vehicle_class = " << hex(n.vehicle_class) << "\n"
-      << "phone_active = " << hex(n.phone_active) << "\n"
-      << "phone_task = " << hex(n.phone_task) << "\n"
-      << "phone_state = " << hex(n.phone_state) << "\n"
-      << "\n";
+    o << overrides(game_sections(c), game_sections(default_config()));
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
       << "style = " << gauge_look_name(c.hud.look) << " ; auto | modern | sport | muscle | classic | 80s | 90s | offroad | truck | bike | race | minimal, auto picks one for each kind of vehicle\n"

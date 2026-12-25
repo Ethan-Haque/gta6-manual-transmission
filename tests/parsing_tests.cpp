@@ -201,6 +201,32 @@ TEST(a_cleared_field_stays_cleared) {
     CHECK(!parse_config(serialize_config(c), nullptr).drivetrain.gear.has_value());
 }
 
+TEST(what_depends_on_the_game_build_is_only_saved_when_changed) {
+    const auto text = serialize_config(default_config());
+    for (const char* key : {"gear", "rpm", "gear_copies", "image_timestamp", "component_count_rva", "player_ped", "phone_state"}) {
+        CHECK(text.find(std::string("\n; ") + key + " = ") != std::string::npos);
+        CHECK(text.find(std::string("\n") + key + " = ") == std::string::npos);
+    }
+    CHECK(text.find("\nflywheel = ") != std::string::npos); // the player's settings are all there
+    CHECK(text.find("\nlayout = ") != std::string::npos);
+
+    Config c = default_config();
+    c.game.image_size = 0x1000;
+    c.drivetrain.gear.reset();
+    const auto changed = serialize_config(c);
+    CHECK(changed.find("\nimage_size = 0x1000\n") != std::string::npos);
+    CHECK(changed.find("\ngear = none\n") != std::string::npos);
+    CHECK(changed.find("\n; image_timestamp = ") != std::string::npos);
+    CHECK_EQ(parse_config(changed).game.image_size, 0x1000u);
+}
+
+TEST(numbers_that_are_none_keep_the_default) {
+    for (const char* bad : {"nan", "inf", "-inf", "1e99", "0,5", "", "1x"})
+        CHECK_NEAR(parse_config(std::string("[hud]\nscale = ") + bad + "\n").hud.scale, 1.0f, 1e-6f);
+    CHECK_NEAR(parse_config("[hud]\nscale = +1.25\n").hud.scale, 1.25f, 1e-6f);
+    CHECK_NEAR(parse_config("[hud]\nscale = .5\n").hud.scale, 0.5f, 1e-6f);
+}
+
 TEST(config_reports_bad_entries_and_keeps_defaults) {
     std::vector<std::string> warnings;
     const Config c = parse_config("[controls]\nshift_up = NOPE\n[drivetrain]\ngear = garbage\n", &warnings);
