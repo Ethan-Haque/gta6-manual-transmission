@@ -74,6 +74,7 @@ src/trans/launch.hpp       engine and clutch while pulling away, stalling
 src/trans/downshift.hpp    engine and clutch after a downshift, rev matching
 src/trans/slide.hpp        engine off the gas in a drift
 src/trans/parking.hpp      holds the car you got out of
+src/trans/limited.hpp      gears of vehicles whose engine is not known
 src/trans/car_feel.hpp     bigger engines are heavier
 src/trans/rumble.hpp       what the controller's motors tell
 

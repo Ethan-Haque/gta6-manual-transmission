@@ -349,6 +349,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "set_burnout", n.set_burnout);
     read_u64(doc, "natives", "screen_faded_out", n.screen_faded_out);
     read_u64(doc, "natives", "player_dead", n.player_dead);
+    read_u64(doc, "natives", "estimated_max_speed", n.estimated_max_speed);
+    read_u64(doc, "natives", "vehicle_class", n.vehicle_class);
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
     read_u64(doc, "natives", "phone_state", n.phone_state);
@@ -515,6 +517,8 @@ std::string serialize_config(const Config& config) {
       << "set_burnout = " << hex(n.set_burnout) << "\n"
       << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
       << "player_dead = " << hex(n.player_dead) << "\n"
+      << "estimated_max_speed = " << hex(n.estimated_max_speed) << "\n"
+      << "vehicle_class = " << hex(n.vehicle_class) << "\n"
       << "phone_active = " << hex(n.phone_active) << "\n"
       << "phone_task = " << hex(n.phone_task) << "\n"
       << "phone_state = " << hex(n.phone_state) << "\n"

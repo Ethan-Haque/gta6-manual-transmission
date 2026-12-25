@@ -23,7 +23,7 @@ void Gearbox::reset(bool engine_running) {
     fresh_ = true;
     since_clutch_ = 99.0f;
     forget_pending();
-    if (top_speed_ < 0.0f) top_speed_ = config_.top_speed;
+    top_speed_ = config_.top_speed;
 }
 
 int Gearbox::top_gear(const VehicleSnapshot& vehicle) const noexcept {
@@ -150,7 +150,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     if (input.shift_up || input.shift_down || input.neutral || input.select != kNoGear) out.event = try_shift(input, vehicle, clutch_ready);
     else out.event = update_pending(dt, vehicle, clutch_ready);
 
-    if ((config_.auto_clutch || !config_.stalling) && stalled_) { // found off, or stalled before the setting was changed
+    if ((config_.auto_clutch || !config_.stalling || vehicle.no_engine) && stalled_) { // found off, or stalled before the setting was changed
         stalled_ = false;
         out.event = Event::Started;
     }
@@ -179,7 +179,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
         if (auto_open_) auto_pedal = 1.0f;
     }
     const float engagement = gear_ == kNeutral ? 0.0f : 1.0f - std::max(pedal, auto_pedal);
-    const bool stalling = config_.stalling && !config_.auto_clutch;
+    const bool stalling = config_.stalling && !config_.auto_clutch && !vehicle.no_engine;
 
     if (vehicle.engine_simulated) {
         lug_timer_ = 0.0f;

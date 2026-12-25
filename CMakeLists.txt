@@ -108,6 +108,7 @@ add_executable(mt_tests
     tests/free_rev_tests.cpp
     tests/drive_input_tests.cpp
     tests/gear_hold_tests.cpp
+    tests/limited_tests.cpp
     tests/menu_tests.cpp
     tests/lesson_tests.cpp
     tests/runner_keys_tests.cpp

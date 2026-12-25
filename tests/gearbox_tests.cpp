@@ -587,3 +587,31 @@ TEST(clutchless_upshifts_work_with_a_trucks_slow_revs) {
         CHECK_EQ(out.gear, 4);
     }
 }
+
+TEST(another_car_does_not_inherit_the_learned_top_speed) {
+    Gearbox box;
+    box.reset();
+    VehicleSnapshot v;
+    v.speed = 120.0f;
+    box.update(0.016f, {}, v);
+    CHECK_NEAR(box.learned_top_speed(), 120.0f, 1e-3f);
+    box.reset();
+    CHECK_NEAR(box.learned_top_speed(), box.config().top_speed, 1e-3f);
+}
+
+TEST(an_unknown_engine_does_not_stall) {
+    for (const bool unknown : {false, true}) {
+        Gearbox box;
+        box.reset();
+        VehicleSnapshot v;
+        v.no_engine = unknown;
+        DriverInput in;
+        in.clutch_pedal = 1.0f;
+        in.select = 1;
+        CHECK(box.update(0.016f, in, v).gear == 1);
+        in = {};
+        bool running = true;
+        for (int i = 0; i < 120; ++i) running = box.update(0.016f, in, v).engine_on;
+        CHECK(running == unknown);
+    }
+}

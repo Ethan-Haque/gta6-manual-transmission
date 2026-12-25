@@ -39,6 +39,7 @@ struct Engine {
     float peak_torque{};   // Nm, of this car now
     int clutch_type{};
     int top_gear{};        // forward gears in this car's box, 0 when unknown
+    int reverse_index{};   // of reverse in it, -1 for none, as on bikes: see trans::gear_index
     float brake{};         // brake the simulation gets
     float sim_throttle{};  // and throttle, negative in reverse
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
@@ -70,7 +71,7 @@ bool uninstall();
 
 struct Control {
     std::uintptr_t component{}; // the player's drivetrain component, 0 for none
-    std::uintptr_t vehicle{};   // the vehicle object it belongs to
+    std::uintptr_t vehicle{};   // the vehicle object it belongs to, 0: leave its inputs alone
     float engagement{1.0f};     // clutch: 0 open .. 1 closed
     bool direct_clutch{};       // true: exactly this engagement; false: at most this
     bool slip_clutch{};         // with direct_clutch: slip, without the game's rev matching, until engine

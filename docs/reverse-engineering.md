@@ -263,6 +263,25 @@ A semi in 1.0.2.1: 650 to 2200 rpm, 1850 Nm, 7 gears, first 13.8 and reverse 22 
 At full pedal with the clutch biting, its engine made only 7 to 27 % of its torque on average: the game's throttle does not
 follow the pedal then. `launch.hpp` therefore takes the pedal as the least the engine gives.
 
+## Bikes
+
+A bike in 1.0.2.1 (1000 to 6000 rpm, 97 Nm) has 4 gears and no reverse: the index of reverse (`c16+0xF4`) is -1, and first gear is index 0. In cars
+reverse is 0 and first 1. So forward gear n is index reverse + n (`src/trans/gear_hold.hpp`). Only its first two wheels exist.
+
+## Vehicles without a clutch step
+
+For a crane the clutch step (`0x519D530`) never ran with the gearbox of its component 16, in three minutes of driving; a normal car's runs within
+30 ms. The mod drove it all the same, and in one gear its speed kept climbing. There is no recording of it, so the cause is not known. Suspects: the gear
+written into component 16 every tick, `apply_intent` turning a brake of the game into gas, and an engine speed left over from the car before. The mod now
+does none of these until the clutch step has run for the vehicle (`limited()` in `src/mod.cpp`, `stepped()` in `src/game/physics_hook.cpp`).
+
+Recorded since: class 10, on tracks, 2 gears in all (17.57 and -17.57), estimated top speed 6.8 m/s; it reached 6.0. Its steering drives the tracks: in
+neutral, without any gas from the mod, it turned 130 degrees and did 1.4 m/s. The mod therefore leaves one-gear vehicles without a clutch step to
+the game (`one_speed()`).
+
+The top speed for the gears of the others comes from `GET_VEHICLE_ESTIMATED_MAX_SPEED` (`0x6EAD60F401AD0CBB`, m/s). The log has it for every vehicle the player
+gets into, with `GET_VEHICLE_CLASS` (`0xB9A1D69F41F0839E`), the gear count and the index of reverse. Both natives are from VISE's list.
+
 ## Menus
 
 No native for the pause menu is known in this build. While the pause menu is open the script update and

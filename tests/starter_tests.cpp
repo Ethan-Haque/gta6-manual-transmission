@@ -18,13 +18,16 @@ TEST(starter_cranks_until_the_engine_idles) {
 TEST(starter_asks_again_and_gives_up_in_the_end) {
     Starter s;
     s.begin();
-    int again = 0, gave_up = 0;
+    int again = 0, instantly = 0, gave_up = 0;
     for (int i = 0; i < 100; ++i) {
         const auto result = s.update(0.0f, 650.0f, 0.1f);
         again += result == Starter::Result::Again;
+        instantly += result == Starter::Result::Instantly;
+        CHECK(gave_up == 0 || result == Starter::Result::None);
         gave_up += result == Starter::Result::GaveUp;
     }
     CHECK_EQ(again, 3);
+    CHECK_EQ(instantly, 1);
     CHECK_EQ(gave_up, 1);
     CHECK(!s.cranking());
     s.begin(); // and starts afresh

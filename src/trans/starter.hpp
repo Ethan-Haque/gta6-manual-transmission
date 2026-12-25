@@ -8,7 +8,7 @@ namespace trans {
 
 class Starter {
 public:
-    enum class Result { None, Again, Running, GaveUp }; // Again: ask the game once more
+    enum class Result { None, Again, Instantly, Running, GaveUp }; // Again: ask the game once more. Instantly: without the starter
 
     void begin() { *this = Starter{}; cranking_ = true; }
     void stop() { cranking_ = false; }
@@ -23,18 +23,17 @@ public:
             return Result::Running;
         }
         if (time_ < kPatience * static_cast<float>(tries_)) return Result::None;
-        if (tries_ >= kTries) {
+        if (tries_ > kTries) {
             cranking_ = false;
             return Result::GaveUp;
         }
-        ++tries_;
-        return Result::Again;
+        return tries_++ < kTries ? Result::Again : Result::Instantly;
     }
 
 private:
     static constexpr float kRuns = 0.8f;     // of idle
     static constexpr float kPatience = 1.2f; // seconds for each try: once it turns, a semi runs after 0.8 (recorded)
-    static constexpr int kTries = 4;
+    static constexpr int kTries = 4;         // with the starter, and then one without
 
     bool cranking_{};
     float time_{};

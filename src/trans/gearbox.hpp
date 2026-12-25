@@ -46,6 +46,7 @@ struct VehicleSnapshot {
     float wheel_rpm{-1.0f}; // 0..1: engine speed the wheels ask for in this gear, negative when unknown
     bool engine_simulated{}; // launch.hpp decides when the engine stalls
     bool engine_died{};      // and it has
+    bool no_engine{};      // nothing is known of the engine, see limited.hpp: it cannot stall
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
 };
 
@@ -77,7 +78,7 @@ public:
     explicit Gearbox(GearboxConfig config = {}) : config_(config) {}
 
     // Called when the player takes the wheel. Always starts in neutral so an idle car
-    // does not stall the moment it is entered.
+    // does not stall the moment it is entered. The top speed learned from the last car is forgotten.
     void reset(bool engine_running = true);
     GearboxOutput update(float dt, const DriverInput& input, const VehicleSnapshot& vehicle);
 

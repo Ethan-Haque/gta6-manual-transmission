@@ -8,6 +8,7 @@ How the manual gearbox behaves, and what you can change. The basics are in the [
 - [Pulling away and stalling](#pulling-away-and-stalling)
 - [Shifting](#shifting)
 - [Rolling, hills and drifts](#rolling-hills-and-drifts)
+- [Vehicles without engine data](#vehicles-without-engine-data)
 - [Engine, sound and rumble](#engine-sound-and-rumble)
 - [Controls in detail](#controls-in-detail)
 
@@ -80,6 +81,15 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
 - Lifting off in a drift, the revs and the wheelspin fade instead of dying at once, so you have time to catch it or shift. `drift_momentum` in
   `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either brake or the clutch ends it, and driving
   straight is not affected.
+
+## Vehicles without engine data
+
+The game does not simulate the clutch of some vehicles, so the mod cannot simulate their engine either. With a single gear, such as a crane on
+tracks, there is nothing to shift: the game drives them as usual, without the gauge. The others get a **limited
+manual** mode, and the mod says so once you drive: the gears and the clutch still work, but each gear only takes the gas away at its share of the
+vehicle's top speed. Top gear goes as fast as the game allows. Such a vehicle does not stall, and hills, brakes and reverse are the game's.
+
+An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.
 
 ## Engine, sound and rumble
 

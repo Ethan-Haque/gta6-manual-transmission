@@ -90,6 +90,8 @@ struct NativeHashes {
     // From the VISE project's disassembly of 1.0.2.1.
     std::uint64_t screen_faded_out = 0x20D007B80AB8D37F;  // IS_SCREEN_FADED_OUT()
     std::uint64_t player_dead = 0x98670C68D163C034;       // IS_PLAYER_DEAD(player index)
+    std::uint64_t estimated_max_speed = 0x6EAD60F401AD0CBB; // GET_VEHICLE_ESTIMATED_MAX_SPEED(veh) m/s
+    std::uint64_t vehicle_class = 0xB9A1D69F41F0839E;     // GET_VEHICLE_CLASS(veh) 0..29
     // Named by VISE only; their arguments were read from the game's code.
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
     std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
