@@ -70,7 +70,7 @@ shifting with matched revs, stopping, and the weapon wheel.
 | The game's own buttons (in a car) | — | hold View | hold Create |
 | Open the menu | F4 | View + Y (in a car) | Create + Triangle (in a car) |
 
-In the menu, **Manual Transmission** turns the mod off and on, **Driving Feel** has the presets, **Controls** changes the keys, and **How to Drive**
+In the menu, **Manual Mode** turns the mod off and on, **Driving Feel** has the presets, **Controls** changes the keys, and **How to Drive**
 lists them and starts the lesson again (**Driving Lesson**). [Driving and settings](docs/driving.md) explains everything in detail.
 
 ## Troubleshooting

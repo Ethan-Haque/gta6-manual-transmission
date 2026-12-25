@@ -135,7 +135,7 @@ TEST(menu_has_the_downshift_settings) {
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     while (m.view(c).cursor < 7) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[7].label == "Downshift Drag");
+    CHECK(m.view(c).rows[7].label == "Downshift Drag Time");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f);
     tap(m, c, key(&Input::down));

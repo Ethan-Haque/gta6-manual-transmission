@@ -153,7 +153,7 @@ int spot_of(const Config& c) {
 Page main_page(const Config& config) {
     Page page{"Manual Transmission", {}};
     const auto off = [](const Config& c) { return !c.enabled; };
-    page.items.push_back(toggle("Manual Transmission", "Shift gears yourself in every car you drive.",
+    page.items.push_back(toggle("Manual Mode", "Shift gears yourself in every car you drive.",
         [](Config& c) -> bool& { return c.enabled; }));
     page.items.push_back(toggle("Clutch", "Automatic: just shift, like a sequential gearbox. Manual: work the clutch yourself.",
         [](Config& c) -> bool& { return c.gearbox.auto_clutch; }, "Automatic", "Manual"));
@@ -184,9 +184,9 @@ Page feel_page(const Config& config) {
     auto& items = page.items;
     items.push_back(preset_item(false));
     items.push_back(preset_item(true));
-    items.push_back(slider("Clutch Release", "Seconds for the clutch to come back in after you let go of the button.",
+    items.push_back(slider("Clutch Release Time", "Seconds for the clutch to come back in after you let go of the button.",
         [](Config& c) -> float& { return c.clutch_button_time; }, 0.0f, 0.5f, 0.05f, "%.2f s"));
-    items.push_back(slider("Clutch Grab", "How quickly the clutch pulls engine and wheels together. Lower is harsher.",
+    items.push_back(slider("Clutch Grab Time", "How long the clutch takes to pull engine and wheels together. Lower is harsher.",
         [](Config& c) -> float& { return c.clutch_sync_time; }, 0.05f, 0.6f, 0.05f, "%.2f s"));
     items.push_back(slider("Stall Lurch", "How hard the car jumps when the engine stalls.",
         [](Config& c) -> float& { return c.stall_lurch; }, 1.0f, 5.0f, 0.5f, "%.1f"));
@@ -194,19 +194,19 @@ Page feel_page(const Config& config) {
         [](Config& c) -> float& { return c.engine_inertia; }, 0.1f, 0.8f, 0.05f, "%.2f"));
     items.push_back(slider("Downshift Kick", "How hard a downshift without a throttle blip hits.",
         [](Config& c) -> float& { return c.flywheel; }, 1.0f, 5.0f, 0.5f, "%.1f"));
-    items.push_back(slider("Downshift Drag", "Seconds the revs take to be dragged up after a downshift without a blip.",
+    items.push_back(slider("Downshift Drag Time", "Seconds the revs take to be dragged up after a downshift without a blip.",
         [](Config& c) -> float& { return c.downshift_time; }, 0.1f, 0.8f, 0.05f, "%.2f s"));
     items.push_back(slider("Drift Momentum", "How long the wheels keep spinning when you lift off in a drift. 0 is the game's own.",
         [](Config& c) -> float& { return c.drift_momentum; }, 0.0f, 1.0f, 0.1f, "%.1f"));
-    items.push_back(slider("Revs Rise", "Seconds from idle to the limiter in neutral.",
+    items.push_back(slider("Rev Rise Time", "Seconds from idle to the limiter in neutral.",
         [](Config& c) -> float& { return c.rev_rise_time; }, 0.1f, 1.0f, 0.05f, "%.2f s"));
-    items.push_back(slider("Revs Fall", "Seconds back to idle off the gas in neutral.",
+    items.push_back(slider("Rev Fall Time", "Seconds back to idle off the gas in neutral.",
         [](Config& c) -> float& { return c.rev_fall_time; }, 0.3f, 3.0f, 0.1f, "%.1f s"));
     items.push_back(slider("Coasting Sound", "How loud the engine stays when you coast in gear.",
         [](Config& c) -> float& { return c.coast_sound; }, 0.0f, 1.0f, 0.05f, "%.2f"));
-    items.push_back(toggle("Per-Car Engine", "Bigger engines are a little heavier and slower to rev, small ones lighter.",
+    items.push_back(toggle("Engine Varies by Car", "On: bigger engines are a little heavier and slower to rev, small ones lighter. Off: all the same.",
         [](Config& c) -> bool& { return c.per_car_engine; }));
-    Item reset{"Reset to Defaults", "Puts everything on this page back."};
+    Item reset{"Reset to Defaults", "Puts the settings below the presets back. The other device keeps its own clutch and downshift settings."};
     reset.select_only = true;
     reset.change = [](Config& c, int) {
         const Config d;
@@ -252,9 +252,9 @@ Page hud_page() {
         c.hud.y = spot.y;
     };
     page.items.push_back(std::move(position));
-    page.items.push_back(toggle("Speed", "Unit of the speed on the gauge.",
+    page.items.push_back(toggle("Speed Unit", "Unit for the speed on the gauge.",
         [](Config& c) -> bool& { return c.hud.mph; }, "mph", "km/h"));
-    page.items.push_back(toggle("Match Colour", "Lights up the gauge after a shift. Green: matched. Blue: revs too low. Orange: too high.",
+    page.items.push_back(toggle("Shift Feedback", "The gauge lights up to show how well you matched the revs. Green: matched. Blue: too low. Orange: too high.",
         [](Config& c) -> bool& { return c.hud.shift_notice; }));
     const auto off = [](const Config& c) { return !c.hud.enabled; };
     for (std::size_t i = 1; i < page.items.size(); ++i) page.items[i].dim = off;
@@ -271,7 +271,7 @@ void add_binding(Page& page, std::string label, const char* help, std::function<
 
 Item game_buttons_item() {
     const auto name = [](const char* pad) { return display_name(*keys::parse_one(pad)); };
-    Item item{"Weapons, Headlights", "In a car, the other buttons are the game's while you hold it: hold " + name("PAD_LB") +
+    Item item{"Game Buttons", "In a car, the other buttons are the game's while you hold it: hold " + name("PAD_LB") +
         " for the weapons, tap " + name("PAD_B") + " for the headlights, " + name("PAD_X") + " hits someone beside the car."};
     item.value = [](const Config& c) {
         const auto& layer = c.bindings.game_buttons;
@@ -351,7 +351,7 @@ Page help_page(const Config& config) {
     add_help(page, "Handbrake", "Tap it while you stand to set or release it. It is on after you get out, and comes off as you pull away.",
         [](const Bindings& b) -> auto& { return b.handbrake; });
     if (pedal)
-        add_help(page, "Engine Died", "Hold the clutch, or go to neutral, and start it again.",
+        add_help(page, "Restart Engine", "If it stalled: hold the clutch, or go to neutral, and start it again.",
             [](const Bindings& b) -> auto& { return b.engine_start; });
     Item open{"Open This Menu", "On the controller, hold the first button and press the second. Only in a car."};
     open.value = [](const Config& c) {

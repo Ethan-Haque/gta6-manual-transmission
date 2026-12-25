@@ -83,7 +83,8 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   a near match is forgiven, matched revs go in without a jolt. Gas while the clutch comes back in counts too, and can send the revs past the
   wheels' speed. `flywheel` in `[engine]` sets how hard a miss hits, `downshift_time` how long it lasts.
 - **The gauge lights up** after each downshift: green for a match (brighter when perfect), blue for too few revs, orange for too many
-  (`shift_notice` in `[hud]`). After an upshift, orange means the clutch came in well before the revs had fallen; it has no other effect.
+  (**Gauge > Shift Feedback** in the menu, `shift_notice` in `[hud]`). After an upshift, orange means the clutch came in well before the revs
+  had fallen; it has no other effect.
 - **Money shift**: in a gear far too low for your speed the driven wheels lock and the engine stalls. Press the clutch at once to save it.
   Nothing breaks for good. With the automatic clutch such a gear is refused, and with stalling off the wheels only lock for a moment.
 - **Clutchless shifts**: lift off the gas and shift. The car drops into neutral, and the gear goes in once the revs match it (the mark on the
