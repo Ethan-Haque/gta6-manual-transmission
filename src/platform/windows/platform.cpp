@@ -3,6 +3,8 @@
 #include <Windows.h>
 #include <ShlObj.h>
 
+#include <cstring>
+
 extern "C" IMAGE_DOS_HEADER __ImageBase; // this DLL
 
 namespace platform {
@@ -66,9 +68,14 @@ std::string build_time() {
 }
 
 std::string program() {
-    char path[MAX_PATH]{};
+    char path[MAX_PATH]{}, local[MAX_PATH]{};
     GetModuleFileNameA(nullptr, path, MAX_PATH);
-    return path;
+    // LARP and LMB have the same file name, so the usual folder is told too, without the user's name in front.
+    const auto length = GetEnvironmentVariableA("LOCALAPPDATA", local, MAX_PATH);
+    if (length && length < MAX_PATH && _strnicmp(path, local, length) == 0 && path[length] == '\\')
+        return std::string("%LOCALAPPDATA%") + (path + length);
+    const char* const name = std::strrchr(path, '\\');
+    return name ? name + 1 : path;
 }
 
 } // namespace platform

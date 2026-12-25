@@ -37,6 +37,6 @@ std::FILE* open_log(const std::filesystem::path& path); // for appending
 unsigned long replace_file(const std::filesystem::path& fresh, const std::filesystem::path& path);
 std::string font_path(const char* file); // empty if there is no such font
 std::string build_time();
-std::string program();
+std::string program(); // for the log, which players share: nothing that tells their name
 
 } // namespace platform

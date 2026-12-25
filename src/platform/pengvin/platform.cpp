@@ -63,7 +63,7 @@ std::string build_time() {
 
 std::string program() {
     std::error_code error;
-    return "PengVIn, " + std::filesystem::read_symlink("/proc/self/exe", error).string();
+    return "PengVIn, " + std::filesystem::read_symlink("/proc/self/exe", error).filename().string();
 }
 
 } // namespace platform

@@ -112,7 +112,7 @@ bool start(pengvin_mod_callbacks_t* callbacks) {
     callbacks->on_gamepad = &gamepad_callback;
     callbacks->shutdown = &shutdown_callback;
     say(PENGVIN_LOG_INFO, "Manual Transmission loaded, stage " + std::to_string(stage()) + " of " +
-        std::to_string(kPengvinStages) + ". Log and settings: " + mtlog::data_directory().string());
+        std::to_string(kPengvinStages) + ".");
     return true;
 }
 

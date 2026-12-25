@@ -76,7 +76,7 @@ lists them and starts the lesson again (**Driving Lesson**). [Driving and settin
 ## Troubleshooting
 
 Settings and the log are in `%LOCALAPPDATA%\gta6-mt\`: `mt.ini` and `mt.log`. The first lines of the log name the runner. Please attach the log
-when you open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues).
+when you open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues). It does not contain your Windows user name.
 
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game: the mod takes W for the gas.

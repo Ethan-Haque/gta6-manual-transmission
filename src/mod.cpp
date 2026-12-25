@@ -170,7 +170,7 @@ void load_config() {
     if (!in) {
         g_config = default_config();
         save_config();
-        mtlog::writef("Wrote default settings to %s.", config_path().string().c_str());
+        mtlog::write("Wrote default settings to mt.ini.");
     } else {
         std::stringstream text;
         text << in.rdbuf();
@@ -784,7 +784,7 @@ void stop_tests(const char* reason) {
     const char* what = was_probe ? "Engine test" : "Recording";
     notify(std::string(what) + (reason ? " stopped: " : " finished") + (reason ? reason : ""));
     mtlog::writef("%s %s%s. Data: %s", what, reason ? "stopped: " : "finished", reason ? reason : "",
-        g_csv_path.string().c_str());
+        g_csv_path.filename().string().c_str());
 }
 
 void run_probe(float dt, float speed) {
@@ -1461,6 +1461,7 @@ const char* field_name(Field field) {
 }
 
 void begin() {
+    mtlog::start();
     mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", platform::build_time().c_str());
     mtlog::writef("Runner: %s", platform::program().c_str());
     load_config();
