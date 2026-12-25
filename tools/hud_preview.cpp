@@ -27,9 +27,10 @@ using Microsoft::WRL::ComPtr;
 
 static std::filesystem::path g_fonts; // empty: those of Windows
 
-std::string platform::font_path(const char* file) {
+platform::Font platform::font(const char* file) {
     const auto path = g_fonts.empty() ? std::filesystem::path("C:\\Windows\\Fonts") / file : g_fonts / theme::free_font(file);
-    return std::filesystem::exists(path) ? path.string() : std::string{};
+    if (!std::filesystem::exists(path)) return {};
+    return {path.string(), {}};
 }
 
 namespace {

@@ -1,5 +1,5 @@
 // A make-believe PengVIn with a make-believe game: loads the real libgta6_mt.so and checks what it does.
-//   pengvin_host_test <library> <assets folder> <case>
+//   pengvin_host_test <library> <case>
 #include "config.hpp"
 #include "core/pattern.hpp"
 #include "game/patterns.hpp"
@@ -449,6 +449,7 @@ void drive(const char* library) {
     const auto o = surface();
     for (int i = 0; i < 40; ++i) { frame(); g_callbacks.overlay(0, &o); }
     CHECK(g_canvas == 1);
+    CHECK(mod_log().find("(segoeui.ttf)") != std::string::npos); // the font inside the library, not ImGui's own
     CHECK(g_meshes > 0 && g_triangles > 100);
     CHECK(!g_bad_mesh && g_clips == 0);
     const auto gauge = g_triangles / 40;
@@ -551,7 +552,7 @@ void fault(const char* library) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4) return 2;
+    if (argc != 3) return 2;
     setvbuf(stdout, nullptr, _IONBF, 0);
     for (const int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE}) {
         struct sigaction action{};
@@ -563,10 +564,10 @@ int main(int argc, char** argv) {
     if (!mkdtemp(folder)) return 2;
     g_data = folder;
     g_data_text = g_data.string();
-    g_mod_text = argv[2];
+    g_mod_text = g_data_text; // nothing of the mod lies there: the library has to do as a single file
     build_game();
     build_host();
-    const std::string name = argv[3];
+    const std::string name = argv[2];
     if (name == "refuse_abi") { g_host.abi_version = 2; CHECK(!start(argv[1])); CHECK(!g_callbacks.tick); }
     else if (name == "refuse_old") { g_host.size = offsetof(pengvin_host_api_t, fibers); refused(argv[1], "too old"); }
     else if (name == "refuse_image") { at<std::uint32_t>(g_image, 0x88) ^= 1; refused(argv[1], "another build"); }

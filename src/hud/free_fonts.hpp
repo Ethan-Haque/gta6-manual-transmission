@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-// The fonts that ship with the Linux version (assets/fonts, SIL Open Font License), for the Windows fonts that
+// The fonts inside the Linux version (assets/fonts, SIL Open Font License), for the Windows fonts that
 // theme.cpp asks for.
 namespace theme {
 

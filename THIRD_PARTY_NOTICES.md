@@ -187,5 +187,5 @@ https://git.gtahub.st/joshdude/PengVIn, commit `bd66bedcb0c35edd55cee7e90a3a0a9e
 ## Barlow — SIL Open Font License 1.1
 https://github.com/jpt/barlow
 
-`assets/fonts/*.ttf`, unmodified; only the Linux version contains them. License text: `assets/fonts/OFL.txt`, in the package
-`fonts/OFL.txt`.
+`assets/fonts/*.ttf`, unmodified; only the Linux version contains them, inside the library. License text: `assets/fonts/OFL.txt`, in the
+package `OFL.txt`.

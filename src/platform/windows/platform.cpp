@@ -50,11 +50,12 @@ unsigned long replace_file(const std::filesystem::path& fresh, const std::filesy
     return MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : GetLastError();
 }
 
-std::string font_path(const char* file) {
+Font font(const char* file) {
     char windows[MAX_PATH]{};
     GetWindowsDirectoryA(windows, MAX_PATH);
     std::string path = std::string(windows) + "\\Fonts\\" + file;
-    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string{};
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
+    return {path, {}};
 }
 
 // Tells after a hot reload which build is running.

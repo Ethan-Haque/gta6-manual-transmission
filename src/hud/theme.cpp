@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace theme {
@@ -16,8 +17,16 @@ float g_panel_scale{};
 ImFont* load(const char* file, float size, const ImWchar* ranges = nullptr) {
     size = std::max(8.0f, std::round(size));
     auto* atlas = ImGui::GetIO().Fonts;
-    if (const std::string path = platform::font_path(file); !path.empty())
-        if (ImFont* font = atlas->AddFontFromFileTTF(path.c_str(), size, nullptr, ranges)) return font;
+    const auto source = platform::font(file);
+    if (!source.path.empty())
+        if (ImFont* font = atlas->AddFontFromFileTTF(source.path.c_str(), size, nullptr, ranges)) return font;
+    if (!source.data.empty()) {
+        ImFontConfig config;
+        config.FontDataOwnedByAtlas = false; // ImGui only reads it then
+        std::snprintf(config.Name, sizeof(config.Name), "%s", file);
+        auto* data = const_cast<unsigned char*>(source.data.data());
+        if (ImFont* font = atlas->AddFontFromMemoryTTF(data, static_cast<int>(source.data.size()), size, &config, ranges)) return font;
+    }
     ImFontConfig fallback;
     fallback.SizePixels = size;
     return atlas->AddFontDefault(&fallback);
