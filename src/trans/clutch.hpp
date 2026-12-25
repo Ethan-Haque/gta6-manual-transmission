@@ -167,4 +167,13 @@ inline float limit_flare(float before, float after, float wheels, float rise) {
     return std::min(after, std::max(before, wheels) + rise);
 }
 
+// The game's engine step knows no engagement above 1. Of a stronger clutch the engine would feel only that much while the
+// wheels get all of it: at full gas it then never comes down to them. This takes off the rest. In rad/s, Nm and kg m2.
+constexpr float kFullClutch = 0.85f; // the game's clutch at full engagement, of the peak torque
+inline float held_back(float speed, float wheels, float engagement, float peak_torque, float inertia, float dt) {
+    const float lost = (engagement - 1.0f) * kFullClutch * peak_torque / inertia * dt;
+    if (!(inertia > 0.0f) || !(lost > 0.0f) || !(speed > wheels)) return speed; // also NaN
+    return std::max(wheels, speed - lost);
+}
+
 } // namespace trans

@@ -71,6 +71,74 @@ TEST(dropped_clutch_without_gas_lurches_and_dies) {
     }
 }
 
+namespace {
+// Recorded on the drag strip: a strong SUV with a very short first gear, its clutch dropped without gas in Hardcore. The
+// game's clutch then snaps the tyres onto its own idling engine in every third step, which looked like a car that had got
+// going: it idled along instead of stalling. Seconds until it died, negative: never.
+float drop_the_suv(float lurch, float dt, float& top) {
+    constexpr float idle = 850.0f, peak = 840.0f, radius = 0.395f, ratio = 23.119f, mass = 2200.0f, grip = 12.5f;
+    LaunchEngine launch;
+    LaunchConfig config;
+    config.inertia = 0.2f * car_feel(peak, 6400.0f).inertia;
+    config.assist = false;
+    config.lurch = lurch;
+    float speed = 0.0f, rpm = idle;
+    top = 0.0f;
+    float given = 0.0f;
+    int step = 0;
+    for (float t = 0.0f; t < 3.0f; t += dt) {
+        const float road = speed / radius * ratio * 9.5493f;
+        const float wheels = given > 1.0f && ++step % 3 == 0 ? std::max(road, idle) : road;
+        const auto out = launch.update({std::min(1.0f, 0.15f + t / 0.15f), 0.0f, rpm, wheels, idle, 6400.0f, -8.5f, peak, dt,
+            false, road, wheels}, config);
+        given = out.engagement;
+        if (out.died) return t;
+        rpm = out.active ? std::max(out.rpm, idle) : std::max(wheels, idle);
+        const float push = out.active && rpm > wheels ? out.engagement * 0.85f * peak * ratio / radius / mass : 0.0f;
+        speed = std::max(0.0f, speed + (std::min(push, grip) - 0.15f) * dt);
+        top = std::max(top, speed);
+    }
+    return -1.0f;
+}
+} // namespace
+
+// With gas the tyres spinning up to the engine end the lurch, long before the car itself is that fast. Recorded in reverse:
+// waiting for the car shook it to and fro at the full force of the clutch until the engine died.
+TEST(spinning_wheels_end_the_lurch_with_gas) {
+    for (const float dt : kRates) {
+        LaunchEngine launch;
+        LaunchConfig config;
+        config.inertia = 0.2f * car_feel(840.0f, 6400.0f).inertia;
+        config.assist = false;
+        config.lurch = 3.5f;
+        LaunchOutput out{};
+        float rpm = 850.0f, wheels = 0.0f, over = -1.0f;
+        for (float t = 0.0f; t < 1.0f && over < 0.0f; t += dt) {
+            out = launch.update({std::min(1.0f, 0.15f + t / 0.15f), 1.0f, rpm, wheels, 850.0f, 6400.0f, 700.0f, 840.0f, dt,
+                false, 0.1f * wheels, wheels}, config); // the car itself hardly moves yet
+            CHECK(!out.died);
+            if (out.met) over = t;
+            rpm = std::max(out.rpm, 850.0f);
+            if (t > 0.1f) wheels = std::min(wheels + 25000.0f * dt, rpm); // the tyres let go
+        }
+        CHECK(over > 0.0f);
+        CHECK(over < 0.4f);
+    }
+}
+
+TEST(a_harder_lurch_does_not_save_the_engine) {
+    for (const float dt : {1.0f / 45.0f, 1.0f / 140.0f}) {
+        for (const float lurch : {1.0f, 1.5f, 3.5f, 5.0f}) {
+            float top = 0.0f;
+            const float t = drop_the_suv(lurch, dt, top);
+            std::printf("    lurch %.1f: died after %.2f s, %.2f m/s\n", lurch, t, top);
+            CHECK(t > 0.1f);
+            CHECK(t < 0.8f);
+            CHECK(top < 2.2f);
+        }
+    }
+}
+
 TEST(pull_follows_the_gas) {
     for (const float dt : kRates) {
         float previous = 99.0f;

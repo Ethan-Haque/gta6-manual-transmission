@@ -131,8 +131,12 @@ public:
         float passed; // to the wheels, positive drives the car
         const float free = speed_ + torque * to_rpm * dt;
         const float pull = carried * to_rpm * dt;
-        // The car has got going before the engine died: the wheels turn it now.
-        if (doomed_ && wheels >= idle && free - wheels <= pull) doomed_ = false;
+        // The car has got going before the engine died: the wheels turn it now. Without gas the
+        // car itself, as a hard lurch makes the game's clutch snap the tyres onto its own idling engine for a step
+        // (recorded: every third).
+        const bool gas = in.throttle > config.assist_throttle;
+        const float going = !gas && in.road_rpm >= 0.0f ? std::min(wheels, in.road_rpm) : wheels;
+        if (doomed_ && going >= idle && free - wheels <= pull) doomed_ = false;
         if (doomed_) {
             passed = carried * (heavy ? 1.0f : std::max(config.lurch, 1.0f)); // a truck needs no more to spin its tyres
             speed_ = free - pull * kLurchFall;

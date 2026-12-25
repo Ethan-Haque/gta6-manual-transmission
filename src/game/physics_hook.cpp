@@ -166,7 +166,7 @@ trans::LaunchEngine g_launch;   // only touched by the step of the player's own 
 std::atomic<bool> g_simulated{}, g_died{}, g_own_stall{};
 std::atomic<float> g_simulated_rpm{};
 trans::DownshiftEngine g_downshift; // only touched by the step of the player's own car
-int g_locked_gear{};                // the last one in which engine and wheels turned together
+int g_locked_gear{};                // the last one the car was driven in, see gear_taken
 std::atomic<bool> g_downshifting{};
 trans::UpshiftJudge g_upshift;      // only touched by the step of the player's own car
 std::atomic<std::uint32_t> g_shifts{}, g_money_shifts{};
@@ -362,6 +362,8 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
         if (g_own_revs.load(std::memory_order_relaxed)) {
             if (!simulated && g_slip_speed >= 0.0f && !g_open.load(std::memory_order_relaxed)) {
                 const float wheels = g_wheel.load(std::memory_order_relaxed) / kRpmPerRadian;
+                speed = trans::held_back(speed, wheels, grip, field(gearbox, kPeakTorque),
+                    g_engine_inertia.load(std::memory_order_relaxed), dt);
                 speed = trans::limit_flare(g_slip_speed, speed, wheels, (field(engine, kEngineMax) - idle) * dt /
                     (std::max)(g_rev_rise.load(std::memory_order_relaxed), 0.05f));
                 speed = trans::dragged_up(g_slip_speed, speed, wheels,
@@ -607,8 +609,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         } else {
             g_slip.lock();
         }
-        // Stalled by a money shift they do not: letting the clutch out again at that speed is another one.
-        if (g_slip.joined() && std::fabs(wheels) <= trans::kOverRev * max_speed * kRpmPerRadian) g_locked_gear = gear;
+        if (trans::gear_taken(g_slip.joined(), slips && !simulated, limit, wheels, max_speed * kRpmPerRadian)) g_locked_gear = gear;
         g_own_revs.store(slide.active || !g_slip.locked(), std::memory_order_relaxed); // runs before the rev matching in each step
         auto used = direct ? trans::direct_clutch(game, engagement) : trans::limit_clutch(game, limit);
         if (direct && engagement > 1.0f) used = {engagement, engagement, engagement}; // slipping, see SlipClutch

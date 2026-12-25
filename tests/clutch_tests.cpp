@@ -232,3 +232,30 @@ TEST(an_engine_that_is_still_being_started_barely_turns) {
     CHECK(barely_turns(std::numeric_limits<float>::quiet_NaN(), 800.0f));
     CHECK(!barely_turns(780.0f, 800.0f));
 }
+
+// The '85 sedan in third at full gas: 268 Nm, wheels at 1700 rpm. The game's engine step feels an engagement of 1 at most.
+TEST(engine_feels_all_of_a_clutch_stronger_than_the_games) {
+    const auto caught_after = [](bool felt) {
+        SlipClutch clutch;
+        const float peak = 268.0f, inertia = 0.15f, dt = 1.0f / 140.0f, wheels = 1700.0f;
+        float engine = 3570.0f, t = 0.0f;
+        for (; t < 2.0f; t += dt) {
+            const float used = clutch.update({1.0f, engine, wheels, 4800.0f, dt}, {});
+            if (clutch.joined()) break;
+            float speed = engine / 9.5493f;
+            speed += (240.0f - std::min(used, 1.0f) * kFullClutch * peak) / inertia * dt;
+            if (felt) speed = held_back(speed, wheels / 9.5493f, used, peak, inertia, dt);
+            engine = std::min(speed * 9.5493f, 4720.0f);
+        }
+        return t;
+    };
+    CHECK(caught_after(false) > 1.9f); // as recorded
+    CHECK(caught_after(true) < 0.4f);
+}
+
+TEST(held_back_never_passes_the_wheels_and_leaves_a_normal_clutch_alone) {
+    CHECK_NEAR(held_back(300.0f, 200.0f, 1.0f, 268.0f, 0.15f, 0.007f), 300.0f, 1e-3f);
+    CHECK_NEAR(held_back(300.0f, 299.0f, 2.5f, 268.0f, 0.15f, 0.007f), 299.0f, 1e-3f);
+    CHECK_NEAR(held_back(150.0f, 200.0f, 2.5f, 268.0f, 0.15f, 0.007f), 150.0f, 1e-3f); // dragged up: not its business
+    CHECK_NEAR(held_back(300.0f, 200.0f, 2.5f, 268.0f, 0.0f, 0.007f), 300.0f, 1e-3f);
+}

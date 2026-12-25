@@ -46,6 +46,12 @@ struct DownshiftOutput {
 // Wheels asking for more than this, of the maximum engine speed, are a money shift.
 constexpr float kOverRev = 1.1f;
 
+// The car has been driven in this gear, so that shifting down from it is a downshift: its clutch has caught or is fully in,
+// slipping or not. Never with wheels too fast for the engine: that is a money shift, and letting the clutch out again another.
+inline bool gear_taken(bool joined, bool slipping_freely, float pedal, float wheel_rpm, float max_rpm) {
+    return (joined || (slipping_freely && pedal >= 0.99f)) && std::fabs(wheel_rpm) <= kOverRev * max_rpm;
+}
+
 class DownshiftEngine {
 public:
     DownshiftOutput update(const DownshiftInput& in, const DownshiftConfig& config) {
