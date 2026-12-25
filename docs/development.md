@@ -63,6 +63,7 @@ build/Release/hud_preview <existing folder>
 ```
 
 This runs the real drawing code with sample data and saves PNG files. The pictures in the README come from it.
+`hud_preview <folder> - film` also saves 150 frames of every look during an upshift and a downshift, for a video at 30 frames per second.
 
 ## Source layout
 
@@ -102,7 +103,10 @@ src/menu/dev_pages.cpp     its developer pages: auto-map, scanner, recordings (p
 
 src/hud/renderer_dx12.*    draws ImGui into the game's frame by hooking Present
 src/hud/overlay.*          what is drawn: gauge, menu, tip, status card
-src/hud/gauge.*            driving HUD: tachometer, gear, speed, clutch, notices
+src/hud/gauge.*            driving HUD: its place, movement and notices
+src/hud/gauge_looks.*      the looks of the gauge
+src/hud/motion.hpp         easing, springs and the mark of the revs to match (pure)
+src/hud/look.hpp           which look a vehicle gets by itself (pure)
 src/hud/menu_view.*        look of the in-game menu
 src/hud/glyphs.*           pictures of keys and controller buttons
 src/hud/panel.*            status card while a mapping, test or recording runs

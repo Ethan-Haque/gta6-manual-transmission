@@ -77,6 +77,7 @@ set(MT_SHARED_SOURCES
     src/hud/glyphs.cpp
     src/hud/theme.cpp
     src/hud/gauge.cpp
+    src/hud/gauge_looks.cpp
     src/hud/panel.cpp)
 
 enable_testing()
@@ -111,6 +112,7 @@ add_executable(mt_tests
     tests/gear_hold_tests.cpp
     tests/limited_tests.cpp
     tests/menu_tests.cpp
+    tests/motion_tests.cpp
     tests/lesson_tests.cpp
     tests/runner_keys_tests.cpp
     tests/runners_tests.cpp

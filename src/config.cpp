@@ -105,6 +105,24 @@ const char* button_names_name(ButtonNames names) {
     return names == ButtonNames::Xbox ? "xbox" : names == ButtonNames::PlayStation ? "playstation" : "auto";
 }
 
+const char* gauge_look_name(GaugeLook look) {
+    switch (look) {
+    case GaugeLook::Modern: return "modern";
+    case GaugeLook::Sport: return "sport";
+    case GaugeLook::Muscle: return "muscle";
+    case GaugeLook::Classic: return "classic";
+    case GaugeLook::Eighties: return "80s";
+    case GaugeLook::Nineties: return "90s";
+    case GaugeLook::Offroad: return "offroad";
+    case GaugeLook::Truck: return "truck";
+    case GaugeLook::Bike: return "bike";
+    case GaugeLook::Race: return "race";
+    case GaugeLook::Minimal: return "minimal";
+    case GaugeLook::Auto: break;
+    }
+    return "auto";
+}
+
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings) {
     std::vector<FieldSpec> specs;
     while (!text.empty()) {
@@ -358,6 +376,11 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "phone_state", n.phone_state);
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
+    if (const auto style = doc.get("hud", "style")) {
+        const auto wanted = ini::lower(ini::trim(*style));
+        for (int i = 0; i < kGaugeLooks; ++i)
+            if (const auto look = static_cast<GaugeLook>(i); wanted == gauge_look_name(look)) c.hud.look = look;
+    }
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
     c.hud.y = doc.get_float("hud", "y", c.hud.y);
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
@@ -528,6 +551,7 @@ std::string serialize_config(const Config& config) {
       << "\n";
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
+      << "style = " << gauge_look_name(c.hud.look) << " ; auto | modern | sport | muscle | classic | 80s | 90s | offroad | truck | bike | race | minimal, auto picks one for each kind of vehicle\n"
       << "x = " << number(c.hud.x) << "\n"
       << "y = " << number(c.hud.y) << "\n"
       << "scale = " << number(c.hud.scale) << "\n"

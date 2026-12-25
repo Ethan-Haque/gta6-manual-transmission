@@ -151,6 +151,16 @@ TEST(menu_has_the_downshift_settings) {
     tap(m, c, key(&Input::back));
     tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
+    tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[1].label == "Style");
+    CHECK(m.view(c).rows[1].value == "Auto");
+    tap(m, c, key(&Input::left));
+    CHECK(c.hud.look == GaugeLook::Minimal);
+    tap(m, c, key(&Input::right));
+    tap(m, c, key(&Input::right));
+    CHECK(c.hud.look == GaugeLook::Modern);
+    CHECK(m.view(c).rows[1].value == "Modern");
+    tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up)); // the last one on the gauge page
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(!c.hud.shift_notice);

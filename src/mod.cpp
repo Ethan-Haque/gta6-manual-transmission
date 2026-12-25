@@ -79,6 +79,7 @@ bool g_engine_dead{};       // it could not be started: the pedals are the game'
 float g_limited_time{};     // seconds this vehicle has driven without the clutch hook, negative once told
 int g_limited_gears{trans::kLimitedGears};
 bool g_handed{};            // the game drives it, though manual mode is on: see one_speed()
+int g_vehicle_class{-1};    // of this vehicle, negative when unknown
 float g_limited_speed{};    // m/s, top speed of this vehicle while it is limited
 bool g_handbrake_on{};      // we are holding the car with SET_VEHICLE_HANDBRAKE
 std::uintptr_t g_image_base{};
@@ -720,6 +721,7 @@ void look_at_vehicle() {
     const float estimate = natives::available(n.estimated_max_speed) ? invoke<float>(n.estimated_max_speed, g_vehicle) : -1.0f;
     const int type = natives::available(n.vehicle_class) ? invoke<std::int32_t>(n.vehicle_class, g_vehicle) : -1;
     const int reverse = number(0xF4);
+    g_vehicle_class = type;
     g_limited_gears = trans::limited_gears(count, reverse);
     g_limited_speed = trans::limited_top_speed(estimate, g_config.gearbox.top_speed);
     mtlog::writef("Vehicle: class %d, top speed %.1f m/s, %d gears in all, reverse at %d.", type, estimate, count, reverse);
@@ -1065,6 +1067,8 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
     hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed;
     hud.speed = speed;
+    hud.vehicle = g_vehicle.high ^ g_vehicle.low;
+    hud.vehicle_class = g_vehicle_class;
     hud.corner = corner_menu();
     hud.message = g_message;
     hud.message_age = g_message_age;
@@ -1081,6 +1085,8 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
             hud.handbrake = g_brake.on() || handbrake_held ? HandbrakeLamp::On : HandbrakeLamp::Off;
         if (engine.live) hud.engine_rpm = engine.rpm;
         if (engine.live) hud.max_rpm = engine.max_rpm;
+        hud.no_reverse = g_no_reverse;
+        if (engine.live) hud.forward_gears = engine.top_gear;
         if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
             !g_config.gearbox.auto_clutch)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
@@ -1220,6 +1226,7 @@ void tick() {
         g_engine_seen = false;
         g_engine_dead = false;
         g_no_reverse = false;
+        g_vehicle_class = -1;
         g_limited_time = 0.0f;
         physics_hook::set_control({}); // or the last car's engine would pass for this one's
         g_peak_torque.reset();

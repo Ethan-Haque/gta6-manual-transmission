@@ -230,6 +230,17 @@ Page hud_page() {
     Page page{"Gauge", {}};
     page.items.push_back(toggle("Show Gauge", "Shows gear, revs and speed while you drive.",
         [](Config& c) -> bool& { return c.hud.enabled; }));
+    Item style{"Style", "Auto gives each kind of vehicle its own gauge. Pick one to have it in all of them."};
+    style.value = [](const Config& c) {
+        if (c.hud.look == GaugeLook::Offroad) return std::string("Off-road");
+        std::string name = gauge_look_name(c.hud.look);
+        if (name[0] >= 'a') name[0] = static_cast<char>(name[0] - 'a' + 'A');
+        return name;
+    };
+    style.change = [](Config& c, int direction) {
+        c.hud.look = static_cast<GaugeLook>((static_cast<int>(c.hud.look) + (direction < 0 ? kGaugeLooks - 1 : 1)) % kGaugeLooks);
+    };
+    page.items.push_back(std::move(style));
     page.items.push_back(slider("Size", "Size of the gauge.",
         [](Config& c) -> float& { return c.hud.scale; }, 0.5f, 1.6f, 0.1f, "%.1fx"));
     Item position{"Position", "Where the gauge sits. Set x and y in mt.ini for any other place."};

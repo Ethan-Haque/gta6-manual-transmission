@@ -24,6 +24,23 @@ as `launch_throttle` below are entries in `mt.ini`, which has a comment on most 
 An `mt.ini` from an older version keeps manual mode as it was. If you have used the mod before, the driving lesson does not start by itself
 there; it waits in the menu.
 
+**The gauge** looks different in each kind of vehicle. **Gauge > Style** in the menu (`style` in `[hud]`) is on **Auto**; pick a look there to have
+it in every vehicle.
+
+| Look | Auto uses it for |
+|---|---|
+| Modern | newer cars and vans, with six gears or more |
+| 90s (`90s`) | cars and vans with five gears |
+| 80s (`80s`) | cars and vans with three or four gears |
+| Sport | sports cars and supercars |
+| Muscle | muscle cars |
+| Classic | classic sports cars |
+| Off-road (`offroad`) | SUVs and off-road cars |
+| Truck | trucks, tractors, and other vehicles with a slow diesel |
+| Bike | motorcycles |
+| Race, a digital dash | only when picked |
+| Minimal, no background | only when picked |
+
 The gauge and menu are part of the game's own picture. In the pause menu, the map, loading screens and fades they disappear, and all buttons
 go back to the game.
 

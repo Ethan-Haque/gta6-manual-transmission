@@ -103,8 +103,14 @@ struct NativeHashes {
 enum class ButtonNames { Auto, Xbox, PlayStation };
 const char* button_names_name(ButtonNames names);
 
+// Looks of the gauge. Auto: by the kind of vehicle, see hud/look.hpp. Race and Minimal are only there to be picked.
+enum class GaugeLook { Auto, Modern, Sport, Muscle, Classic, Eighties, Nineties, Offroad, Truck, Bike, Race, Minimal };
+constexpr int kGaugeLooks = 12;
+const char* gauge_look_name(GaugeLook look);
+
 struct HudConfig {
     bool enabled = true;
+    GaugeLook look = GaugeLook::Auto;
     float x = 0.86f;   // fraction of the game window, top-left of the HUD box
     float y = 0.78f;
     float scale = 1.0f;

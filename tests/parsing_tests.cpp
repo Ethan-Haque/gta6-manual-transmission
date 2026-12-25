@@ -87,6 +87,7 @@ TEST(config_defaults_survive_a_round_trip) {
     c.enabled = true;
     c.developer_tools = true;
     c.hud.mph = true;
+    c.hud.look = GaugeLook::Classic;
     std::vector<std::string> warnings;
     const Config back = parse_config(serialize_config(c), &warnings);
     CHECK(warnings.empty());
@@ -104,6 +105,9 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(back.enabled);
     CHECK(back.developer_tools);
     CHECK(back.hud.mph);
+    CHECK(back.hud.look == GaugeLook::Classic);
+    CHECK(parse_config("[hud]\nstyle = Race\n").hud.look == GaugeLook::Race);
+    CHECK(parse_config("[hud]\nstyle = neon\n").hud.look == GaugeLook::Auto);
     CHECK(back.bindings.open_menu == c.bindings.open_menu);
     CHECK(back.bindings.handbrake == c.bindings.handbrake);
     CHECK(keys::format_list(parse_config("[controls]\nlayout = 5\n").bindings.handbrake) == "SPACE, PAD_A"); // files from before it

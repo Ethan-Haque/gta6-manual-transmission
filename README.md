@@ -6,7 +6,7 @@
 Drive GTA 6 with a real manual gearbox: a clutch that bites, an engine that stalls, and downshifts you have to rev-match yourself.
 A single-player mod for the PC and Linux programs that run the game, written in C++20.
 
-![The mod's gauge in several states: neutral, cruising, shift light, stalled and matched revs](docs/images/gauge.png)
+![The mod's gauge: its eleven looks, then the revs to match, the shift light and the colours for matched, too low and too high revs](docs/images/gauge.png)
 
 *Rendered with the mod's own drawing code and sample data, not gameplay.*
 
@@ -16,7 +16,7 @@ A single-player mod for the PC and Linux programs that run the game, written in 
 - **An engine that behaves like one**: it bogs, lurches and stalls when you drop the clutch, and restarts with a starter.
 - **Shifts that matter**: matched revs go in without a jolt, a missed downshift drags the car, and a money shift locks the wheels.
 - **Two presets**: Easy forgives nearly everything, Hardcore does not. Keyboard and controller each keep their own.
-- **Gauge, menu and lesson in the game**: a tachometer with shift feedback, all settings in a menu, and a short lesson on the first drive.
+- **Gauge, menu and lesson in the game**: a tachometer with shift feedback, different for each kind of vehicle, all settings in a menu, and a short lesson on the first drive.
 - **Keyboard, Xbox and PlayStation controllers**, with the matching button pictures and rumble for clutch and engine.
 
 | The menu | The first lesson, with a PlayStation controller |

@@ -292,6 +292,10 @@ the game (`one_speed()`).
 The top speed for the gears of the others comes from `GET_VEHICLE_ESTIMATED_MAX_SPEED` (`0x6EAD60F401AD0CBB`, m/s). The log has it for every vehicle the player
 gets into, with `GET_VEHICLE_CLASS` (`0xB9A1D69F41F0839E`), the gear count and the index of reverse. Both natives are from VISE's list.
 
+The class numbers are those of GTA V as far as seen: 1 sedan, 2 SUV, 3 coupe, 6 sports, 8 motorcycle, 10 industrial, 11 utility (a tractor), 12 van,
+20 commercial. 29 is new and was seen on ordinary cars (5000 to 6400 rpm). The gauge's Auto style uses them (`src/hud/look.hpp`),
+and guesses the age of ordinary cars from their number of gears.
+
 ## Menus
 
 No native for the pause menu is known in this build. While the pause menu is open the script update and

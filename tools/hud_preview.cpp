@@ -17,6 +17,7 @@
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -99,6 +100,30 @@ mod::HudState hud(int gear, float rpm, float speed) {
     return h;
 }
 
+// Everything has come to rest.
+gauge::Animation settled(const mod::HudState& state, const Config& config) {
+    gauge::Animation animation;
+    for (int i = 0; i < 100; ++i) gauge::update(state, config, animation, 0.02f);
+    return animation;
+}
+
+// The gauge during a shift, frame by frame: clutch in, the other gear, the revs meet, clutch out.
+mod::HudState shift_at(float t, int from, int to, float road_from, float road_to) {
+    auto h = hud(from, road_from, 30.0f);
+    if (t < 0.05f) return h;
+    h.engagement = t < 0.40f ? 0.0f : std::min(1.0f, (t - 0.40f) / 0.1f);
+    h.gear = t < 0.15f ? from : to;
+    const float road = t < 0.15f ? road_from : road_to;
+    h.rpm = road_from + (road_to - road_from) * std::clamp((t - 0.10f) / 0.3f, 0.0f, 1.0f);
+    if (h.engagement < 0.95f) h.match_rpm = road;
+    if (t >= 0.42f) { h.match = mod::Match::Perfect; h.match_age = t - 0.42f; }
+    return h;
+}
+
+constexpr GaugeLook kLooks[]{GaugeLook::Modern, GaugeLook::Sport, GaugeLook::Muscle, GaugeLook::Classic, GaugeLook::Eighties,
+    GaugeLook::Nineties, GaugeLook::Offroad,
+    GaugeLook::Truck, GaugeLook::Bike, GaugeLook::Race, GaugeLook::Minimal};
+
 std::vector<mod::HudState> hud_states() {
     std::vector<mod::HudState> list;
     list.push_back(hud(0, 0.17f, 0));                                       // neutral, idling
@@ -143,7 +168,7 @@ mod::DebugState panel_state() {
 
 int main(int argc, char** argv) {
     const std::filesystem::path out = argc > 1 ? argv[1] : ".";
-    if (argc > 2) g_fonts = argv[2];
+    if (argc > 2 && std::string(argv[2]) != "-") g_fonts = argv[2];
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) ||
         FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
             &g_device, nullptr, &g_context))) return 1;
@@ -152,22 +177,112 @@ int main(int argc, char** argv) {
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 
     const auto states = hud_states();
-    const auto sheet = [&](float scale) {
-        return [&states, scale] {
+    const auto sheet = [&](GaugeLook look, float scale) {
+        return [&states, look, scale] {
             for (int copy = 0; copy < 2; ++copy) // every state on both backgrounds
                 for (std::size_t i = 0; i < states.size(); ++i) {
                     Config config = default_config();
                     config.hud.scale = scale;
+                    config.hud.look = look;
                     config.hud.x = 0.01f + 0.5f * static_cast<float>(copy) + 0.122f * static_cast<float>(i % 4);
                     config.hud.y = 0.04f + 0.245f * static_cast<float>(i / 4);
-                    gauge::Animation animation;
-                    animation.shown = 1.0f;
-                    gauge::draw(states[i], config, animation);
+                    gauge::paint(config, settled(states[i], config));
                 }
         };
     };
-    bool ok = render(out / "hud-1080p.png", 1920, 1080, 0.85f, sheet(0.85f));
-    ok &= render(out / "hud-1440p.png", 2560, 1440, 0.85f, sheet(0.85f));
+    bool ok = true;
+    for (const auto look : kLooks) {
+        const std::string name = std::string("hud-") + gauge_look_name(look);
+        ok &= render(out / (name + "-1080p.png"), 1920, 1080, 0.85f, sheet(look, 0.85f));
+        ok &= render(out / (name + "-1440p.png"), 2560, 1440, 0.85f, sheet(look, 0.85f));
+    }
+    // One row for each look, a picture every 1/15 s, at 60 frames per second.
+    const auto strip = [](int first, int from, int to, float road_from, float road_to) {
+        return [=] {
+            for (int row = 0; row < 3 && first + row < static_cast<int>(std::size(kLooks)); ++row) {
+                Config config = default_config();
+                config.hud.scale = 0.85f;
+                config.hud.look = kLooks[first + row];
+                config.hud.y = 0.08f + 0.3f * static_cast<float>(row);
+                auto animation = settled(shift_at(0.0f, from, to, road_from, road_to), config);
+                for (int frame = 0; frame < 52; ++frame) {
+                    gauge::update(shift_at(static_cast<float>(frame) / 60.0f, from, to, road_from, road_to), config, animation, 1.0f / 60.0f);
+                    if (frame % 4 != 3) continue;
+                    config.hud.x = 0.005f + 0.0765f * static_cast<float>(frame / 4);
+                    gauge::paint(config, animation);
+                }
+            }
+        };
+    };
+    for (int first = 0; first < static_cast<int>(std::size(kLooks)); first += 3) {
+        const auto number = std::to_string(first / 3 + 1);
+        ok &= render(out / ("strip-up-" + number + ".png"), 2700, 1080, 0.85f, strip(first, 3, 4, 0.85f, 0.6f));
+        ok &= render(out / ("strip-down-" + number + ".png"), 2700, 1080, 0.85f, strip(first, 4, 3, 0.5f, 0.72f));
+    }
+    // Every look on its own through a loop of driving, 60 pictures per second: hud_preview <folder> <fonts or -> film
+    if (argc > 3) {
+        std::vector<gauge::Animation> animations(std::size(kLooks));
+        constexpr int kFrames = 300;
+        for (int frame = -kFrames; frame < kFrames; ++frame) { // the first round only settles them
+            const float t = static_cast<float>((frame + kFrames) % kFrames) / 60.0f;
+            auto state = hud(3, 0.0f, 25.0f);
+            const auto blend = [t](float from, float to, float start, float end) { return from + (to - from) * std::clamp((t - start) / (end - start), 0.0f, 1.0f); };
+            // Third to the shift point, up into fourth, a while there, then a blip back into third.
+            state.rpm = t < 2.0f ? blend(0.60f, 0.96f, 0.0f, 1.6f) : t < 3.4f ? blend(0.96f, 0.67f, 2.0f, 2.4f) : t < 4.6f ? blend(0.67f, 0.86f, 3.6f, 3.9f) : blend(0.86f, 0.60f, 4.6f, 5.0f);
+            state.shift_light = state.rpm >= 0.92f;
+            state.speed = t < 2.0f ? blend(22.0f, 35.0f, 0.0f, 1.6f) : blend(35.0f, 22.0f, 3.0f, 5.0f);
+            state.gear = t >= 2.1f && t < 3.55f ? 4 : 3;
+            state.handbrake = mod::HandbrakeLamp::Off;
+            const bool up = t >= 1.95f && t < 2.55f, down = t >= 3.4f && t < 4.05f;
+            if (up || down) {
+                state.engagement = up ? blend(0.0f, 1.0f, 2.42f, 2.55f) : blend(0.0f, 1.0f, 3.92f, 4.05f);
+                state.match_rpm = up ? (state.gear == 4 ? 0.67f : 0.96f) : state.gear == 3 ? 0.86f : 0.67f;
+            }
+            if (t >= 2.5f) { state.match = mod::Match::Perfect; state.match_age = t >= 4.0f ? t - 4.0f : t - 2.5f; }
+            for (std::size_t i = 0; i < std::size(kLooks); ++i) {
+                auto own = state;
+                own.vehicle = i + 1;
+                own.max_rpm = kLooks[i] == GaugeLook::Truck ? 2200.0f : kLooks[i] == GaugeLook::Sport ? 8000.0f : kLooks[i] == GaugeLook::Bike ? 11000.0f : 6000.0f;
+                Config config = default_config();
+                config.hud.scale = 1.2f;
+                config.hud.look = kLooks[i];
+                gauge::update(own, config, animations[i], 1.0f / 60.0f);
+            }
+            if (frame < 0 || frame % 2) continue;
+            char name[32];
+            std::snprintf(name, sizeof(name), "film-%03d.png", frame / 2);
+            ok &= render(out / name, 1440, 1080, 1.2f, [&] {
+                ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, {1440, 1080}, IM_COL32(38, 40, 48, 255));
+                for (std::size_t i = 0; i < std::size(kLooks); ++i) {
+                    Config config = default_config();
+                    config.hud.scale = 1.2f;
+                    config.hud.look = kLooks[i];
+                    config.hud.x = (45.6f + 360.0f * static_cast<float>(i % 4)) / 1440.0f;
+                    config.hud.y = (45.6f + 360.0f * static_cast<float>(i / 4)) / 1080.0f;
+                    gauge::paint(config, animations[i]);
+                }
+            });
+        }
+        return ok ? 0 : 1;
+    }
+    // For the README: the looks, then the ring to match, the shift light and what the colours mean.
+    ok &= render(out / "gauge.png", 1857, 487, 1.774f, [&] {
+        const auto put = [](int i, mod::HudState state, GaugeLook look) {
+            const float x = 233.0f * static_cast<float>(i % 8), y = 247.0f * static_cast<float>(i / 8);
+            ImGui::GetBackgroundDrawList()->AddRectFilled({x, y}, {x + 226, y + 240}, IM_COL32(34, 34, 46, 255));
+            if (look == GaugeLook::Truck) state.max_rpm = 2200.0f;
+            Config config = default_config();
+            config.hud.scale = 1.774f;
+            config.hud.look = look;
+            config.hud.x = (x + 23.4f) / 1857.0f;
+            config.hud.y = (y + 30.4f) / 487.0f;
+            gauge::paint(config, settled(state, config));
+        };
+        ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, {1857, 487}, IM_COL32(255, 255, 255, 255));
+        for (int i = 0; i < 11; ++i) put(i, states[1], kLooks[i]);
+        int place = 11;
+        for (const std::size_t i : {std::size_t{2}, std::size_t{4}, std::size_t{10}, std::size_t{12}, std::size_t{13}}) put(place++, states[i], GaugeLook::Modern);
+    });
 
     auto idle = panel_state();
     auto mapping = panel_state();
@@ -179,9 +294,7 @@ int main(int argc, char** argv) {
     mapping.automap.gear = re::AutomapPick{{}, 0.81f, 2, 3};
     const Config config = default_config(); // the shipped position
     ok &= render(out / "card-mapping.png", 1920, 1080, 1.0f, [&] {
-        gauge::Animation animation;
-        animation.shown = 1.0f;
-        gauge::draw(states[1], config, animation);
+        gauge::paint(config, settled(states[1], config));
         panel::draw_status_card(mapping);
     });
 
@@ -204,9 +317,7 @@ int main(int argc, char** argv) {
             view.pad = pad;
             menu_view::Animation menu_animation;
             menu_animation.shown = 1.0f;
-            gauge::Animation animation;
-            animation.shown = 1.0f;
-            gauge::draw(states[1], c, animation);
+            gauge::paint(c, settled(states[1], c));
             menu_view::draw(view, menu_animation);
         };
     };
@@ -246,11 +357,9 @@ int main(int argc, char** argv) {
             menu::Lesson l;
             if (car.speed > 0.0f) { l.update(0.1f, {1, 1.0f, 3.0f, true, 0.5f}, c); l.update(2.1f, {1, 1.0f, 3.0f}, c); }
             const auto tip = l.update(0.1f, car, c);
-            gauge::Animation animation;
-            animation.shown = 1.0f;
             auto gauge_state = hud(car.gear, 0.17f, car.speed);
             gauge_state.engagement = car.engagement;
-            gauge::draw(gauge_state, c, animation);
+            gauge::paint(c, settled(gauge_state, c));
             menu_view::LessonAnimation a;
             a.shown = 1.0f;
             menu_view::draw_lesson(tip, gauge::place(c), a);
@@ -273,15 +382,8 @@ int main(int argc, char** argv) {
             c.hud.scale = scale;
             auto state = hud(1, 0.17f, 0.0f);
             state.corner = menu;
-            gauge::Animation animation;
-            animation.shown = 1.0f;
-            for (int i = 0; i < 100; ++i) { // until it has moved; only the last one is seen
-                auto* draw = ImGui::GetForegroundDrawList();
-                draw->_ResetForNewFrame();
-                draw->PushTextureID(ImGui::GetIO().Fonts->TexID);
-                draw->PushClipRectFullScreen();
-                gauge::draw(state, c, animation);
-            }
+            const auto animation = settled(state, c); // it has moved
+            gauge::paint(c, animation);
             menu::Lesson l;
             menu_view::LessonAnimation a;
             a.shown = 1.0f;
