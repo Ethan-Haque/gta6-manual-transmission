@@ -34,6 +34,7 @@ bool initialize(const memory::Image& image, const GameAddresses& addresses) {
 }
 
 bool ready() noexcept { return g_resolver != 0; }
+const memory::Image& image() noexcept { return g_image; }
 
 std::uintptr_t resolve_vehicle(natives::Guid vehicle) noexcept {
     if (!g_resolver || !vehicle.valid()) return 0;

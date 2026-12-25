@@ -82,6 +82,8 @@ input::PadRouter g_router; // set up by the tick, used by the game's input threa
 
 float clean(float v) { return v == v ? v : 0.0f; }
 
+dev::VirtualPad g_virtual;
+
 bool write_slot(void** slot, void* value) {
     DWORD old{};
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
@@ -251,6 +253,16 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     const auto original = g_original.load(std::memory_order_acquire);
     const bool result = original && original(reading, state);
     if (result && state) {
+        if (g_virtual.active()) {
+            dev::PadValues used{state->buttons, clean(state->left_trigger), clean(state->right_trigger), clean(state->left_x)};
+            if (g_virtual.apply(used, GetTickCount64())) {
+                state->buttons = used.buttons;
+                state->left_trigger = used.left;
+                state->right_trigger = used.right;
+                state->left_x = used.stick;
+                state->left_y = 0.0f;
+            }
+        }
         const auto pressed = input::to_xinput(state->buttons);
         g_raw_left.store(clean(state->left_trigger), std::memory_order_relaxed);
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
@@ -350,6 +362,7 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
 }
 
 bool uninstall() {
+    release_virtual();
     set_routing(false, {}, {});
     set_override(false, 0.0f);
     set_captured(0);
@@ -436,6 +449,11 @@ void set_captured(std::uint16_t xinput_buttons) noexcept { g_router.set_captured
 void set_layer(const input::ViewLayer::Setup& setup) noexcept { g_router.set_layer(setup); }
 
 void set_override(bool active, float throttle) noexcept { g_router.set_override(active, throttle); }
+
+bool virtual_supported() noexcept { return latest().present; }
+void set_virtual(const dev::PadValues& pad) noexcept { g_virtual.set(pad, GetTickCount64()); }
+void release_virtual() noexcept { g_virtual.release(); }
+bool virtual_touched() noexcept { return g_virtual.active() && g_virtual.touched(); }
 
 void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
 

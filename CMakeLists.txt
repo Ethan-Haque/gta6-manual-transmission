@@ -56,6 +56,8 @@ add_library(mt_core STATIC
     src/re/scanner.cpp
     src/re/automap.cpp
     src/re/probe.cpp
+    src/dev/drive_script.cpp
+    src/dev/driver.cpp
     src/menu/menu.cpp
     src/menu/lesson.cpp
     src/menu/dev_pages.cpp
@@ -65,9 +67,11 @@ target_include_directories(mt_core PUBLIC src)
 # The mod itself, except for what depends on the system and the runner.
 set(MT_SHARED_SOURCES
     src/mod.cpp
+    src/dev/session.cpp
     src/core/find_unique.cpp
     src/core/log.cpp
     src/game/entity.cpp
+    src/game/spawn.cpp
     src/game/drivetrain.cpp
     src/game/game_state.cpp
     src/game/physics_hook.cpp
@@ -98,6 +102,7 @@ add_executable(mt_tests
     tests/pedals_tests.cpp
     tests/pad_router_tests.cpp
     tests/probe_tests.cpp
+    tests/driver_tests.cpp
     tests/clutch_tests.cpp
     tests/launch_tests.cpp
     tests/downshift_tests.cpp
@@ -125,4 +130,5 @@ add_executable(mt_tests
     tests/hook_switch_tests.cpp
     tests/stretch_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
+target_compile_definitions(mt_tests PRIVATE MT_DRIVE_SCRIPTS="${CMAKE_SOURCE_DIR}/tools/drive/scripts")
 add_test(NAME mt_tests COMMAND mt_tests)

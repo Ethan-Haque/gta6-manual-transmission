@@ -1,0 +1,13 @@
+; how far the stick has to go before the game steers
+name steer-test
+hold nothing
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step roll:   brake 0, revs 35%, clutch out                                     max 2
+step s05:    steer 0.05                                                        max 0.7
+step s10:    steer -0.10                                                       max 0.7
+step s15:    steer 0.15                                                        max 0.7
+step s20:    steer -0.20                                                       max 0.7
+step s25:    steer 0.25                                                        max 0.7
+step s30:    steer -0.30                                                       max 0.7
+step s40:    steer 0.40                                                        max 0.7
+step stop:   steer 0, gas 0, clutch in, brake 0.6  until speed < 0.3           max 10

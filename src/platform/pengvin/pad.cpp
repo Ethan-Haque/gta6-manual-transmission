@@ -158,6 +158,11 @@ void set_captured(std::uint16_t xinput_buttons) noexcept {
 
 void set_layer(const input::ViewLayer::Setup& setup) noexcept { g_router.set_layer(setup); }
 void set_override(bool active, float throttle) noexcept { g_router.set_override(active, throttle); }
+// The test driver is made for the Windows runners.
+bool virtual_supported() noexcept { return false; }
+void set_virtual(const dev::PadValues&) noexcept {}
+void release_virtual() noexcept {}
+bool virtual_touched() noexcept { return false; }
 void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
 void set_keyboard(bool active) noexcept { g_keyboard.store(active, std::memory_order_relaxed); }
 bool key_pedals() noexcept { return g_keyboard.load(std::memory_order_relaxed) && pengvin::stage() >= pengvin::kKeyboard; }

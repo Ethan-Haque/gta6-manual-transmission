@@ -55,6 +55,51 @@ the runner without it.
 **View + Menu** opens them directly, or a key set as `toggle_panel`. The **Diagnostics** page shows when the running DLL was built.
 [Reverse engineering](reverse-engineering.md) explains how to use them after a game update.
 
+## Test driver
+
+The mod can drive the car itself, the same way every time, and measure it. That shows what a change did better than two drives by hand. It works
+the controller where the game reads it, so clutch, shifts and pedals take the same way through the mod as a player's. Only for the Windows
+runners, and only with `developer_tools = true`. The tools need Python 3; films also need ffmpeg.
+
+1. Save the game. Sit in a car with manual mode on.
+2. `python tools/drive/mt_drive.py go straight` takes the car to the drag strip of Gellhorn Raceway, where the scripts start: flat, straight and
+   walled off, the same for every car. The car is repaired and put back there before each run. The place is past the start line, as standing before
+   it starts the game's time trial. `mark <name>` keeps a place of your own, and `go` takes the car to it from anywhere.
+3. `python tools/drive/mt_drive.py suite --label before`
+4. Change the mod, `cmake --build build --config Release --target reload`, and `suite --label after`.
+5. `python tools/drive/mt_drive.py compare before after` lists what changed by more than the runs differ among themselves.
+
+`mt_drive.py spawn <car>` makes a car at the strip and puts you into it, `mt_drive.py cars [<class or name>]` lists them (`tools/drive/cars.txt`).
+The car you came in is set aside behind the start, in the other lane. The game deletes none of them on request; it clears them itself
+once you are far away.
+A run at a place starts only when no vehicle stands in the lane, and ends as `crashed` once the car hits something or the
+police are after you: they drive into the lane. During a set of runs they ignore you, until a minute after the last one.
+
+**Touch the stick, a pedal or a driving key and the car is yours again.** It also stops when the game is paused or not in front.
+`run <script>` drives one script, `path <name>` records a way to follow, `tools/drive/analyze.py <file>` reads any telemetry file. Results go to
+`out/drive/`, the recordings beside `mt.ini`.
+
+Scripts are in `tools/drive/scripts/`:
+
+```
+name upshift
+place straight            ; optional: where to start
+hold heading              ; or: hold nothing, or: follow <path>
+device controller         ; or keyboard: with the settings of that one (its keys themselves are not tested)
+step first: clutch out, gas 1 until wheel > 85% max 12
+step to2:   gas 0, clutch in, up until gear = 2 max 1
+```
+
+| Part | Words |
+|---|---|
+| Actions | `gas 0..1`, `gas match` (revs as the road asks for), `revs 3000` or `revs 45%`, `speed <m/s>`, `speed path`, `brake 0..1`, `clutch in`/`out`, `up`, `down`, `gear R`/`N`/`1`.., `start`, `handbrake on`/`off`, `steer -1..1`, `steer auto` |
+| Conditions | `time`, `rpm`, `wheel` (revs the road asks for), `speed`, `gear`, `stalled`, `clutch` (pedal 0..1), `done` (of the path), with `>`, `<` or `=`, joined by `and` |
+
+What a step does not mention stays as it was. A step whose condition is not met within `max` seconds ends the run as failed.
+
+`tools/drive/film.py` films such a drive, only the game's window and the game's sound, and cuts the takes by the names of the steps. It needs
+`cmake --build build --config Release --target capture_audio`.
+
 ## See the gauge and menu without the game
 
 ```
@@ -112,6 +157,10 @@ src/hud/glyphs.*           pictures of keys and controller buttons
 src/hud/panel.*            status card while a mapping, test or recording runs
 src/hud/theme.*            shared colours, fonts and ImGui style
 
+src/dev/drive_script.*     the test driver's scripts (pure)
+src/dev/driver.*           drives a car through one (pure)
+src/dev/session.*          connects it to the game: requests, places, recording
+
 src/re/*                   value scanner and auto-mapper used to find fields (pure)
 src/core/platform.hpp      what differs between Windows and Linux: clock, files, fonts
 src/platform/windows/      its Windows side: MinHook, key state, start
@@ -121,6 +170,8 @@ src/injector/main.cpp      mt-inject
 cmake/                     the targets of each version
 tests/                     unit tests (ctest)
 tests/pengvin_host_test.cpp  a make-believe PengVIn and game for the Linux library
+tools/drive/               the test driver from outside: scripts, figures, films
+tools/capture_audio.cpp    records the game's sound for films
 tools/hud_preview.cpp      renders the HUD and menu to PNG without the game
 ```
 

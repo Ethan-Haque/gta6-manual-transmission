@@ -61,6 +61,11 @@ add_executable(hud_preview EXCLUDE_FROM_ALL
     src/hud/panel.cpp)
 target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodecs)
 
+# Dev only: the sound of one program, for films (tools/drive/film.py).
+#   cmake --build build --config Release --target capture_audio
+add_executable(capture_audio EXCLUDE_FROM_ALL tools/capture_audio.cpp)
+target_link_libraries(capture_audio PRIVATE mmdevapi ole32)
+
 # Puts the mod where a runner loads it with the game (close the game first).
 set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
 set(LMB_DIR "$ENV{LOCALAPPDATA}/larp-more-better" CACHE PATH "Folder with LMB's larp-launcher.exe")

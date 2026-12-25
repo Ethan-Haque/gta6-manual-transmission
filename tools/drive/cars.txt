@@ -1,0 +1,196 @@
+# name | what the game calls it | class | 64-bit model hash. From VISE's vehicle catalogue (MIT) for Scarlett 1.0.2.1.
+emerus | Progen Emerus | super | 9132B1FA6B156C7C
+furia | Piccia Furia | super | 53A3F4AE497E0C3B
+italirsx | Grotti Itali RSX | super | FC18EF4CCE88602D
+ragno | Taci Ragno | super | 5CC62112F58B4E42
+tempesta | Pegassi Tempesta | super | C5DFEB180225A12A
+thrax | Truffade Thrax | super | 98616824B640027A
+vitello | Pegassi Vitello | super | B6D4DCD1E5ACCBE0
+zorrusso | Granforma Zorrusso | super | E2DB600C92AC9F01
+akane | Declasse Akane | sports | 81C17FD1616D25F4
+animus | Obey Animus | sports | DA58F0E6EFC40711
+banshee | Bravado Banshee | sports | 4892BE1F9E76DE37
+carbonizzare | Grotti Carbonizzare | sports | AB50F48174204E80
+chavosxs | Dinka Chavos XS | sports | 08B52B6B0C6D8F2C
+comet7 | Pfister Comet S2 | sports | F061C09618DF81F2
+coquette | Invetero Coquette | sports | EAAF21F38026627D
+coquette4 | Invetero Coquette D10 | sports | 96F79E5E3405B7E9
+cypher | Ubermacht Cypher | sports | 321B763D05866BAD
+drafter | Obey 8F Drafter | sports | 23C17EE8ED35894A
+elegy | '90 Annis Elegy | sports | D3A19CECE719C563
+fr36 | Fathom FR36 | sports | D8AD81C94214C243
+futo | '85 Karin Futo | sports | 4C4015FEB328AF2C
+grouse | '92 Willard Grouse | sports | D9B8ECE077B55D68
+growler | Pfister Growler | sports | 45F41128D3E3CCE2
+jugular | Ocelot Jugular | sports | 910B1F8191B0BE04
+neon | Pfister Neon | sports | E37CF089BDAFE9F0
+paragon | Ascot Paragon | sports | D97CB42A0C5CC67D
+penumbra | Maibatsu Penumbra | sports | F213540D1A44A7F7
+penumbraff | '97 Maibatsu Penumbra FF | sports | AB82B7E169E2278E
+raiden | Coil Raiden | sports | F2126B1FE8E6E83C
+schafter3 | Benefactor Schafter V12 | sports | 503D4B6178ED53FF
+schafters | Benefactor Schafter S | sports | FC18BB001EEEAB2F
+spritz | Benefactor Spritz | sports | CECE28CC3ED61D3E
+sugoi | Dinka Sugoi | sports | 370BE17E0B6B7ED5
+sultan | Emperor Sultan | sports | 17E47FD641C94862
+tailgater2 | Obey Tailgater S | sports | 973E6181F0D879DD
+vectre | Emperor Vectre | sports | CAD62DB35E82D608
+vstr | Albany V-STR | sports | FD47A5EC186F2E11
+wymankitcar | Reynolds Kit Car | sports | 4D7D198C1208432D
+blista2 | '85 Dinka Blista | sports_classics | 2C2AED8CDC208C27
+cheetah2 | '95 Grotti Cheetah | sports_classics | A7F6AF9F0637077C
+cometretro | '88 Pfister Comet | sports_classics | D13C87879EDBAE35
+coquette2 | '64 Invetero Coquette | sports_classics | D71B36A1BD18A62C
+infernus2 | '96 Pegassi Infernus | sports_classics | 541613F9417C82BA
+mambagt | '64 Declasse Mamba GT | sports_classics | 7BC49229355A3150
+sentinelclassic2 | '85 Ubermacht Sentinel | sports_classics | 4956E53AFB9AE09A
+sungrazer | '61 Sirius Sungrazer | sports_classics | 4491DD0C59FF2889
+transgressor | '67 Transgressor | sports_classics | 72439F02BA1A9AC3
+bogan | Bravado Bogan | muscle | F2AE22B4FF884488
+buccaneer | '65 Albany Buccaneer | muscle | 5E9E7A5F19DC7A1A
+buffalo | '07 Bravado Buffalo | muscle | 4A107770FE63D53A
+buffalo6 | '19 Bravado Buffalo | muscle | 006FB8715D528CAE
+chino | '65 Dundreary Chino | muscle | 6B51DDE796318472
+devanity | '59 Albany Devanity | muscle | E0E74980BEB45423
+deviant | '72 Schyster Deviant | muscle | A6476A758597B199
+dominator | Vapid Dominator | muscle | 01A1AE9AB2380F78
+dominator7 | Vapid Dominator ASP | muscle | C9B18CF6B7CCF553
+dominator9 | Vapid Dominator GT | muscle | 72D7BF7ED381CA0C
+dominatorclassic | '65 Vapid Dominator | muscle | 5C47104599AA0B25
+gauntlet4 | Bravado Gauntlet Hellfire | muscle | 1E4C5B339626C217
+gauntlet5 | '69 Bravado Gauntlet Custom | muscle | 89A0FB6C8537830E
+hermes | '50 Albany Hermes | muscle | D15B07BA93B816BD
+hustler | '32 Vapid Hustler | muscle | 2F81C06CC0A606B0
+impaler5 | '95 Declasse Impaler SZ | muscle | A8F68CE7E46E0D83
+impaler6 | '80 Declasse Impaler | muscle | 263BED25BE0A4AFA
+manana | '77 Albany Manana | muscle | 3FF96578A9E94CCE
+phoenix | '77 Imponte Phoenix | muscle | 7D409A35DAD5745B
+picador | '72 Declasse Picador | muscle | 0BF60E4074345147
+ruiner | '82 Imponte Ruiner | muscle | FD7543F31248CA3A
+slamvan | '56 Vapid Slamvan | muscle | C5101D817A676095
+stallion | '68 Classique Stallion | muscle | 48AE8B3AD2BCF538
+stanier55 | '55 Vapid Stanier | muscle | E5735C4129014981
+tulip | '72 Declasse Tulip | muscle | 3D45E1E69EC09232
+tulip2 | '78 Declasse Tulip M-100 | muscle | 606B327520962239
+vamos | '74 Declasse Vamos | muscle | 4D2A4F546914F0A4
+vigero3 | Declasse Vigero ZX Convertible | muscle | 30034415462A23E1
+pmp700 | Schyster PMP 700 | coupes | 3907B800D6180FB1
+shifter | Vapid Shifter | coupes | 72B512241F9BB986
+windsor2 | Buckingham Windsor Drop | coupes | E35F4C932B2E9C3F
+zion2 | Ubermacht APOC | coupes | 460AE9E4BC7992D1
+arcturus | '93 Dundreary Arcturus | sedans | 6CA96923A869BA29
+asterope2 | Karin Asterope GZ | sedans | 3E06C57806FDECD2
+clarion | Clarion | sedans | E8C66FF6F335D9C2
+emperor | '85 Albany Emperor | sedans | 8DB3B5E206EACA67
+feroci | '98 Karin Feroci | sedans | 096412BE222F408B
+intruder | Karin Intruder | sedans | F859BABFBA9680C7
+lasso | '90 Willard Lasso | sedans | EBFC100021CE01E2
+meritlx | '20 Declasse Impaler | sedans | D955DFF62D34D472
+moocher | '83 Willard Moocher | sedans | 071F190F26C024CC
+parkland | '71 Declasse Parkland | sedans | B0BE6E84D970FC62
+primo | Albany Primo | sedans | 334A71C4C0F2E29E
+stanier | '98 Vapid Stanier | sedans | 72373068D9E0599E
+stanierg2 | Vapid Stanier G2 | sedans | BF0A70C52349C98F
+trotter | '95 Willard Trotter | sedans | 2559BA9E0E35B891
+willard | Transient | sedans | B30F87FE30CA5AC0
+woodland | '85 Schyster Woodland | sedans | 78BDE0055076A5DE
+aphid | Bravado Aphid | compacts | 64C00B97DCD65192
+greta | BF Greta | compacts | 1A57DBC37E9F7092
+iota | Maibatsu Iota | compacts | 585D8E38D55ED8B4
+lowline | Vapid Lowline | compacts | E72C86983FEF4C16
+tao | Nagasaki Tao | compacts | FA7E8F53297907DC
+vivanite | Karin Vivanite | compacts | BCAF15C845737BDD
+aleutian | Vapid Aleutian | suvs | 96CED66C211414ED
+allander | Karin Allander | suvs | F6A2671DB763F034
+astron | Pfister Astron | suvs | 233129AD7F008CCF
+baller2 | Gallivanter Baller | suvs | AC66DA55BED1EB5F
+baller8 | Gallivanter Baller ST-D | suvs | 40992EE4E6B8203D
+cavalcade3 | Albany Cavalcade XL | suvs | E10EC77986103679
+dorado | Bravado Dorado | suvs | 109C27150483CB0F
+dubsta | Benefactor Dubsta | suvs | 2E0B7176D1978A5C
+granger | Declasse Granger | suvs | 1226EFAFEE3CCE80
+granger3600lx | Declasse Granger 3600LX | suvs | EAA63C6E490A96D5
+gresleyxt | Bravado Gresley XT | suvs | 879E06ECBD2569E2
+jubilee | Buckingham Jubilee | suvs | DFEDAFE6AF0544CA
+landstalker2 | Dundreary Landstalker XL | suvs | 0969E976D376E60B
+mesa | Canis Mesa | suvs | BFB1B6CF400D352A
+montagne | Vapid Montagne | suvs | AB8A9425D879B1C4
+montagnexl | Vapid Montagne XL | suvs | A50F1E0137DD851F
+patriot3 | '92 Mammoth Patriot | suvs | 4F973E5E23201EB3
+reblagts | Ubermacht Rebla GTS | suvs | 98DF87F7F6F8963D
+schutzen | Benefactor Schutzen | suvs | 2334AD44ED971FF4
+toros | Pegassi Toros | suvs | A01897A6CC17886A
+xls | Benefactor XLS | suvs | 4BAA0F622BBAB2AD
+bandito | '77 BF Bandito | offroad | AE4C6DB4025AB2FE
+bfinjection4 | '73 Injection | offroad | E1548070616D0EAA
+blast | Mer-Can Blast | offroad | FDA9BEA1D416F987
+blazer4 | Nagasaki Street Blazer | offroad | F72D33977C9E3BBB
+crawler | '82 Canis Crawler | offroad | AEBBE86DFF3FAC68
+dominatorbuggy | '67 Dominator Buggy | offroad | 10B562DEC1E138AA
+dzy200 | DZY 200 | offroad | A63BAA8E11CBBCFF
+dzy80 | DZY 80 | offroad | 82626DC593D0A997
+hellion | '95 Annis Hellion | offroad | FDF0D712CD97F52C
+kamacho | Canis Kamacho | offroad | 42DC813EB4C33611
+marshall | Vapid Marshall | offroad | 218ED6596DF2B209
+outlaw | Mer-Can Outlaw | offroad | 047F7E807B407545
+rancher | '86 Declasse Rancher | offroad | FDC2384703533C75
+rebel | '84 Karin Rebel | offroad | E6D023B848F1A02C
+riata | Vapid Riata | offroad | 1798B68C10F9C5D6
+riataclassic | '70 Vapid Riata | offroad | FD9FB6022CD2E727
+swamp | Bravado Swamp Blaster | offroad | 1064EA864C37F874
+verus | Dinka Verus | offroad | 4B82320CC5293143
+wastelander | HVY Wastelander | offroad | 37BBC46694970469
+bison | Bravado Bison | pickups | 81BDC927EE9C8D03
+bison1800 | Bravado Bison 1800 | pickups | 090032E09079F6FE
+bison3800 | Bravado Bison 3800 | pickups | 8F3AF4A6D6096AE5
+bison4 | '95 Bravado Bison | pickups | 6034E585C058FD02
+bison900 | '95 Bravado Bison 900 | pickups | 9F29DF31FB88898F
+bobcatxl | '84 Declasse Bobcat XL | pickups | 5003005B5D442414
+caracara4x4 | Vapid Caracara 4x4 | pickups | 72FF33CB56CBAFCB
+contender | Karin Contender | pickups | DEAC79748CD8CB2C
+declasse500 | '55 Declasse Bobcat 500 | pickups | B9B9435DF4F32CE5
+ganado | '70 Vapid Ganado | pickups | 65A46D35B8A9CFAD
+guardiantx2 | Vapid Guardian TX2 | pickups | A3BA78A119B73731
+montagnepu | Vapid Montagne Pickup | pickups | F8725D4D916C3935
+reclaimer | Vapid Reclaimer | pickups | 2C53994D504CB073
+reclaimerclassic | '70 Vapid Reclaimer | pickups | 272CFEA2B47C0A26
+sandking_4dr | Vapid Sandking XL | pickups | 5414B212485DF7C9
+sandkingxt | Vapid Sandking XT | pickups | 0BC314DB3E5FF14F
+walton | '81 Declasse Walton | pickups | B74B3DC9EF39491E
+yosemite | '67 Declasse Yosemite | pickups | 3A3B70BC9FAEDEE9
+yosemite1500 | Declasse Yosemite 1500 | pickups | 896C98E9E590C2EB
+boxville | Brute Boxville | vans | EFBDE46D13A6E565
+burrito | '98 Declasse Burrito | vans | 6D2E53BDC0867BE1
+journey | '78 Osprey Journey | vans | 21D5061307A28EDC
+minivan | Bravado Sojourn | vans | AFB9906D03F76A66
+rumpo | Vapid Rumpo | vans | F1F7FF01F23FE089
+speedo | Vapid Speedo | vans | FBE64412FD712CE6
+taco | Brute Taco Van | vans | 17CBD2686317A450
+youga2 | '74 Bravado Youga | vans | 9694FFEC76339500
+yougaxl | '79 Bravado Youga XL | vans | 96E180FBD7265F71
+alvinov1 | Principe Alvino V1 | motorcycles | 303FCE14BF767611
+avarus | LCC Avarus | motorcycles | 94A0AD092C470C9D
+blade500 | Blade 500 | motorcycles | 0AF5430C4343839E
+carbonrs | Nagasaki Carbon RS | motorcycles | 736D06980A834213
+cliffhanger | '72 Western Cliffhanger | motorcycles | 0664E3ECEF2012C2
+double | Dinka Double-T | motorcycles | BBE573F0B7DA49A8
+enduro | '72 Dinka Enduro | motorcycles | C63881012176A9D4
+esskey | Principe Esskey | motorcycles | 87B6C9B709DD0B2F
+fcr | Ubermacht FCR 1000 | motorcycles | C7F646CD87F9A2F4
+lectro | Principe Lectro | motorcycles | 3E6C5CF47EB6609D
+manchez | Maibatsu Manchez | motorcycles | 502184DCCEADEC47
+nightblade2 | Western Nightblade | motorcycles | A31EFFE428B7274C
+nimbe | Nagasaki Nimbe | motorcycles | A4E829B7E368EF47
+pulsebike | Pulsebike | motorcycles | 036FE6FD0A3959A0
+sanchez | Maibatsu Sanchez | motorcycles | 10D323D555AC74DB
+sfb1000 | Nagasaki SFB 1000 | motorcycles | 074C429DDE950BC5
+sovereign107 | Western Sovereign 107 | motorcycles | 9E726DFFC8D22DEC
+zombieb | Western Zombie Bobber | motorcycles | ABC6A0AF403D7B74
+benson | '97 Interstate Benson | commercial | B1AABBE379E6C06B
+biff | Cartright Biff | commercial | DDEF8843112B2F92
+hauler | Cartright Hauler | commercial | A2D98D0BFF75BABB
+mb210 | JoBuilt MB2-10 | commercial | 449A8943A9DA8B26
+mule | Maibatsu Mule | commercial | 2E5F37F8732E594F
+packer | MTL Packer | commercial | D9DFB2A33DCC6CD0
+phantom3 | '81 JoBuilt Phantom Custom | commercial | EFA16C1FC306C197
+stockade | '99 Interstate Stockade | commercial | BD6121AD56729DC4

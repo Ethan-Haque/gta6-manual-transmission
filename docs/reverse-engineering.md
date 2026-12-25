@@ -162,8 +162,19 @@ The slip is there while driving too (60 to 130 mm/s along the car, either way), 
 asleep, 1.6 s in recordings. So a held car that has settled is put to sleep with `SET_ENTITY_DYNAMIC` (`0x09931CBB0403BB8C`, from VISE's
 list) and `false`. Recorded over five stops: its speed is 0 in the next frame and it does not move again, at the limiter either; after
 `true` it pulls away within 0.15 s.
-Recordings have the position (`pos_x` to `pos_z`, at `e+0x70` in 1.0.2.1, found by the forward vector) and the throttle the simulation gets
+The position in the vehicle object (`e+0x70` in 1.0.2.1, found by the forward vector) is relative to a cell of the map, 32 m wide:
+it jumps by 32 at the edge. `SET_ENTITY_COORDS_NO_OFFSET` wants the one in the world, as `GET_ENTITY_COORDS` gives it. Recordings
+have that one since the test driver came (`pos_x` to `pos_z`; older ones the cell's) and the throttle the simulation gets
 (`sim_throttle`).
+
+Given far more torque than the engine makes (a stalling engine's lurch on a car with a short first gear), the game's clutch snaps the
+driven wheels onto its own engine, which never goes below idle: for one step in three they turn at exactly idle speed, though the car is
+slower. So wheel speed alone does not show that a car has got going; the road speed does. The game's stick has a dead zone of 21 %.
+
+Moving a car far away, tried over 7 km: freeze it with `FREEZE_ENTITY_POSITION`, then `SET_FOCUS_POS_AND_VEL` and `LOAD_SCENE_START_SPHERE`
+there, `REQUEST_COLLISION_AT_COORD` every frame until `IS_LOAD_SCENE_LOADED` and `HAS_COLLISION_LOADED_AROUND_POSITION` say so, then
+the coordinates, heading (radians) and `SET_VEHICLE_ON_GROUND_PROPERLY`, and at last `LOAD_SCENE_STOP`, `CLEAR_FOCUS` and unfreeze
+(`src/dev/session.cpp` has the hashes). A frozen car's physics stands still, which `game_state::paused()` takes for a pause.
 
 ## Handbrake
 

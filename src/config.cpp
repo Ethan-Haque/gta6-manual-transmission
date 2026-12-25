@@ -366,6 +366,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "forward_vector", n.forward_vector);
     read_u64(doc, "natives", "set_velocity", n.set_velocity);
     read_u64(doc, "natives", "in_air", n.in_air);
+    read_u64(doc, "natives", "entity_coords", n.entity_coords);
     read_u64(doc, "natives", "set_dynamic", n.set_dynamic);
     read_u64(doc, "natives", "set_burnout", n.set_burnout);
     read_u64(doc, "natives", "screen_faded_out", n.screen_faded_out);
@@ -454,6 +455,7 @@ std::string game_sections(const Config& c) {
       << "forward_vector = " << hex(n.forward_vector) << "\n"
       << "set_velocity = " << hex(n.set_velocity) << "\n"
       << "in_air = " << hex(n.in_air) << "\n"
+      << "entity_coords = " << hex(n.entity_coords) << "\n"
       << "set_dynamic = " << hex(n.set_dynamic) << "\n"
       << "set_burnout = " << hex(n.set_burnout) << "\n"
       << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"

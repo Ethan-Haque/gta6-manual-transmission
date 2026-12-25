@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dev/virtual_pad.hpp"
 #include "input/pad_router.hpp"
 #include "trans/pedals.hpp"
 
@@ -47,6 +48,11 @@ void set_captured(std::uint16_t xinput_buttons) noexcept;
 void set_layer(const input::ViewLayer::Setup& setup) noexcept;
 // Replaces the player's pedals while active (the engine test works the throttle itself).
 void set_override(bool active, float throttle) noexcept;
+// The test driver's controller (src/dev): takes the place of the real one until released, or until the player touches theirs.
+[[nodiscard]] bool virtual_supported() noexcept;
+void set_virtual(const dev::PadValues& pad) noexcept; // every frame
+void release_virtual() noexcept;
+[[nodiscard]] bool virtual_touched() noexcept;
 // The throttle comes from a key: ease it in and out like a foot, so it can be modulated.
 void set_key_throttle(bool held) noexcept;
 // The player drives with the keyboard. Only matters where the game reads it past the pad: see key_pedals.

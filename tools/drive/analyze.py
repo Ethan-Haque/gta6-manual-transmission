@@ -1,0 +1,212 @@
+"""Figures from the mod's telemetry files: shifts, launches, stalls, jolts. Standard library only.
+
+  python analyze.py <file.csv> [...]     a report for each file
+"""
+import csv
+import math
+import statistics
+import sys
+
+CLEAN_MATCH = 0.08     # of the engine's range, as kCleanMatch in src/trans/downshift.hpp
+STANDSTILL = 0.3       # m/s
+JOLT_WINDOW = 0.05     # seconds the acceleration is averaged over
+
+
+def load(path):
+    """Rows as dicts of floats; text stays text. Rows cut short by a crash are left out."""
+    with open(path, newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        names = next(reader)
+        rows = []
+        for values in reader:
+            if len(values) != len(names):
+                continue
+            row = {}
+            for name, value in zip(names, values):
+                try:
+                    row[name] = float(value)
+                except ValueError:
+                    row[name] = value
+            rows.append(row)
+    add_acceleration(rows)
+    return rows
+
+
+def add_acceleration(rows):
+    """Along the car, m/s2: the slope of its forward speed over JOLT_WINDOW."""
+    first = 0
+    for i, row in enumerate(rows):
+        while row["t"] - rows[first]["t"] > JOLT_WINDOW and first < i - 1:
+            first += 1
+        dt = row["t"] - rows[first]["t"]
+        row["acc"] = (row["rel_y"] - rows[first]["rel_y"]) / dt if dt > 0 else 0.0
+
+
+def until(rows, start, seconds):
+    end = start
+    while end < len(rows) and rows[end]["t"] - rows[start]["t"] <= seconds:
+        end += 1
+    return rows[start:end]
+
+
+def shifts(rows):
+    """Every change from one forward gear to another, also through neutral, with the clutch coming up afterwards."""
+    found = []
+    last_gear, left_at = None, None
+    for i, row in enumerate(rows):
+        gear = int(row["mod_gear"])
+        if gear > 0:
+            if last_gear and gear != last_gear and row["engine_live"]:
+                found.append(shift(rows, left_at if left_at is not None else i, i, last_gear, gear))
+            last_gear, left_at = gear, None
+        elif gear < 0:
+            last_gear = left_at = None
+        elif left_at is None:
+            left_at = i
+    return [s for s in found if s]
+
+
+def shift(rows, left, i, old, new):
+    after = until(rows, i, 2.0)
+    for n, row in enumerate(after):
+        if int(row["mod_gear"]) != new:
+            after = after[:n]
+            break
+    grip = next((n for n, r in enumerate(after) if r["engagement"] > 0.0), None)
+    if grip is None:
+        return None
+    limit = after[0]["max_rpm"] * 0.03
+    bite = after[grip]
+    met = next((r for r in after[grip:] if abs(r["engine_rpm"] - r["wheel_rpm"]) < limit), None)
+    before = until(rows, max(0, left - 10), 0.1)
+    base = statistics.fmean(r["acc"] for r in before)
+    window = until(rows, i + grip, 0.6)
+    low, high = min(r["acc"] for r in window), max(r["acc"] for r in window)
+    return {
+        "t": rows[i]["t"], "from": old, "to": new, "up": new > old, "speed": rows[i]["speed"],
+        "miss_rpm": bite["engine_rpm"] - bite["wheel_rpm"],
+        "miss": (bite["engine_rpm"] - bite["wheel_rpm"]) / bite["max_rpm"],
+        "gap_s": bite["t"] - rows[left]["t"],
+        "sync_s": met["t"] - bite["t"] if met else None,
+        "jolt_back": min(0.0, low - base), "jolt_ahead": max(0.0, high - base),
+        "money": rows[min(i + 30, len(rows) - 1)].get("money_shifts", 0) > rows[i].get("money_shifts", 0),
+    }
+
+
+def stalls(rows):
+    times = []
+    for a, b in zip(rows, rows[1:]):
+        if b["engine_live"] and a["engine_live"] and b["died"] and not a["died"]:
+            times.append(b["t"])
+    return times
+
+
+def launches(rows):
+    """From standing until the engine and the wheels turn together."""
+    found = []
+    i = 1
+    while i < len(rows):
+        if rows[i - 1]["speed"] < STANDSTILL <= rows[i]["speed"] and rows[i]["mod_gear"] not in (0, 0.0):
+            run = until(rows, i, 8.0)
+            together = next((r for r in run if r["engagement"] > 0.95 and abs(r["engine_rpm"] - r["wheel_rpm"]) < 0.03 * r["max_rpm"]), None)
+            part = [r for r in run if together is None or r["t"] <= together["t"]]
+            speeds = {f"to_{int(v * 3.6 + 0.5)}_s": next((r["t"] - rows[i]["t"] for r in run if r["speed"] >= v), None) for v in (50 / 3.6, 100 / 3.6)}
+            found.append({"t": rows[i]["t"], "gear": int(rows[i]["mod_gear"]), "lowest_rpm": min(r["engine_rpm"] for r in part),
+                "together_s": together["t"] - rows[i]["t"] if together else None, "strongest": max(r["acc"] for r in part), **speeds})
+            i += len(part)
+        i += 1
+    return found
+
+
+def wheelspin(rows):
+    """How much faster than the road the fastest driven wheel turns, m/s."""
+    worst = 0.0
+    for r in rows:
+        for w in range(4):
+            if r[f"w{w}_driven"] > 0 and r[f"w{w}_radius"] > 0:
+                worst = max(worst, abs(r[f"w{w}_speed"]) * r[f"w{w}_radius"] - r["speed"])
+    return worst
+
+
+def slide_angle(rows):
+    angles = [abs(math.degrees(math.atan2(r["rel_x"], abs(r["rel_y"])))) for r in rows if r["speed"] > 4]
+    return max(angles, default=0.0)
+
+
+def creep(rows):
+    """Metres the car wandered in the longest stretch with less than STANDSTILL on the clock."""
+    best, start = 0.0, None
+    for i, r in enumerate(rows + [None]):
+        if r is not None and r["speed"] < STANDSTILL:
+            start = i if start is None else start
+        elif start is not None:
+            a, b = rows[start], rows[i - 1]
+            if b["t"] - a["t"] > 1.0 and a.get("pos_x", -99) != -99:
+                # The first half second still belongs to stopping.
+                a = next(x for x in rows[start:i] if x["t"] - a["t"] > 0.5)
+                best = max(best, math.hypot(b["pos_x"] - a["pos_x"], b["pos_y"] - a["pos_y"]))
+            start = None
+    return best
+
+
+def segments(rows):
+    """(name, rows) for each step of a scripted drive; the whole file as one otherwise."""
+    if not rows or "step" not in rows[0]:
+        return [("drive", rows)]
+    parts = []
+    for row in rows:
+        if not parts or parts[-1][0] != row["step"]:
+            parts.append((row["step"], []))
+        parts[-1][1].append(row)
+    return parts
+
+
+def figures(rows):
+    """One flat table of numbers for a run, to compare with other runs of the same script."""
+    out = {"seconds": rows[-1]["t"] - rows[0]["t"], "stalls": len(stalls(rows)), "top_speed": max(r["speed"] for r in rows),
+           "wheelspin": wheelspin(rows), "slide_deg": slide_angle(rows), "creep_m": creep(rows)}
+    for n, s in enumerate(shifts(rows), 1):
+        key = f"shift{n}_{s['from']}{s['to']}_"
+        for name in ("miss_rpm", "gap_s", "sync_s", "jolt_back", "jolt_ahead"):
+            out[key + name] = s[name]
+        out[key + "money"] = int(s["money"])
+    for n, l in enumerate(launches(rows), 1):
+        for name in ("lowest_rpm", "together_s", "strongest", "to_50_s", "to_100_s"):
+            out[f"launch{n}_{name}"] = l[name]
+    for name, part in segments(rows):
+        if name != "drive" and len(part) > 1:
+            out[f"step_{name}_s"] = part[-1]["t"] - part[0]["t"]
+            out[f"step_{name}_acc_min"] = min(r["acc"] for r in part)
+            out[f"step_{name}_acc_max"] = max(r["acc"] for r in part)
+            out[f"step_{name}_rpm_max"] = max(r["engine_rpm"] for r in part)
+            out[f"step_{name}_speed_end"] = part[-1]["speed"]
+    return out
+
+
+def show(value, digits=2):
+    return "-" if value is None else f"{value:.{digits}f}"
+
+
+def report(path):
+    rows = load(path)
+    if len(rows) < 10:
+        print(f"{path}: too short")
+        return
+    f = figures(rows)
+    print(f"{path}\n  {f['seconds']:.1f} s, {len(rows)} rows, {len(rows) / f['seconds']:.0f} a second, top {f['top_speed']:.1f} m/s, "
+          f"stalls {f['stalls']}, wheelspin {f['wheelspin']:.1f} m/s, slide {f['slide_deg']:.0f} deg, creep {f['creep_m']:.3f} m")
+    for l in launches(rows):
+        print(f"  {l['t']:6.2f}  launch in {l['gear']}: together after {show(l['together_s'])} s, lowest {l['lowest_rpm']:.0f} rpm, "
+              f"strongest {l['strongest']:.1f} m/s2, 50 km/h {show(l['to_50_s'])} s")
+    for s in shifts(rows):
+        print(f"  {s['t']:6.2f}  {s['from']} -> {s['to']} at {s['speed']:4.1f} m/s: {s['miss_rpm']:+5.0f} rpm ({s['miss']:+.0%}), "
+              f"together after {show(s['sync_s'])} s, jolt {s['jolt_back']:+.1f} / {s['jolt_ahead']:+.1f} m/s2{'  MONEY SHIFT' if s['money'] else ''}")
+    for t in stalls(rows):
+        print(f"  {t:6.2f}  stalled")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    for name in sys.argv[1:]:
+        report(name)

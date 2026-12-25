@@ -1,6 +1,7 @@
 #include "mod.hpp"
 
 #include "core/log.hpp"
+#include "dev/session.hpp"
 #include "core/memory.hpp"
 #include "core/platform.hpp"
 #include "game/drivetrain.hpp"
@@ -30,6 +31,7 @@
 #include "trans/gearbox.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -107,11 +109,10 @@ int g_pending{};            // gear waiting for matching revs, for recordings
 bool g_burnout_on{};        // SET_VEHICLE_BURNOUT is on because of us
 std::ofstream g_csv;
 float g_csv_time{};
-std::uint32_t g_position_offset{}; // in the vehicle object, 0 until found
-int g_position_tries{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
+dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
@@ -636,8 +637,6 @@ bool open_csv(const std::string& name) {
     g_csv_path = mtlog::data_directory() / name;
     g_csv.open(g_csv_path, std::ios::trunc);
     g_csv_time = 0.0f;
-    g_position_offset = 0;
-    g_position_tries = 0;
     if (!g_csv) { notify("Could not write the test file"); return false; }
     g_csv << "t,phase,manual,mod_gear,engagement,pad,rt,lt,game_gear,next_gear,speed,"
              "rel_x,rel_y,rel_z,vel_x,vel_y,vel_z,fwd_x,fwd_y,fwd_z,in_air,throttle_field,"
@@ -650,7 +649,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock";
     g_csv << '\n';
     return true;
 }
@@ -696,18 +695,16 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
           << ',' << e.downshift << ',' << e.shift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping
           << ',' << e.money_shifts << ',' << g_pending << ',' << g_rest_now << ',' << e.sim_throttle;
-    if (!g_position_offset && g_position_tries < 30) {
-        ++g_position_tries;
-        g_position_offset = entity::find_position(g_vehicle_object, forward);
-        if (g_position_offset) mtlog::writef("Position of the car: e+0x%X.", g_position_offset);
-        else if (g_position_tries == 30) mtlog::write("Position of the car not found.");
-    }
-    natives::Vec3 position{-99.0f, -99.0f, -99.0f};
-    if (g_position_offset && !memory::read(g_vehicle_object + g_position_offset, position)) position = {-99.0f, -99.0f, -99.0f};
+    const auto position = invoke<natives::Vec3>(n.entity_coords, g_vehicle, true);
     const auto digits = g_csv.precision(9); // millimetres, kilometres from the origin
     vec(position);
     g_csv.precision(digits);
     g_csv << ',' << g_asleep << ',' << g_brake.on() << ',' << handbrake_held;
+    const auto& c = g_driver.controls();
+    g_csv << ',' << (g_driver.driving() ? g_driver.step_name() : "drive") << ',' << c.steer << ',' << c.clutch;
+    const auto digits_of_clock = g_csv.precision(14); // milliseconds, to find a frame of a film
+    g_csv << ',' << std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    g_csv.precision(digits_of_clock);
     g_csv << '\n';
 }
 
@@ -849,6 +846,7 @@ std::string test_status() {
     char text[96]{};
     if (g_probe_running)
         std::snprintf(text, sizeof(text), "Engine test: %s. Hands off.", re::probe_phase_name(g_probe.phase()));
+    else if (g_driver.busy()) return g_driver.status_line();
     else if (g_csv.is_open())
         std::snprintf(text, sizeof(text), "Recording: %.0f s left. Drive and shift.", g_record_left);
     return text;
@@ -1007,6 +1005,52 @@ CornerMenu corner_menu() {
         : game & kLeft ? CornerMenu::Car : CornerMenu::None;
 }
 
+// What the test driver works with. Its presses go through the controller hook and reach the gearbox like the player's.
+void run_driver(float dt, float speed, bool in_world) {
+    dev::Scene scene;
+    scene.ped = invoke<Guid>(g_config.natives.player_ped, std::int32_t{0});
+    scene.vehicle = g_vehicle;
+    scene.object = g_vehicle_object;
+    const auto engine = physics_hook::engine();
+    scene.driving = g_manual_enabled && g_vehicle_object && g_drove && !limited() && !g_handed && !g_automap.active() && !g_probe_running;
+    scene.in_world = in_world;
+    scene.menu_open = g_menu.is_open();
+    scene.phone = g_phone;
+    scene.engine_runs = !g_gearbox.stalled() && engine.live && engine.rpm > 0.7f * engine.idle_rpm;
+    if (g_vehicle_object) scene.forward = invoke<natives::Vec3>(g_config.natives.forward_vector, g_vehicle);
+    auto& car = scene.car;
+    const float level = std::hypot(scene.forward.x, scene.forward.y);
+    if (level > 0.01f) {
+        car.ahead_x = scene.forward.x / level;
+        car.ahead_y = scene.forward.y / level;
+    }
+    car.speed = speed;
+    car.rpm = engine.rpm;
+    car.wheel_rpm = engine.wheel_rpm;
+    car.max_rpm = engine.max_rpm;
+    car.engagement = g_last_engagement;
+    car.gear = g_gearbox.gear();
+    car.stalled = g_gearbox.stalled();
+    g_driver.tick(dt, scene, g_config);
+}
+
+// Every test starts alike: in neutral, engine on, handbrake off.
+void prepare_drive() {
+    stop_tests("test driver");
+    wake_vehicle();
+    g_starter.stop();
+    g_brake.release();
+    g_gearbox.reset(true);
+    set_engine(g_vehicle, true, true, false);
+    g_engine_held_off = false;
+}
+
+bool record_drive(const std::string& name) {
+    if (!open_csv(name)) return false;
+    g_record_left = 600.0f; // the driver ends it
+    return true;
+}
+
 // In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
 void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
@@ -1137,6 +1181,10 @@ void tick() {
 
     // Presses made in the pause menu are read here too, so that none of them counts as new afterwards.
     auto frame = g_poller.poll(g_config, dt, g_menu.captured(), g_menu.listening());
+    if (g_driver.driving()) {
+        frame.keyboard = g_driver.keyboard();
+        frame.key_throttle = frame.keyboard && frame.driver.throttle > 0.0f;
+    }
     if (frame.keyboard != g_config.keyboard_active) {
         use_device(g_config, frame.keyboard);
         g_gearbox.set_config(g_config.gearbox);
@@ -1149,7 +1197,8 @@ void tick() {
         (g_config.button_names == ButtonNames::Auto && input::playstation_pad());
     if (playstation != keys::playstation_names()) mtlog::writef("Button names: %s.", playstation ? "PlayStation" : "Xbox");
     keys::use_playstation_names(playstation);
-    const bool paused = game_state::paused();
+    // A pause shows by the car's physics standing still, as it does while the test driver holds the car to move it.
+    const bool paused = game_state::paused() && !g_driver.travelling();
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     const bool rebinding = g_menu.listening();
@@ -1163,6 +1212,7 @@ void tick() {
         frame.handbrake = false;
     }
     if (paused) {
+        g_driver.stop("the game is paused");
         g_rumble_time = -1.0f;
         update_rumble(nullptr, dt);
         g_message_age -= dt;
@@ -1257,6 +1307,8 @@ void tick() {
     if (g_vehicle_object && !resolved) look_at_vehicle();
 
     const float speed = g_vehicle_object ? invoke<float>(n.entity_speed, vehicle) : 0.0f;
+    if (g_config.developer_tools) run_driver(dt, speed, in_world);
+    else g_driver.stop("developer tools off");
     write_csv_row(dt, speed, frame.handbrake);
     if (g_csv.is_open() && !g_probe_running) {
         g_record_left -= dt;
@@ -1489,6 +1541,7 @@ void give_up() {
     physics_hook::set_control({});
     pad_hook::set_routing(false, {}, {});
     pad_hook::set_override(false, 0.0f);
+    pad_hook::release_virtual();
     pad_hook::set_captured(0);
     pad_hook::set_layer({});
     wheel::claim(0);
@@ -1516,6 +1569,10 @@ void begin() {
     mtlog::writef("Runner: %s", platform::program().c_str());
     load_config();
     g_manual_enabled = g_config.enabled;
+    g_driver.set_host({prepare_drive, record_drive, [] { stop_tests(nullptr); }, [] {
+        g_gearbox.reset(!g_gearbox.stalled());
+        g_brake.enter(true);
+    }});
 }
 
 bool install(const memory::Image& image) {
@@ -1535,6 +1592,7 @@ bool install(const memory::Image& image) {
 
 void hand_back() {
     queue([] {
+        g_driver.stop("mod unloaded");
         stop_tests("mod unloaded");
         g_rumble_time = -1.0f;
         update_rumble(nullptr, 0.0f);
@@ -1719,7 +1777,10 @@ void engine_test_start() {
 }
 
 void test_stop() {
-    queue([] { stop_tests("stopped by you"); });
+    queue([] {
+        g_driver.stop("stopped by you");
+        stop_tests("stopped by you");
+    });
 }
 
 void reload_config() {

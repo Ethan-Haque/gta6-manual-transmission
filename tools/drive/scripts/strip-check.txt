@@ -1,0 +1,8 @@
+; a steady run along most of the strip, to see whether the car keeps its lane
+name strip-check
+place straight
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step first:  brake 0, revs 40%, clutch out         until speed > 4            max 10
+step to2:    gas 0, clutch in, up                  until gear = 2             max 1
+step along:  clutch out, speed 15                                             max 13
+step stop:   gas 0, clutch in, brake 0.6           until speed < 0.3          max 15

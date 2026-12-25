@@ -84,6 +84,7 @@ struct NativeHashes {
     // From GTA6Master's analysis; names are "likely" or "guess" there, so the engine test checks them.
     std::uint64_t speed_vector = 0x95BE623A0D24F67E;      // GET_ENTITY_SPEED_VECTOR(entity, relative)
     std::uint64_t forward_vector = 0xA44F6468DBED263F;    // GET_ENTITY_FORWARD_VECTOR(entity)
+    std::uint64_t entity_coords = 0x6C660BB25792A0F9;     // GET_ENTITY_COORDS(entity, bool): in the world, unlike the vehicle object's
     std::uint64_t set_velocity = 0x91692E90E3664484;      // SET_ENTITY_VELOCITY(entity, Vector3)
     std::uint64_t in_air = 0xB68DFF497791C813;            // IS_ENTITY_IN_AIR(entity)
     std::uint64_t set_dynamic = 0x09931CBB0403BB8C;       // SET_ENTITY_DYNAMIC(entity, bool): false puts its physics to sleep
