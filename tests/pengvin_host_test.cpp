@@ -473,7 +473,7 @@ void drive(const char* library) {
     g_in_car = false;
     frames(5);
     CHECK(frame(b).buttons == b.buttons); // on foot all of it is the game's
-    CHECK(held_gear() == -99);
+    CHECK(held_gear() == 3); // the car stays as it was left, or the game would drive it off by itself
     g_callbacks.shutdown(0);
 }
 
