@@ -116,6 +116,5 @@ struct Peek {
 Peek peek(std::uintptr_t component) noexcept;
 Engine engine() noexcept;
 [[nodiscard]] bool drive_input_installed() noexcept;
-[[nodiscard]] bool engine_sound_installed() noexcept; // coast_sound works
 
 } // namespace physics_hook

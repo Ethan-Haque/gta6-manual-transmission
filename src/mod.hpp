@@ -62,7 +62,6 @@ void scan_filter(re::Filter filter, double a = 0.0, double b = 0.0);
 void scan_clear();
 void freeze(const FieldSpec& spec, double value);
 void unfreeze(const FieldSpec& spec);
-void write_once(const FieldSpec& spec, double value);
 void assign_field(Field field, const FieldSpec& spec);
 void clear_field(Field field);
 void reload_config();

@@ -31,7 +31,6 @@ public:
 
     [[nodiscard]] bool active() const noexcept { return phase_ != ProbePhase::Done && phase_ != ProbePhase::Aborted; }
     [[nodiscard]] ProbePhase phase() const noexcept { return phase_; }
-    [[nodiscard]] float phase_time() const noexcept { return time_; }
 
 private:
     void next();

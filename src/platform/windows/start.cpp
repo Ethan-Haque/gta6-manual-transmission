@@ -52,7 +52,10 @@ bool stop() {
     hand_back();
     Sleep(200);
     if (!overlay::stop()) return false;
-    if (!pad_hook::uninstall()) mtlog::write("Pad hook: a call may still be in flight.");
+    if (!pad_hook::uninstall()) {
+        mtlog::write("Pad hook: a call may still be in flight.");
+        return false;
+    }
     if (!wheel::uninstall()) return false;
     if (!physics_hook::uninstall()) return false;
     if (!natives::shutdown()) return false;

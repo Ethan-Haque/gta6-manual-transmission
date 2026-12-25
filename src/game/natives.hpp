@@ -2,7 +2,7 @@
 
 // Game native calls by hash, and the per-frame game-thread tick.
 // The call context, the stub-hash scan and the script-update hook are adapted from
-// GTA6Master (github.com/dliedke/gta6master-vodka, MIT): see THIRD_PARTY_NOTICES.md.
+// GTA6Master (github.com/oakboat/gta6master, MIT): see THIRD_PARTY_NOTICES.md.
 
 #include "core/memory.hpp"
 #include "core/platform.hpp"

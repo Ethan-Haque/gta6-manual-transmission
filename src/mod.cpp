@@ -1335,10 +1335,6 @@ void unfreeze(const FieldSpec& spec) {
     queue([spec] { std::erase_if(g_freezes, [&](const FreezeView& f) { return f.spec == spec; }); });
 }
 
-void write_once(const FieldSpec& spec, double value) {
-    queue([spec, value] { drivetrain::write(g_vehicle_object, spec, value); });
-}
-
 void assign_field(Field field, const FieldSpec& spec) {
     queue([field, spec] {
         layout_field(field) = spec;

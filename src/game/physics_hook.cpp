@@ -650,7 +650,6 @@ std::uintptr_t find_sound_state(const memory::Image& image) {
 
 bool installed() noexcept { return g_target != nullptr; }
 bool drive_input_installed() noexcept { return g_step_target != nullptr; }
-bool engine_sound_installed() noexcept { return g_sound_target != nullptr; }
 
 bool install(const memory::Image& image) {
     if (g_target) return true;

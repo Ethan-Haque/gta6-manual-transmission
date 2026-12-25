@@ -212,7 +212,7 @@ int main(int argc, char** argv) {
     ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(6, true));
     ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
-        menu_view::draw_hint("Press F4, or hold View and press Menu, to set up Manual Transmission.", 1.0f);
+        menu_view::draw_hint("Press F4, or hold View and press Y, to set up Manual Transmission.", 1.0f);
     });
 
     ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, [&] {
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
         menu_view::draw(m.view(c), animation);
     });
     const auto lesson = [&](float x, float y, bool keyboard, menu::Lesson::Car car) {
-        return [&states, x, y, keyboard, car]() mutable {
+        return [x, y, keyboard, car]() mutable {
             Config c = default_config();
             c.keyboard_active = keyboard;
             c.hud.x = x;
@@ -245,7 +245,9 @@ int main(int argc, char** argv) {
             const auto tip = l.update(0.1f, car, c);
             gauge::Animation animation;
             animation.shown = 1.0f;
-            gauge::draw(states[0], c, animation);
+            auto gauge_state = hud(car.gear, 0.17f, car.speed);
+            gauge_state.engagement = car.engagement;
+            gauge::draw(gauge_state, c, animation);
             menu_view::LessonAnimation a;
             a.shown = 1.0f;
             menu_view::draw_lesson(tip, gauge::place(c), a);

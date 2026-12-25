@@ -86,8 +86,6 @@ else()
     include(cmake/pengvin.cmake)
 endif()
 
-enable_testing()
-
 add_executable(mt_tests
     tests/test_main.cpp
     tests/gearbox_tests.cpp
