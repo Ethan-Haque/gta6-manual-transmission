@@ -89,6 +89,8 @@ The mod is a DLL (a shared library on Linux) that works the game's own drivetrai
   game's entity-component tables.
 - **Driving it**: hooks in the game's physics steps set the gear and how far the clutch is engaged. Where the game's engine model is too kind, the
   mod simulates the engine itself, such as when pulling away, stalling and on downshifts. Neutral is a forward gear with the clutch held open.
+- **Off means off**: with manual mode off on Windows, the mod takes its driving and mouse wheel hooks out of the game's code. Only what the menu
+  needs stays: the script update, the drawing, the controller, and one physics hook that tells when the game is paused.
 - **Drawing and input**: the gauge and menu are drawn into the game's frame with Dear ImGui (Direct3D 12 on Windows). The mod's buttons are taken
   out of what the game reads from the controller.
 - **Testing**: the gearbox, engine, input and menu logic has no game or system code in it and is unit tested. On Linux the real library is also

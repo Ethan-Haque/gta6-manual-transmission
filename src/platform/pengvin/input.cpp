@@ -74,6 +74,7 @@ Flicks g_flicks; // only touched by the thread that reads the mouse
 
 bool install() { return true; }
 bool uninstall() { return true; }
+bool set_enabled(bool) { return true; }
 
 void claim(std::uint16_t directions) noexcept {
     g_claimed.store(directions, std::memory_order_relaxed);

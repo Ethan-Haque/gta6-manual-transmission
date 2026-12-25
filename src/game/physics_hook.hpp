@@ -61,8 +61,13 @@ struct Engine {
 };
 
 // After natives::initialize (on Windows that starts MinHook). False if the code is not as expected; the mod
-// then works as it did without this hook. They are in with the next hooks::apply().
+// then works as it did without this hook. They are in with the next hooks::apply(), except those of set_driving().
 bool install(const memory::Image& image);
+// The hooks that only driving with manual mode needs, with the next hooks::apply(). The clutch hook stays in: it tells
+// when the game is paused, and changes nothing without set_control().
+bool set_driving(bool on);
+// After they could not be put in: the mod goes on as if the game's code had not been found.
+void drop_driving();
 // The names of the functions it would not find, empty if it knows them all. Changes nothing.
 std::string missing(const memory::Image& image);
 [[nodiscard]] bool installed() noexcept;

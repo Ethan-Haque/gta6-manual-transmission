@@ -29,6 +29,7 @@ The default is 4, everything:
 
 - The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
 - `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.
+- With manual mode off the mod's hooks stay in the game's code and do nothing. On Windows most of them are taken out.
 - If the mod crashes it stays off until the game restarts, and the car goes back to the automatic gearbox.
 - On another build of the game, or if another mod has changed the same code, it does not load and says why in both logs.
 

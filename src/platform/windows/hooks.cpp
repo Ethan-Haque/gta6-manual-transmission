@@ -23,6 +23,8 @@ bool apply() {
     return status == MH_OK;
 }
 
+bool switchable() noexcept { return true; }
+
 bool disable(void* hook) {
     if (!hook) return true;
     const auto status = MH_DisableHook(hook);

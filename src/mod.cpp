@@ -6,6 +6,7 @@
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
 #include "game/game_state.hpp"
+#include "game/hook_switch.hpp"
 #include "game/hooks.hpp"
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
@@ -65,6 +66,7 @@ re::Scanner g_scanner;
 re::Snapshot g_last_snapshot;
 std::vector<FreezeView> g_freezes;
 bool g_manual_enabled{};
+hooks::Switch g_driving_hooks, g_wheel_hook;
 bool g_phone{};             // the phone is out: the buttons are its own
 bool g_stopping{};          // the car was handed back for unloading: do nothing more
 Guid g_vehicle{};
@@ -940,6 +942,20 @@ void update_menu(const menu::Input& input, float dt, bool allowed) {
     if (g_save_in >= 0.0f && ((g_save_in -= dt) <= 0.0f || (was_open && !g_menu.is_open()))) save_config();
 }
 
+// With manual mode off the game gets its own code back, except for what the menu needs. The wheel hook also serves the
+// menu: to bind the wheel, and to know the button presses that a runner makes of it.
+void switch_hooks(float dt) {
+    if (!hooks::switchable()) return;
+    const auto driving = g_driving_hooks.update(g_manual_enabled, dt);
+    const auto wheel = g_wheel_hook.update(g_manual_enabled || g_menu.is_open(), dt);
+    if (!driving && !wheel) return;
+    bool ok = !driving || physics_hook::set_driving(*driving);
+    ok = (!wheel || wheel::set_enabled(*wheel)) && ok;
+    ok = hooks::apply() && ok;
+    if (driving) mtlog::writef("Driving hooks %s%s.", *driving ? "in" : "out", ok ? "" : ": failed");
+    if (!ok && driving && *driving) physics_hook::drop_driving();
+}
+
 // Told once, the first time the player sits in a car.
 std::string menu_hint(float dt, bool is_driver) {
     if (g_config.menu_hint_shown || !is_driver) return {};
@@ -1143,6 +1159,7 @@ void tick() {
         config_changed();
         notify(g_manual_enabled ? "Manual transmission ON" : "Manual transmission OFF");
     }
+    switch_hooks(dt);
 
     if (!pad_hook::installed())
         pad_hook::install(g_image_base, g_config.game.gameinput_getter_rva, g_config.game.gameinput_global_rva);
@@ -1476,6 +1493,9 @@ bool install(const memory::Image& image) {
     if (!natives::initialize(image, &tick)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
     if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
+    g_driving_hooks = g_wheel_hook = hooks::Switch(g_manual_enabled);
+    physics_hook::set_driving(g_manual_enabled);
+    wheel::set_enabled(g_manual_enabled);
     if (!hooks::apply()) return false; // the tick runs from here on
     mtlog::write("Ready. The menu opens in the game.");
     return true;

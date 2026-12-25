@@ -28,6 +28,7 @@ void* install(const char* name, std::uintptr_t address, std::type_identity_t<F> 
 bool queue(void* hook, bool on);
 // All that is queued in one go: MinHook stops every thread of the game each time.
 bool apply();
+[[nodiscard]] bool switchable() noexcept; // whether the two do anything
 
 // First disable, then wait until no thread is inside, then remove. Null is fine.
 bool disable(void* hook);

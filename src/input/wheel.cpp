@@ -71,7 +71,12 @@ bool install() {
         reinterpret_cast<void**>(&g_original), &target);
     if (status == MH_OK) g_target = target;
     mtlog::writef("Mouse wheel hook: %s.", status == MH_OK ? "ready" : MH_StatusToString(status));
-    return status == MH_OK && hooks::queue(g_target, true);
+    return status == MH_OK;
+}
+
+bool set_enabled(bool on) {
+    if (!on) claim(0);
+    return hooks::queue(g_target, on);
 }
 
 bool uninstall() {

@@ -84,6 +84,7 @@ src/trans/rumble.hpp       what the controller's motors tell
 
 src/game/natives.*         native calls by hash + per-frame game-thread hook
 src/game/hooks.hpp         puts hooks into the game's code and takes them out, all at once
+src/game/hook_switch.hpp   when to do that as manual mode goes on and off (pure)
 src/game/physics_hook.*    the game's clutch, engine and wheels, hooked in its physics steps
 src/game/pad_hook.*        the controller as the game reads it
 src/game/entity.*          vehicle resolver and ECS component lookup

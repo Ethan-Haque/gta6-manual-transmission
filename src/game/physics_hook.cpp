@@ -659,6 +659,9 @@ std::uintptr_t find_sound_state(const memory::Image& image) {
     return address;
 }
 
+// All but the clutch, whose steps also tell when the game is paused.
+void** const kDrivingHooks[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target};
+
 } // namespace
 
 bool installed() noexcept { return g_target != nullptr; }
@@ -682,9 +685,19 @@ bool install(const memory::Image& image) {
     g_match_target = hooks::install("Rev match", memory::find_unique(image, kMatchSpeedPattern), &match_speed_hook, &g_match_original);
     g_sound_target = hooks::install("Engine sound", find_sound_state(image), &sound_state_hook, &g_sound_original);
     mtlog::writef("The clutch code is at RVA 0x%llX.", static_cast<unsigned long long>(address - image.base));
-    for (void* const hook : {g_target, g_gear_target, g_step_target, g_brake_target, g_engine_target, g_match_target, g_sound_target})
-        if (!hooks::queue(hook, true)) return false;
-    return true;
+    return hooks::queue(g_target, true);
+}
+
+bool set_driving(bool on) {
+    bool ok = true;
+    for (void** const hook : kDrivingHooks) ok = hooks::queue(*hook, on) && ok;
+    if (!on) g_resting.store(0, std::memory_order_relaxed); // the engine step cannot take it back any more
+    return ok;
+}
+
+void drop_driving() {
+    // The code of a hook stays until the mod is unloaded: a physics thread may be inside.
+    for (void** const hook : kDrivingHooks) if (hooks::disable(*hook)) *hook = nullptr;
 }
 
 std::string missing(const memory::Image& image) {
