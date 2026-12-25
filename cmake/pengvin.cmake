@@ -20,6 +20,7 @@ set(MT_PACKAGE gta6-manual-transmission)
 install(TARGETS gta6_mt LIBRARY DESTINATION ${MT_PACKAGE})
 install(FILES cmake/mod.toml README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${MT_PACKAGE})
 install(DIRECTORY assets/fonts/ DESTINATION ${MT_PACKAGE}/fonts)
+install(DIRECTORY docs DESTINATION ${MT_PACKAGE})
 
 # Loads the real library into a make-believe PengVIn with a make-believe game. Each case is a process of its own,
 # since the library, as in PengVIn, starts only once.

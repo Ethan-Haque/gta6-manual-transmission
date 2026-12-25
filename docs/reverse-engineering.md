@@ -1,9 +1,21 @@
-# Mapping the drivetrain fields
+# Reverse engineering
+
+How the mod finds the game's gearbox, and what is known about the engine, clutch and wheels of Scarlett 1.0.2.1. Addresses such as
+`0x519D530` are relative to the game image.
+
+**Finding the fields**: [auto-map](#easiest-auto-map) · [the scanner](#how-the-scanner-works) ·
+[after an update](#after-a-game-or-runner-update) · [known fields](#share-what-you-find)
+
+**Findings**: [clutch](#clutch) · [wheels](#wheels) · [standing still](#standing-still) · [engine](#engine) ·
+[pulling away](#pulling-away-and-idle) · [rev matching](#the-games-rev-matching) · [sound](#engine-sound) · [trucks](#trucks) ·
+[controller](#controller) · [other runners](#other-runners) · [menus](#menus) · [natives](#natives-and-the-loading-screen)
+
+## Mapping the drivetrain fields
 
 The mod shifts gears by writing the game's own gearbox fields every frame. The fields for Scarlett
 1.0.2.1 are built in, so players need none of this. After a game update they may have moved: set
 `developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer**, or hold View
-and press Y on a controller, in a car. What you find is saved to `mt.ini`. Without the **gear** field
+and press Menu on a controller, in a car. What you find is saved to `mt.ini`. Without the **gear** field
 manual mode does nothing and the gauge says `NOT SET UP`.
 
 Everything here happens in game, with the DLL injected. Use a normal road car (not a bike)
@@ -105,6 +117,8 @@ Please record mapped fields (and the build) here so others don't have to scan:
 |---|---|---|---|---|---|---|
 | Scarlett 1.0.2.1 | `c16+0xE0:u8` | `c16+0xDC:u8` | see below | see below | — | 0 (default, unverified) |
 
+## Clutch
+
 Older versions of this table gave `c16+0x70` as the rpm. It is the clutch's target engagement
 (`c16+0x64` raw, `c16+0x68` smoothed). The physics steps rewrite all three, so the mod sets them, and
 reads the real engine speed, in hooks (`src/game/physics_hook.cpp`).
@@ -113,7 +127,9 @@ While it slips (byte `c16+0x7C`), the clutch passes the smoothed engagement x a 
 engine's peak torque (`c16+0x78`). Measured on one car: 305 Nm at full engagement, for a peak of 386 Nm. At
 full throttle it therefore never catches, so the mod sets an engagement of up to 2.5 while it slips.
 
-Wheels: the physics step keeps each wheel's state at vehicle simulation `+0x1270 + 8 x i` (`+0x14` rotation in
+## Wheels
+
+The physics step keeps each wheel's state at vehicle simulation `+0x1270 + 8 x i` (`+0x14` rotation in
 rad/s, kept for the next step, `+0x18` the one before it). The game draws a driven wheel from
 that rotation, but one that is not driven from the car's speed (`0x518DA30`), so only a driven wheel can
 visibly stand still.
@@ -128,6 +144,8 @@ on gentle slopes at a steady speed (0.055 m/s on 0.7 %, 0.24 m/s on 6.4 %). Once
 0.05 m/s. So the mod sets a wheel that lags behind to the road's speed, in the engine step, which runs after the wheels are done,
 and holds a car that stands on less than 5 % (`src/trans/parking.hpp`).
 
+## Standing still
+
 A standing car creeps while its body is awake in the physics, on locked wheels and with next to no velocity: 80 mm/s, recorded in a truck.
 Each frame moved it by 1.760 or 2.184 mm, which fits whole float steps of 0.49 mm (a coordinate of 4 to 8 km), so the game's own rounding is
 the likely cause. Asleep it does not move. Two things wake it: any pedal the game gets, also when the simulation gets only 0.001 of it (the
@@ -140,6 +158,8 @@ list) and `false`. Recorded over five stops: its speed is 0 in the next frame an
 `true` it pulls away within 0.15 s.
 Recordings have the position (`pos_x` to `pos_z`, at `e+0x70` in 1.0.2.1, found by the forward vector) and the throttle the simulation gets
 (`sim_throttle`).
+
+## Clutch and wheels off the gas
 
 The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide
 it asked for 1374 rpm while the wheels turned at 6784. The mod uses the faster of the two, which is also `wheel_rpm`
@@ -157,6 +177,8 @@ much; clear, only too much torque sets it. To hold the wheels (in a slide, or lo
 After `SET_VEHICLE_ENGINE_ON` the engine stands at 0 rpm while the starter turns it, for about 0.4 s in one recording. A
 clutch at full engagement locks the driven wheels in that time, so the mod only lets it drag then.
 
+## Engine
+
 The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is at `+0x2A8`):
 
 | Offset | Value |
@@ -169,6 +191,8 @@ The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is 
 The clutch can carry a torque proportional to its smoothed engagement (`0x5199BB0`), which beats the
 engine from about half engagement.
 
+## Pulling away and idle
+
 Below idle road speed the engine step holds the engine at idle whatever the clutch takes from it. In first,
 one car's clutch passed 3680 Nm to the wheels at any throttle, while the engine made 22 to 258 Nm: the car
 drove off by itself. So the mod simulates the engine then (`src/trans/launch.hpp`), sets the engagement that
@@ -179,6 +203,8 @@ As the wheels come down to idle with the clutch closed, that clutch passes all i
 on an 18 % hill), which throws the car back above idle: it climbed on for ever. So without Launch Assist the simulated engine
 takes over at 1.05 x idle off the gas, and hands back at 1.1.
 
+## The game's rev matching
+
 While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step
 (`0x519B420`) hands the wheels' speed to the engine throttle function (`0x519CB10`) as a target. That
 works the throttle whatever the pedal does: a built-in rev match, blips included. The target comes from
@@ -187,6 +213,8 @@ works the throttle whatever the pedal does: a built-in rev match, blips included
 With the clutch open the game gives the engine only 0.2 to 0.3 throttle at full pedal, and selecting a
 lower gear raises its speed by 200 to 300 rpm. The mod therefore sets the speed (`+0x34`) itself then.
 
+## Engine sound
+
 The engine sound does not read the engine's throttle or torque, nor `c18+0x128`: raising them was not
 audible. `0x83E8E0` collects its inputs into a struct: `+0x00` revs (0 idle, 1 maximum), `+0x08` and
 `+0x0C` throttle (from component 12), `+0x10` maximum torque, `+0x14` brake, `+0x18` gear count,
@@ -194,7 +222,9 @@ audible. `0x83E8E0` collects its inputs into a struct: `+0x00` revs (0 idle, 1 m
 The sound then smooths revs and throttle; setting bit 1 of `+0x3AC` and `+0x3C0` in the sound object skips
 that once, as the game does itself in places.
 
-Notes for 1.0.2.1: auto-map found these in 80 s (gear score 0.80, 38 changes, top gear 6 seen).
+## Notes on the mapping
+
+In 1.0.2.1 auto-map found these in 80 s (gear score 0.80, 38 changes, top gear 6 seen).
 Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 writes to their
 low byte work the same. `GET_PED_IN_VEHICLE_SEAT` returns no ped for any seat in this build,
 so the mod treats the player in a car as its driver.

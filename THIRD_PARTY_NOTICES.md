@@ -1,7 +1,7 @@
 # Third-party notices
 
 ## GTA6Master — MIT
-https://github.com/dliedke/gta6master-vodka
+https://github.com/oakboat/gta6master (a copy; the original, github.com/dliedke/gta6master-vodka, is no longer online)
 
 Adapted: the native call context and `invoke` template, the stub-hash native resolver and the
 script-update hook pattern (`src/game/natives.*`); the fault guard (`src/core/fault_guard.*`);
@@ -36,7 +36,7 @@ SOFTWARE.
 https://github.com/letilav0/VISE
 
 Used as a reference, no code copied: the hashes and signatures of `IS_SCREEN_FADED_OUT` and
-`IS_PLAYER_DEAD` in `src/config.hpp`.
+`IS_PLAYER_DEAD`, and the hashes and names of `SET_ENTITY_DYNAMIC` and the three phone natives, in `src/config.hpp`.
 
 ## MinHook — BSD 2-Clause
 https://github.com/TsudaKageyu/minhook (fetched at build time)

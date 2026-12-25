@@ -78,3 +78,4 @@ add_custom_target(reload
 
 install(TARGETS gta6_mt mt-inject RUNTIME DESTINATION .)
 install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
+install(DIRECTORY docs DESTINATION .)
