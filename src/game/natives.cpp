@@ -2,6 +2,7 @@
 
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
+#include "game/hooks.hpp"
 
 #include <Windows.h>
 #include <MinHook.h>
@@ -148,20 +149,14 @@ bool initialize(const memory::Image& image, TickCallback tick) {
     g_original = reinterpret_cast<UpdateAll>(original);
     g_tick = tick;
     g_ready.store(true, std::memory_order_release);
-    if (MH_EnableHook(reinterpret_cast<void*>(g_update_all)) != MH_OK) {
-        g_ready.store(false);
-        MH_RemoveHook(reinterpret_cast<void*>(g_update_all));
-        mtlog::write("Could not enable the script update hook.");
-        return false;
-    }
-    mtlog::write("Script update hook installed.");
-    return true;
+    mtlog::write("Script update hook: ready.");
+    return hooks::queue(reinterpret_cast<void*>(g_update_all), true);
 }
 
 bool shutdown() {
     if (!g_update_all) return true;
     g_ready.store(false, std::memory_order_release);
-    if (MH_DisableHook(reinterpret_cast<void*>(g_update_all)) != MH_OK) {
+    if (!hooks::disable(reinterpret_cast<void*>(g_update_all))) {
         mtlog::write("Could not disable the script update hook; staying loaded.");
         return false;
     }

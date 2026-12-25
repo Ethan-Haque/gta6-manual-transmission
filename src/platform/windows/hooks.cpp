@@ -10,16 +10,24 @@ namespace hooks {
 void* install_raw(const char* name, std::uintptr_t address, void* detour, void** original) {
     if (!address) return nullptr;
     auto* const target = reinterpret_cast<void*>(address);
-    auto status = MH_CreateHook(target, detour, original);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-        if (status != MH_OK) MH_RemoveHook(target);
-    }
-    mtlog::writef("%s hook: %s.", name, status == MH_OK ? "installed" : MH_StatusToString(status));
+    const auto status = MH_CreateHook(target, detour, original);
+    mtlog::writef("%s hook: %s.", name, status == MH_OK ? "ready" : MH_StatusToString(status));
     return status == MH_OK ? target : nullptr;
 }
 
-bool disable(void* hook) { return !hook || MH_DisableHook(hook) == MH_OK; }
+bool queue(void* hook, bool on) { return !hook || (on ? MH_QueueEnableHook(hook) : MH_QueueDisableHook(hook)) == MH_OK; }
+
+bool apply() {
+    const auto status = MH_ApplyQueued();
+    if (status != MH_OK) mtlog::writef("Could not change the hooks: %s.", MH_StatusToString(status));
+    return status == MH_OK;
+}
+
+bool disable(void* hook) {
+    if (!hook) return true;
+    const auto status = MH_DisableHook(hook);
+    return status == MH_OK || status == MH_ERROR_DISABLED;
+}
 
 void remove(void* hook) { if (hook) MH_RemoveHook(hook); }
 

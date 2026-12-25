@@ -61,7 +61,7 @@ struct Engine {
 };
 
 // After natives::initialize (on Windows that starts MinHook). False if the code is not as expected; the mod
-// then works as it did without this hook.
+// then works as it did without this hook. They are in with the next hooks::apply().
 bool install(const memory::Image& image);
 // The names of the functions it would not find, empty if it knows them all. Changes nothing.
 std::string missing(const memory::Image& image);

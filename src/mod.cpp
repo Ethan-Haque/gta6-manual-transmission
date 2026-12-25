@@ -6,6 +6,7 @@
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
 #include "game/game_state.hpp"
+#include "game/hooks.hpp"
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
@@ -1475,6 +1476,7 @@ bool install(const memory::Image& image) {
     if (!natives::initialize(image, &tick)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
     if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
+    if (!hooks::apply()) return false; // the tick runs from here on
     mtlog::write("Ready. The menu opens in the game.");
     return true;
 }

@@ -3,6 +3,7 @@
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "game/hooks.hpp"
 #include "hud/hdr.hpp"
 #include "hud/stretch.hpp"
 
@@ -339,7 +340,7 @@ bool install(const Callbacks& callbacks) {
     }
     g_installed = true;
     g_enabled = true;
-    if (MH_EnableHook(g_present_target) != MH_OK || MH_EnableHook(g_present1_target) != MH_OK) {
+    if (!hooks::queue(g_present_target, true) || !hooks::queue(g_present1_target, true) || !hooks::apply()) {
         mtlog::write("The Present hooks could not be enabled: no gauge or menu.");
         uninstall();
         return false;
@@ -351,11 +352,7 @@ bool install(const Callbacks& callbacks) {
 bool uninstall() {
     if (!g_installed) return true;
     g_enabled = false;
-    const auto off = [](void* target) {
-        const auto status = MH_DisableHook(target);
-        return status == MH_OK || status == MH_ERROR_DISABLED;
-    };
-    if (!off(g_present_target) || !off(g_present1_target)) {
+    if (!hooks::disable(g_present_target) || !hooks::disable(g_present1_target)) {
         mtlog::write("The Present hooks could not be disabled; staying loaded.");
         return false;
     }

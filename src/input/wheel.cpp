@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "game/game_state.hpp"
+#include "game/hooks.hpp"
 
 #include <Windows.h>
 
@@ -66,25 +67,21 @@ UINT WINAPI get_raw_input_data_hook(HRAWINPUT input, UINT command, LPVOID data, 
 bool install() {
     if (g_target) return true;
     void* target{};
-    auto status = MH_CreateHookApiEx(L"user32", "GetRawInputData", reinterpret_cast<void*>(&get_raw_input_data_hook),
+    const auto status = MH_CreateHookApiEx(L"user32", "GetRawInputData", reinterpret_cast<void*>(&get_raw_input_data_hook),
         reinterpret_cast<void**>(&g_original), &target);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-        if (status != MH_OK) MH_RemoveHook(target);
-    }
     if (status == MH_OK) g_target = target;
-    mtlog::writef("Mouse wheel hook: %s.", status == MH_OK ? "installed" : MH_StatusToString(status));
-    return status == MH_OK;
+    mtlog::writef("Mouse wheel hook: %s.", status == MH_OK ? "ready" : MH_StatusToString(status));
+    return status == MH_OK && hooks::queue(g_target, true);
 }
 
 bool uninstall() {
     claim(0);
     if (!g_target) return true;
-    if (MH_DisableHook(g_target) != MH_OK) return false;
+    if (!hooks::disable(g_target)) return false;
     for (int i = 0; i < 100 && g_in_flight.load(std::memory_order_acquire) != 0; ++i) Sleep(10);
     Sleep(50); // a thread may be just before or after the counter
     if (g_in_flight.load(std::memory_order_acquire) != 0) return false;
-    MH_RemoveHook(g_target);
+    hooks::remove(g_target);
     g_target = nullptr;
     return true;
 }

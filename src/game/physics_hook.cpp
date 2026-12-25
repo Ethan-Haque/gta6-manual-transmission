@@ -681,7 +681,9 @@ bool install(const memory::Image& image) {
     g_engine_target = hooks::install("Engine step", memory::find_unique(image, kStepEnginePattern), &step_engine_hook, &g_engine_original);
     g_match_target = hooks::install("Rev match", memory::find_unique(image, kMatchSpeedPattern), &match_speed_hook, &g_match_original);
     g_sound_target = hooks::install("Engine sound", find_sound_state(image), &sound_state_hook, &g_sound_original);
-    mtlog::writef("Clutch hook installed at RVA 0x%llX.", static_cast<unsigned long long>(address - image.base));
+    mtlog::writef("The clutch code is at RVA 0x%llX.", static_cast<unsigned long long>(address - image.base));
+    for (void* const hook : {g_target, g_gear_target, g_step_target, g_brake_target, g_engine_target, g_match_target, g_sound_target})
+        if (!hooks::queue(hook, true)) return false;
     return true;
 }
 
@@ -704,7 +706,9 @@ bool uninstall() {
     set_control({});
     if (!g_target) return true;
     void** const all[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target, &g_target};
-    for (void** const hook : all) {
+    for (void** const hook : all) hooks::queue(*hook, false);
+    hooks::apply();
+    for (void** const hook : all) { // those that did not go with the others
         if (hooks::disable(*hook)) continue;
         mtlog::write("Clutch hook: could not be disabled; staying loaded.");
         return false;

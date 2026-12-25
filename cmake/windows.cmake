@@ -39,6 +39,11 @@ target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)
 
+add_executable(hooks_tests tests/test_main.cpp tests/hooks_tests.cpp src/platform/windows/hooks.cpp)
+target_include_directories(hooks_tests PRIVATE src)
+target_link_libraries(hooks_tests PRIVATE minhook)
+add_test(NAME hooks_tests COMMAND hooks_tests)
+
 add_executable(mt-inject src/injector/main.cpp)
 target_include_directories(mt-inject PRIVATE src)
 

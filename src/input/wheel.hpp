@@ -42,7 +42,7 @@ constexpr std::uint16_t echo(std::uint64_t moved, std::uint64_t now) {
 }
 
 // The runners read the mouse with GetRawInputData. Hooking that shows the wheel to the mod and keeps it from
-// the runner, which would switch weapons. After MinHook is initialized.
+// the runner, which would switch weapons. After MinHook is initialized. In with the next hooks::apply().
 bool install();
 // False means a call may still be in flight: keep the DLL loaded.
 bool uninstall();
