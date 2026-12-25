@@ -39,22 +39,38 @@ It can run together with the [GTA6Master](https://github.com/oakboat/gta6master)
 
 ## Install
 
-On Linux, add this repository's link under **Mods > Browse > Sources** in PengVIn's launcher and press **Install**, see
-[PengVIn](docs/pengvin.md#install).
-On Windows:
+### Windows
 
-1. Download `gta6_mt.dll` from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page.
-2. Close the game and copy the file into the runner's `mods` folder. Make the folder if it is not there.
-3. Start the game. The runner loads the mod with every start.
+The mod is a single file:
 
-| Runner | Folder |
+1. Download [**gta6_mt.dll**](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest/download/gta6_mt.dll).
+2. Close the game and drop the file into your runner's `mods` folder. Make the folder if it is not there.
+3. Start the game and get in a car.
+
+| Runner | Where to drop it |
 |---|---|
-| LarpMoreBetter (LMB) | `mods` beside `larp-launcher.exe`, usually `%LOCALAPPDATA%\larp-more-better\mods`. Or drop the DLL on the launcher's window |
-| VODKA | `mods` beside `vodka.exe` |
-| VIctory Bogdy | `mods` beside `victory-amd.exe` |
-| LARP | `mods` beside its `bin` folder |
+| LarpMoreBetter (LMB) | On the window of its launcher, or in `mods` beside `larp-launcher.exe` |
+| VODKA | In its launcher **Mods > Folders > Open folder**, which is `mods` beside `vodka.exe` |
+| LARP (larp-amd) | `mods` beside its `bin` folder, usually `%LOCALAPPDATA%\CNF-Larp-AMD\mods` |
+| VIctory Bogdy | `mods` beside `victory-amd.exe`, usually `%LOCALAPPDATA%\VIctoryBogdy\mods` |
 
 To update, replace the file with the game closed. To remove the mod, delete it.
+
+### Linux (PengVIn)
+
+In the launcher, which then also offers the updates:
+
+1. Open **Mods > Browse > Sources**, paste `https://github.com/Ethan-Haque/gta6-manual-transmission`, press **Add**, then **Done**.
+2. Pick **GTA 6 Manual Transmission** and press **Install**.
+3. Start the game and get in a car.
+
+Or by hand:
+
+1. Download the `pengvin-linux` zip from the [newest release](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest) and unpack it.
+2. Close the game and drag the folder `gta6-manual-transmission` into your PengVIn mods folder, the one chosen in the launcher's **Mods** tab.
+3. Switch the mod on in the **Mods** tab and start the game.
+
+Use one way or the other, not both. More in [PengVIn](docs/pengvin.md#install).
 
 ## Drive
 
