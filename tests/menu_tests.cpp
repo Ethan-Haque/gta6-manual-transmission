@@ -25,7 +25,9 @@ Menu opened(Config& c) {
     return m;
 }
 
-Input combo() { Input i; i.pad = kRb | menu::kDown; i.open_combo = kRb | menu::kDown; return i; }
+constexpr std::uint16_t kView = 0x0020, kStart = 0x0010;
+Input combo() { Input i; i.pad = kView | kStart; i.open_combo = i.pad; i.layer = kView; return i; }
+Input own_combo() { Input i; i.pad = kRb | menu::kDown; i.open_combo = i.pad; i.layer = kView; return i; } // set in mt.ini
 
 } // namespace
 
@@ -67,13 +69,26 @@ TEST(menu_does_not_open_and_closes_in_the_pause_menu) {
 TEST(menu_combo_must_be_held_and_does_not_move_the_cursor) {
     Config c = default_config();
     Menu m;
-    m.update(combo(), kFrame, true, c);
+    m.update(own_combo(), kFrame, true, c);
     CHECK(!m.is_open());
-    CHECK(m.captured() & menu::kDown); // the game never sees the combo
-    for (int i = 0; i < 90; ++i) m.update(combo(), kFrame, true, c);
+    CHECK(m.captured() & menu::kDown);
+    for (int i = 0; i < 90; ++i) m.update(own_combo(), kFrame, true, c);
     CHECK(m.is_open());                // and it does not close again while held
     CHECK_EQ(m.view(c).cursor, 0);
     CHECK(m.view(c).pad);
+}
+
+TEST(menu_opens_at_once_with_view) {
+    Config c = default_config();
+    Menu m;
+    for (int i = 0; i < 90; ++i) {
+        m.update(combo(), kFrame, true, c);
+        CHECK(m.is_open());
+    }
+    CHECK(m.view(c).pad);
+    m.update({}, kFrame, true, c);
+    m.update(combo(), kFrame, true, c);
+    CHECK(!m.is_open());
 }
 
 TEST(menu_pages_open_and_go_back) {
@@ -173,7 +188,7 @@ using Kind = menu::DevAction::Kind;
 
 Config dev_config() { Config c = default_config(); c.developer_tools = true; return c; }
 
-Input dev_combo() { Input i; i.pad = kRb | menu::kUp; i.open_dev_combo = kRb | menu::kUp; return i; }
+Input dev_combo() { Input i; i.pad = kView | menu::kY; i.open_dev_combo = i.pad; i.layer = kView; return i; }
 
 Menu::Result tap(Menu& m, Config& c, const mod::DebugState& s, bool Input::*held) {
     const auto r = m.update(key(held), kFrame, true, c, s);
@@ -233,8 +248,8 @@ TEST(menu_developer_combo_opens_its_page) {
     Config c = dev_config();
     Menu m;
     m.update(dev_combo(), kFrame, true, c);
-    CHECK(!m.is_open());
-    CHECK(m.captured() & menu::kUp);
+    CHECK(m.is_open());
+    CHECK(m.captured() & menu::kY);
     for (int i = 0; i < 90; ++i) m.update(dev_combo(), kFrame, true, c);
     CHECK(m.view(c).title == "Developer");
     CHECK_EQ(m.view(c).cursor, 0);
@@ -440,7 +455,7 @@ TEST(binding_prefers_the_key_over_the_button_made_of_it) {
 }
 
 TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
-    for (const char* name : {"BACKSPACE", "UP", "F4", "W", "PAD_RT", "PAD_START"}) {
+    for (const char* name : {"BACKSPACE", "UP", "F4", "W", "PAD_RT", "PAD_START", "PAD_BACK"}) {
         Config c = default_config();
         Menu m = on_controls(c, 0);
         tap(m, c, key(&Input::select));
@@ -457,6 +472,16 @@ TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
     CHECK(!m.listening());
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, false, c); // the pause menu
+    CHECK(!m.listening());
+}
+
+TEST(controls_tell_how_to_reach_the_games_buttons) {
+    Config c = default_config();
+    Menu m = on_controls(c, 0);
+    CHECK(m.view(c).rows.back().value == "Hold View");
+    tap(m, c, key(&Input::up));
+    CHECK(!tap(m, c, key(&Input::select)).changed);
+    CHECK(!tap(m, c, key(&Input::right)).changed);
     CHECK(!m.listening());
 }
 

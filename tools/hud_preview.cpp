@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
     ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(6, true));
     ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
-        menu_view::draw_hint("Press F4, or hold RB + D-pad down, to set up Manual Transmission.", 1.0f);
+        menu_view::draw_hint("Press F4, or hold View and press Menu, to set up Manual Transmission.", 1.0f);
     });
 
     // The developer pages: the rows to open on the way there, then how far to move down.

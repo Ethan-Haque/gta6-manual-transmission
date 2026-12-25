@@ -251,10 +251,9 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     const auto original = g_original.load(std::memory_order_acquire);
     const bool result = original && original(reading, state);
     if (result && state) {
-        g_raw_buttons.store(input::to_xinput(state->buttons), std::memory_order_relaxed);
+        const auto pressed = input::to_xinput(state->buttons);
         g_raw_left.store(clean(state->left_trigger), std::memory_order_relaxed);
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
-        g_raw_tick.store(GetTickCount64(), std::memory_order_release);
 
         // The tick stands still, as while loading: the motors must not go on.
         if (g_rumbling.load(std::memory_order_relaxed) &&
@@ -265,6 +264,9 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         g_seen_raw.fetch_or(state->buttons, std::memory_order_relaxed);
         input::Pad pad{state->buttons, state->left_trigger, state->right_trigger};
         const auto routed = g_router.apply(pad, {GetTickCount64(), paused, &held_keys, &wheel::claimed_echo_buttons});
+        // After the router: the tick must not see a press before it is known whose it is.
+        g_raw_buttons.store(pressed, std::memory_order_release);
+        g_raw_tick.store(GetTickCount64(), std::memory_order_release);
         state->buttons = pad.buttons;
         state->left_trigger = pad.left;
         state->right_trigger = pad.right;
@@ -351,6 +353,7 @@ bool uninstall() {
     set_routing(false, {}, {});
     set_override(false, 0.0f);
     set_captured(0);
+    set_layer({});
     if (!g_slot) return true;
     stop_counting();
     set_rumble(0.0f, 0.0f);
@@ -389,7 +392,8 @@ RawPad latest() noexcept {
     RawPad pad;
     pad.present = g_slot && GetTickCount64() - g_raw_tick.load(std::memory_order_acquire) < 1000;
     if (!pad.present) return pad;
-    pad.buttons = g_raw_buttons.load(std::memory_order_relaxed);
+    pad.buttons = g_raw_buttons.load(std::memory_order_acquire);
+    pad.layered = g_router.layered();
     pad.left_trigger = g_raw_left.load(std::memory_order_relaxed);
     pad.right_trigger = g_raw_right.load(std::memory_order_relaxed);
     return pad;
@@ -427,6 +431,8 @@ void log_buttons() noexcept {
 }
 
 void set_captured(std::uint16_t xinput_buttons) noexcept { g_router.set_captured(xinput_buttons); }
+
+void set_layer(const input::ViewLayer::Setup& setup) noexcept { g_router.set_layer(setup); }
 
 void set_override(bool active, float throttle) noexcept { g_router.set_override(active, throttle); }
 

@@ -108,6 +108,7 @@ bool uninstall() {
     set_routing(false, {}, {});
     set_override(false, 0.0f);
     set_captured(0);
+    set_layer({});
     set_rumble(0.0f, 0.0f);
     return true;
 }
@@ -117,7 +118,8 @@ RawPad latest() noexcept {
     const bool read = platform::now_ms() - g_read_at.load(std::memory_order_acquire) < 1000;
     pad.present = installed() && (read || key_pedals()); // the keys are pedals as good as any
     if (!installed() || !read) return pad;
-    pad.buttons = g_buttons.load(std::memory_order_relaxed);
+    pad.buttons = g_buttons.load(std::memory_order_acquire);
+    pad.layered = g_router.layered();
     pad.left_trigger = g_left.load(std::memory_order_relaxed);
     pad.right_trigger = g_right.load(std::memory_order_relaxed);
     return pad;
@@ -153,6 +155,7 @@ void set_captured(std::uint16_t xinput_buttons) noexcept {
     pengvin::claim_menu_keys(xinput_buttons != 0);
 }
 
+void set_layer(const input::ViewLayer::Setup& setup) noexcept { g_router.set_layer(setup); }
 void set_override(bool active, float throttle) noexcept { g_router.set_override(active, throttle); }
 void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
 void set_keyboard(bool active) noexcept { g_keyboard.store(active, std::memory_order_relaxed); }
@@ -179,17 +182,18 @@ void on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept
     if (g_slot < 0 || used) g_slot = number;
     if (g_slot != number) return;
 
-    g_buttons.store(input::to_xinput(pad->buttons), std::memory_order_relaxed);
     g_left.store(clean(pad->left_trigger), std::memory_order_relaxed);
     g_right.store(clean(pad->right_trigger), std::memory_order_relaxed);
     const auto now = platform::now_ms();
-    g_read_at.store(now, std::memory_order_release);
 
     input::Pad routed{pad->buttons, pad->left_trigger, pad->right_trigger};
     const input::PadRouter::Moment moment{now, game_state::paused(), nullptr, nullptr};
     // While the player drives with the keys, the tick routes those; the resting pad must not overwrite them.
     if (key_pedals()) g_router.apply_buttons(routed, moment);
     else g_router.apply(routed, moment);
+    // After the router: the tick must not see a press before it is known whose it is.
+    g_buttons.store(input::to_xinput(pad->buttons), std::memory_order_release);
+    g_read_at.store(now, std::memory_order_release);
     pad->buttons = routed.buttons;
     pad->left_trigger = routed.left;
     pad->right_trigger = routed.right;

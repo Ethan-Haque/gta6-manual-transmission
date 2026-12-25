@@ -71,20 +71,31 @@ trans::Pedals PadRouter::route(trans::Pedals player, std::uint64_t now) noexcept
     return routed.game;
 }
 
-void PadRouter::hide_buttons(Pad& pad, const Moment& moment) noexcept {
+// Returns the buttons that are the game's now, whatever the mod does with them otherwise.
+std::uint16_t PadRouter::apply_layer(Pad& pad, const Moment& moment) noexcept {
+    const auto raw = to_xinput(pad.buttons);
+    const auto by_keys = moment.held_keys ? runner_keys::buttons(moment.held_keys()) : std::uint16_t{};
+    const auto out = layer_.update(raw, by_keys, {!moment.paused && layer_active_.load(std::memory_order_acquire),
+        layer_button_.load(std::memory_order_relaxed), layer_chords_.load(std::memory_order_relaxed)}, moment.now);
+    pad.buttons = (pad.buttons & ~to_gameinput(raw)) | to_gameinput(out.buttons);
+    return out.owned;
+}
+
+void PadRouter::hide_buttons(Pad& pad, const Moment& moment, std::uint16_t owned) noexcept {
     // The keys are read here, not in the tick: a press must not slip through between two frames.
     const auto held = moment.held_keys ? keys_.update(moment.held_keys(), moment.now) : 0u;
     const auto hidden = runner_keys::hidden(hidden_.load(std::memory_order_relaxed),
         own_keys_.load(std::memory_order_relaxed), held);
-    pad.buttons &= ~to_gameinput(static_cast<std::uint16_t>(hidden | blocked_.load(std::memory_order_relaxed) |
+    pad.buttons &= ~to_gameinput(static_cast<std::uint16_t>(((hidden | blocked_.load(std::memory_order_relaxed)) & ~owned) |
         (moment.echo_buttons ? moment.echo_buttons() : 0)));
 }
 
 PadRouter::Result PadRouter::apply_buttons(Pad& pad, const Moment& moment) noexcept {
+    const auto owned = apply_layer(pad, moment);
     if (moment.paused) return Result::Paused;
     pad.buttons &= ~captured_.load(std::memory_order_relaxed);
     if (override_.load(std::memory_order_acquire) || !routing()) return Result::Unrouted;
-    hide_buttons(pad, moment);
+    hide_buttons(pad, moment, owned);
     return Result::Routed;
 }
 
@@ -128,6 +139,12 @@ void PadRouter::set_routing(bool active, const trans::PedalContext& context, con
 
 void PadRouter::set_captured(std::uint16_t xinput_buttons) noexcept {
     captured_.store(to_gameinput(xinput_buttons), std::memory_order_relaxed);
+}
+
+void PadRouter::set_layer(const ViewLayer::Setup& setup) noexcept {
+    layer_button_.store(setup.button, std::memory_order_relaxed);
+    layer_chords_.store(setup.chords, std::memory_order_relaxed);
+    layer_active_.store(setup.active, std::memory_order_release);
 }
 
 void PadRouter::set_override(bool active, float throttle) noexcept {

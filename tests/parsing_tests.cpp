@@ -105,6 +105,7 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(back.bindings.open_menu == c.bindings.open_menu);
     CHECK(back.bindings.open_menu_pad == c.bindings.open_menu_pad);
     CHECK(back.bindings.open_dev_pad == c.bindings.open_dev_pad);
+    CHECK(back.bindings.game_buttons == c.bindings.game_buttons);
 }
 
 TEST(settings_from_before_the_menu_are_moved_over) {
@@ -145,6 +146,21 @@ TEST(untouched_old_keys_become_the_new_ones) {
     again.bindings = own;
     again.bindings.gears = {};
     CHECK(keys::format_list(parse_config(serialize_config(again)).bindings.clutch) == "Z, PAD_LB");
+}
+
+TEST(combos_that_opened_the_phone_are_replaced) {
+    const std::string third = "[controls]\nlayout = 3\nshift_up = E, PAD_B\nopen_menu = F4\nopen_menu_pad = PAD_RB, PAD_DOWN\n";
+    const auto now = default_config().bindings;
+    const auto moved = parse_config(third + "open_dev_pad = PAD_RB, PAD_UP\n").bindings;
+    CHECK(moved.open_menu_pad == now.open_menu_pad && moved.open_dev_pad == now.open_dev_pad);
+    CHECK(moved.game_buttons == now.game_buttons && !now.game_buttons.empty());
+    CHECK(keys::format_list(moved.shift_up) == "E, PAD_B");  // its driving keys are not old ones
+    CHECK(moved.shift_down == now.shift_down);
+    const auto own = parse_config(third + "open_dev_pad = PAD_LS, PAD_RS\n").bindings;
+    CHECK(keys::format_list(own.open_dev_pad) == "PAD_LS, PAD_RS");
+    CHECK(keys::format_list(parse_config("[controls]\nlayout = 4\nopen_menu_pad = PAD_RB, PAD_DOWN\n").bindings.open_menu_pad) ==
+        "PAD_RB, PAD_DOWN"); // by choice
+    CHECK(parse_config("[controls]\nlayout = 4\ngame_buttons = \n").bindings.game_buttons.empty());
 }
 
 TEST(a_cleared_field_stays_cleared) {

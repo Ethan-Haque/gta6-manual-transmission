@@ -95,6 +95,12 @@ const std::vector<Binding>& all() {
     return list;
 }
 
+std::uint16_t pad_buttons(const std::vector<Binding>& bindings) {
+    std::uint16_t mask{};
+    for (const auto& b : bindings) if (b.kind == Kind::PadButton) mask |= b.code;
+    return mask;
+}
+
 std::string format_list(const std::vector<Binding>& bindings) {
     std::string out;
     for (const auto& binding : bindings) {

@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "input/runner_keys.hpp"
+#include "input/view_layer.hpp"
 
 // What the game gets of a controller while the mod works: the pedals go through the manual gearbox, the mod's own
 // buttons are left out. The tick sets it up; the thread that reads the pad uses it. Knows nothing of where the pad
@@ -51,9 +52,12 @@ public:
     // --- the tick ---
     void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept;
     void set_captured(std::uint16_t xinput_buttons) noexcept;
+    void set_layer(const ViewLayer::Setup& setup) noexcept;
     void set_override(bool active, float throttle) noexcept;
     void set_key_throttle(bool held) noexcept { key_throttle_.store(held, std::memory_order_relaxed); }
 
+    // Buttons pressed while the layer was held: not for driving.
+    [[nodiscard]] std::uint16_t layered() const noexcept { return layer_.layered(); }
     [[nodiscard]] bool routing() const noexcept { return routing_.load(std::memory_order_acquire); }
     [[nodiscard]] float player_throttle() const noexcept { return player_throttle_.load(std::memory_order_relaxed); }
     [[nodiscard]] float player_brake() const noexcept { return player_brake_.load(std::memory_order_relaxed); }
@@ -62,7 +66,8 @@ public:
 
 private:
     float ease_throttle(float pressed, std::uint64_t now) noexcept;
-    void hide_buttons(Pad& pad, const Moment& moment) noexcept;
+    std::uint16_t apply_layer(Pad& pad, const Moment& moment) noexcept;
+    void hide_buttons(Pad& pad, const Moment& moment, std::uint16_t owned) noexcept;
 
     std::atomic<bool> routing_{};
     std::atomic<int> gear_{};
@@ -71,6 +76,9 @@ private:
     std::atomic<std::uint16_t> hidden_{}, blocked_{}; // XInput masks
     std::atomic<std::uint32_t> own_keys_{};
     runner_keys::Linger keys_;
+    ViewLayer layer_;
+    std::atomic<bool> layer_active_{};
+    std::atomic<std::uint16_t> layer_button_{}, layer_chords_{};
     std::atomic<std::uint32_t> captured_{};
     std::atomic<bool> hide_left_{}, hide_right_{};
     std::atomic<bool> handbrake_{};

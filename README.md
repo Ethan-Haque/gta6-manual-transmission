@@ -49,7 +49,7 @@ For the Linux version see [PengVIn](#pengvin-linux).
    folder of VODKA, LARP and VIctory Bogdy, whichever it finds, and the runner loads it with the game. By hand: copy
    `gta6_mt.dll` into the `mods` folder beside `vodka.exe` or `victory-amd.exe`; for LARP, the one beside its `bin` folder.
    With LMB, start the game and run `mt-inject`.
-2. Get in a car and press **F4**, or hold **RB + D-pad down** on a controller.
+2. Get in a car and press **F4**, or hold **View** and press **Menu** on a controller.
 3. Set **Manual Transmission** to On. It stays on until you turn it off.
 
 The menu also has the clutch, stalling, driving feel and gauge settings. Changes work at once and
@@ -85,9 +85,15 @@ Not tested: HDR and NVIDIA DLSS frame generation.
 | Shift up | Wheel up or E | B |
 | Shift down | Wheel down or Q | X |
 | Neutral | Z | — |
-| Start engine | X | D-pad right |
-| Open the menu | F4 | RB + D-pad down (hold) |
-| Developer pages (`developer_tools` only) | `toggle_panel`, empty | RB + D-pad up (hold) |
+| Start engine (when it has stalled) | X | D-pad right |
+| The game's own buttons | — | hold View |
+| Open the menu | F4 | View + Menu (in a car) |
+| Developer pages (`developer_tools` only) | `toggle_panel`, empty | View + Y (in a car) |
+
+In a car, hold **View** and the other buttons are the game's own: LB opens the weapon chooser, B works the headlights, X the
+door. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it.
+On foot and with the phone out View is only the game's. `game_buttons` in `mt.ini` picks another button; leave it empty to turn this off.
+While the engine runs, D-pad right is the game's too.
 
 Change them in the menu under **Controls**, or in `[controls]` in `mt.ini`. **Gear Keys** there gives each gear its own key or
 button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers are not supported. `toggle_mod` can hold a key that switches manual mode directly; it is
@@ -185,7 +191,7 @@ cmake --install build --prefix dist
    off there.
 2. Start the game and get in a car. `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder;
    PengVIn's own log of the mod is `.pengvin/logs/gta6-manual-transmission.log`.
-3. Open the menu with **F4** or **RB + D-pad down** and set **Manual Transmission** to On.
+3. Open the menu with **F4** or **View + Menu** and set **Manual Transmission** to On.
 
 If something goes wrong, for example after an update of PengVIn, set `stage` under `[pengvin]` in `mt.ini` lower to find the part
 that does it, and restart the game. The default is 4, everything:

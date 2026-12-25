@@ -16,6 +16,7 @@ namespace pad_hook {
 // What the player pressed, before any change. Button bits are XINPUT_GAMEPAD_* masks.
 struct RawPad {
     std::uint16_t buttons{};
+    std::uint16_t layered{}; // of these, pressed while View was held: not for driving
     float left_trigger{};
     float right_trigger{};
     bool present{};       // the game read a pad within the last second
@@ -41,6 +42,8 @@ void set_routing(bool active, const trans::PedalContext& context, const Hidden& 
 void log_buttons() noexcept;
 // Buttons the in-game menu uses, also hidden from the game.
 void set_captured(std::uint16_t xinput_buttons) noexcept;
+// The button that gives the game its own buttons back while it is held, see input/view_layer.hpp.
+void set_layer(const input::ViewLayer::Setup& setup) noexcept;
 // Replaces the player's pedals while active (the engine test works the throttle itself).
 void set_override(bool active, float throttle) noexcept;
 // The throttle comes from a key: ease it in and out like a foot, so it can be modulated.

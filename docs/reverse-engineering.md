@@ -2,8 +2,8 @@
 
 The mod shifts gears by writing the game's own gearbox fields every frame. The fields for Scarlett
 1.0.2.1 are built in, so players need none of this. After a game update they may have moved: set
-`developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer**, or hold
-RB + D-pad up. What you find is saved to `mt.ini`. Without the **gear** field
+`developer_tools = true` in `mt.ini`, open the in-game menu and pick **Developer**, or hold View
+and press Y on a controller, in a car. What you find is saved to `mt.ini`. Without the **gear** field
 manual mode does nothing and the gauge says `NOT SET UP`.
 
 Everything here happens in game, with the DLL injected. Use a normal road car (not a bike)
@@ -209,6 +209,10 @@ VODKA reports the keyboard as pad buttons (its `bindings.ini`), and lets go of s
 car Shift and Tab become no button, E is D-pad right, Q RB, X X and R B. The game reads the pad with `GetGamepadState` only:
 in a recorded drive no other reading method was called, and a hidden LB never reached it. The mouse, wheel included, comes
 through `GetRawInputData`.
+
+A button must be hidden at the reading that brings its press. The menu's first combo, RB + D-pad up, was only hidden from the next
+tick on: the game saw it for about 20 ms, and the phone came out 30 ms later. `view_layer.hpp` therefore decides on the thread that
+reads the pad.
 
 ## Other runners
 

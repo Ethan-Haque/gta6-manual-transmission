@@ -66,11 +66,13 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     // Prefer the pad as the game reads it (GameInput via the runner: every controller type, and
     // what the player pressed before the mod changes it). Fall back to XInput.
     PadState pad{};
+    std::uint16_t layered{};
     if (config.use_controller && focused) {
         const auto raw = pad_hook::latest();
         if (raw.present) {
             pad.connected = true;
             pad.pad.buttons = raw.buttons;
+            layered = raw.layered;
             pad.pad.left = static_cast<std::uint8_t>(std::clamp(raw.left_trigger, 0.0f, 1.0f) * 255.0f);
             pad.pad.right = static_cast<std::uint8_t>(std::clamp(raw.right_trigger, 0.0f, 1.0f) * 255.0f);
         } else {
@@ -90,11 +92,13 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
         frame.menu.select = key_down(kReturn);
         frame.menu.back = key_down(kBack);
         if (pad.connected) frame.menu.pad = pad.pad.buttons;
-        for (const auto& b : config.bindings.open_menu_pad)
-            if (b.kind == keys::Kind::PadButton) frame.menu.open_combo |= b.code;
+        frame.menu.layer = keys::pad_buttons(config.bindings.game_buttons);
+        // V is View for the runner, and V with Esc must not open the menu.
+        if (platform::kKeysBecomeButtons)
+            frame.menu.pad &= static_cast<std::uint16_t>(~(frame.menu.layer & runner_keys::buttons(runner_keys::held_keys(key_down))));
+        frame.menu.open_combo = keys::pad_buttons(config.bindings.open_menu_pad);
         frame.menu.open_dev_key = digital_held(config.bindings.toggle_panel, pad, true);
-        for (const auto& b : config.bindings.open_dev_pad)
-            if (b.kind == keys::Kind::PadButton) frame.menu.open_dev_combo |= b.code;
+        frame.menu.open_dev_combo = keys::pad_buttons(config.bindings.open_dev_pad);
         if (listening)
             for (const auto& b : keys::all())
                 if (value({b}, pad, true, config.trigger_deadzone) >= 0.5f) frame.menu.held.push_back(b);
@@ -117,7 +121,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     } else {
         frame.keyboard = device_.update(false, false, platform::now_ms());
     }
-    pad.pad.buttons &= static_cast<std::uint16_t>(~captured);
+    pad.pad.buttons &= static_cast<std::uint16_t>(~(captured | layered));
     // What the runner made of the keyboard is not the controller: only the keys themselves count.
     if (focused && platform::kKeysBecomeButtons) {
         const auto keys = runner_keys::held_keys(key_down);

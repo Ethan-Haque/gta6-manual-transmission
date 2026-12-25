@@ -26,6 +26,8 @@ std::optional<Binding> parse_one(std::string_view name);
 std::vector<Binding> parse_list(std::string_view text, std::vector<std::string>* unknown = nullptr);
 // Every key and button that has a name.
 const std::vector<Binding>& all();
+// The pad buttons in it, as XINPUT_GAMEPAD_* masks.
+std::uint16_t pad_buttons(const std::vector<Binding>& bindings);
 std::string format_list(const std::vector<Binding>& bindings);
 
 } // namespace keys

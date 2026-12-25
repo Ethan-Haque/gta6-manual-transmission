@@ -82,7 +82,7 @@ bool has_old_layout(const Bindings& b, int layout) {
         b.clutch == first.clutch && b.engine_start == first.engine_start && b.gears == first.gears;
 }
 
-constexpr int kLayout = 3;
+constexpr int kLayout = 4, kDrivingLayout = 3; // the driving keys are those of 3
 
 bool g_native_keyboard{};
 
@@ -175,8 +175,9 @@ Config default_config() {
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
-    b.open_menu_pad = keys::parse_list("PAD_RB, PAD_DOWN");
-    b.open_dev_pad = keys::parse_list("PAD_RB, PAD_UP");
+    b.open_menu_pad = keys::parse_list("PAD_BACK, PAD_START");
+    b.open_dev_pad = keys::parse_list("PAD_BACK, PAD_Y");
+    b.game_buttons = keys::parse_list("PAD_BACK");
     return config;
 }
 
@@ -196,7 +197,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
-    if (layout < kLayout) set_old_layout(c.bindings, layout); // for what the file leaves out
+    if (layout < kDrivingLayout) set_old_layout(c.bindings, layout); // for what the file leaves out
     read_bindings(doc, "shift_up", c.bindings.shift_up, warnings);
     read_bindings(doc, "shift_down", c.bindings.shift_down, warnings);
     read_bindings(doc, "neutral", c.bindings.neutral, warnings);
@@ -204,7 +205,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "engine_start", c.bindings.engine_start, warnings);
     for (std::size_t i = 0; i < c.bindings.gears.size(); ++i)
         read_bindings(doc, gear_key(i).c_str(), c.bindings.gears[i], warnings);
-    if (layout < kLayout && has_old_layout(c.bindings, layout)) { // never changed: the new keys
+    if (layout < kDrivingLayout && has_old_layout(c.bindings, layout)) { // never changed: the new keys
         const auto now = default_config().bindings;
         c.bindings.shift_up = now.shift_up;
         c.bindings.shift_down = now.shift_down;
@@ -218,6 +219,12 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "open_menu", c.bindings.open_menu, warnings);
     read_bindings(doc, "open_menu_pad", c.bindings.open_menu_pad, warnings);
     read_bindings(doc, "open_dev_pad", c.bindings.open_dev_pad, warnings);
+    read_bindings(doc, "game_buttons", c.bindings.game_buttons, warnings);
+    if (layout < 4) { // the old combos opened the phone as well
+        const auto now = default_config().bindings;
+        if (c.bindings.open_menu_pad == keys::parse_list("PAD_RB, PAD_DOWN")) c.bindings.open_menu_pad = now.open_menu_pad;
+        if (c.bindings.open_dev_pad == keys::parse_list("PAD_RB, PAD_UP")) c.bindings.open_dev_pad = now.open_dev_pad;
+    }
     // Files from before the in-game menu hold the old default keys, which VODKA used itself.
     if (!doc.get("controls", "open_menu")) {
         if (c.bindings.toggle_mod == keys::parse_list("F9")) c.bindings.toggle_mod.clear();
@@ -393,7 +400,8 @@ std::string serialize_config(const Config& config) {
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
       << "open_menu = " << keys::format_list(b.open_menu) << "\n"
       << "open_menu_pad = " << keys::format_list(b.open_menu_pad) << " ; held together\n"
-      << "open_dev_pad = " << keys::format_list(b.open_dev_pad) << " ; held together, with developer_tools only\n\n";
+      << "open_dev_pad = " << keys::format_list(b.open_dev_pad) << " ; held together, with developer_tools only\n"
+      << "game_buttons = " << keys::format_list(b.game_buttons) << " ; in a car, the other buttons are the game's while this is held\n\n";
     o << "[gearbox]\n"
       << "default_top_gear = " << g.top_gear << "      ; used until drivetrain.top_gear is known\n"
       << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; a sequential box: no clutch, no stalling\n"

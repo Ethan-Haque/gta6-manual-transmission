@@ -81,6 +81,7 @@ std::string refusal(const Bindings& b, const keys::Binding& wanted) {
     static const auto menu_keys = keys::parse_list("UP, DOWN, LEFT, RIGHT, ENTER, PAD_START");
     if (contains(menu_keys, wanted) || (wanted.kind == keys::Kind::Key && (contains(b.open_menu, wanted) || contains(b.toggle_panel, wanted))))
         return readable(keys::format_list({wanted})) + " belongs to the menu.";
+    if (contains(b.game_buttons, wanted)) return readable(keys::format_list({wanted})) + " gives you the game's own buttons.";
     if (contains(b.throttle, wanted)) return readable(keys::format_list({wanted})) + " is the throttle.";
     return {};
 }
@@ -273,7 +274,7 @@ Page controls_page() {
     add_binding(page, "Shift Down", "Previous gear, then neutral and reverse.", [](Bindings& b) -> auto& { return b.shift_down; });
     add_binding(page, "Clutch", "Hold it while you shift, start or stop.", [](Bindings& b) -> auto& { return b.clutch; });
     add_binding(page, "Neutral", "Straight into neutral.", [](Bindings& b) -> auto& { return b.neutral; });
-    add_binding(page, "Start Engine", "With the clutch in, or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
+    add_binding(page, "Start Engine", "When it has stalled, with the clutch in or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
     page.items.push_back(link("Gear Keys", "A key or button for each gear, to skip the ones between.", kGears));
     page.items.push_back(slider("Rumble", "Feel the clutch bite, a struggling engine and missed shifts in the controller. 0 is off.",
         [](Config& c) -> float& { return c.rumble; }, 0.0f, 1.0f, 0.1f, "%.1f"));
@@ -285,6 +286,12 @@ Page controls_page() {
         for (std::size_t i = 0; i < to.size(); ++i) *to[i].list = *from[i].list;
     };
     page.items.push_back(std::move(reset));
+    Item own{"Weapons, Lights, Door", "In a car, the other buttons are the game's while you hold it, such as LB for the weapons."};
+    own.value = [](const Config& c) {
+        const auto& layer = c.bindings.game_buttons;
+        return layer.empty() ? std::string("Not set") : "Hold " + keys_text(layer);
+    };
+    page.items.push_back(std::move(own));
     return page;
 }
 
@@ -315,11 +322,11 @@ Item link(std::string label, std::string help, int page) {
     return item;
 }
 
-bool Menu::Combo::update(std::uint16_t pad, std::uint16_t buttons, float dt) {
-    held = buttons && (pad & buttons) == buttons;
+bool Menu::Combo::update(const Input& input, std::uint16_t buttons, float dt) {
+    held = buttons && (input.pad & buttons) == buttons;
     time = held ? time + dt : 0.0f;
     if (!held) done = false;
-    if (!held || done || time < kComboSeconds) return false;
+    if (!held || done || (time < kComboSeconds && !(buttons & input.layer))) return false;
     done = true;
     return true;
 }
@@ -393,8 +400,8 @@ Menu::Result Menu::update(const Input& input, float dt, bool allowed, Config& co
     open_key_held_ = input.open_key;
     const bool dev_key_pressed = input.open_dev_key && !dev_key_held_ && config.developer_tools;
     dev_key_held_ = input.open_dev_key;
-    const bool combo_pressed = open_combo_.update(input.pad, input.open_combo, dt);
-    const bool dev_combo_pressed = dev_combo_.update(input.pad, config.developer_tools ? input.open_dev_combo : 0, dt);
+    const bool combo_pressed = open_combo_.update(input, input.open_combo, dt);
+    const bool dev_combo_pressed = dev_combo_.update(input, config.developer_tools ? input.open_dev_combo : 0, dt);
     const bool combo = open_combo_.held || dev_combo_.held;
 
     // The settings file can take the developer pages away while one is open.

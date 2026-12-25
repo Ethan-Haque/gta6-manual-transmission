@@ -24,6 +24,7 @@ struct Bindings {
     std::vector<keys::Binding> open_menu;     // any of them
     std::vector<keys::Binding> open_menu_pad; // all of them together, buttons only
     std::vector<keys::Binding> open_dev_pad;  // the same, straight to the developer pages
+    std::vector<keys::Binding> game_buttons;  // while held, the other buttons are the game's
 };
 
 // How to stop the engine driving the wheels in neutral or with the clutch in.

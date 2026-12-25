@@ -125,6 +125,32 @@ TEST(override_replaces_the_pedals_and_the_menu_takes_its_buttons) {
     CHECK_NEAR(pad.left, 0.0f, 1e-6f);
 }
 
+TEST(under_view_the_hidden_buttons_are_the_games) {
+    constexpr std::uint32_t kView = 0x0002, kMenu = 0x0001;
+    PadRouter r;
+    r.set_layer({true, 0x0020, 0x0010});
+    auto hidden = hide(kXiB);
+    hidden.blocked = kXiRB;
+    r.set_routing(true, in_gear(2), hidden);
+    const auto game = [&r](std::uint32_t buttons, std::uint64_t now) {
+        Pad pad{buttons, 0.0f, 0.0f};
+        r.apply(pad, at(now));
+        return pad.buttons;
+    };
+    CHECK_EQ(game(kView, 1000), 0u);
+    CHECK_EQ(game(kView | kB | kRB, 1010), kB | kRB);
+    CHECK_EQ(r.layered(), kXiB | kXiRB);
+    r.set_captured(kXiB); // the menu comes first
+    CHECK_EQ(game(kView | kB | kRB, 1020), kRB);
+    r.set_captured(0);
+    game(0, 1030);
+    CHECK_EQ(game(kB, 1040), 0u); // the mod's again
+    r.set_routing(false, {}, {}); // manual mode off: the menu still has to open
+    game(0, 2000);
+    CHECK_EQ(game(kView, 2010), 0u);
+    CHECK_EQ(game(kView | kMenu, 2020), 0u);
+}
+
 TEST(buttons_can_be_filtered_without_touching_the_pedals) {
     PadRouter r;
     r.set_routing(true, in_gear(-1), hide(kXiB));

@@ -313,10 +313,10 @@ void release_handbrake() {
     g_handbrake_on = false;
 }
 
-std::uint16_t pad_buttons(const std::vector<keys::Binding>& bindings) {
-    std::uint16_t mask{};
-    for (const auto& b : bindings) if (b.kind == keys::Kind::PadButton) mask |= b.code;
-    return mask;
+bool held(const std::vector<keys::Binding>& bindings) {
+    if (pad_hook::latest().buttons & keys::pad_buttons(bindings)) return true;
+    for (const auto& b : bindings) if (b.kind == keys::Kind::Key && input::key_down(b.code)) return true;
+    return false;
 }
 
 bool binds(const std::vector<keys::Binding>& bindings, keys::Kind kind) {
@@ -352,9 +352,9 @@ constexpr std::uint16_t kGestureButton = 0x0200; // RB: the middle finger, or a 
 
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
 void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f) {
-    static bool no_gesture = false;
+    static bool no_gesture = false, starting = false;
     if (!out) {
-        no_gesture = false;
+        no_gesture = starting = false;
         pad_hook::set_routing(false, {}, {});
         release_handbrake();
         return;
@@ -377,7 +377,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     const bool pedal = !g_config.gearbox.auto_clutch;
     pad_hook::Hidden hidden;
     const auto hide = [&hidden](const std::vector<keys::Binding>& list) {
-        hidden.buttons |= pad_buttons(list);
+        hidden.buttons |= keys::pad_buttons(list);
         hidden.keys |= runner_keys::bound_keys(list);
         for (const auto& k : list) if (k.kind == keys::Kind::Key && k.code < hidden.own_keys.size()) hidden.own_keys.set(k.code);
     };
@@ -385,10 +385,10 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     hide(b.shift_down);
     hide(b.neutral);
     for (const auto& gear : b.gears) hide(gear);
-    if (pedal) {
-        hide(b.clutch);
-        hide(b.engine_start);
-    }
+    if (pedal) hide(b.clutch);
+    // There is only something to start while the engine is dead. The press that starts it is not for the game either.
+    starting = pedal && (!out->engine_on || (starting && held(b.engine_start)));
+    if (starting) hide(b.engine_start);
     // Working the clutch must not insult anyone. Pressed then, it stays blocked until it is let go.
     no_gesture = pedal && (clutch_pedal > 0.5f || (no_gesture && (pad_hook::latest().buttons & kGestureButton)));
     if (no_gesture) hidden.blocked = kGestureButton;
@@ -757,6 +757,24 @@ void run_dev_action(const menu::DevAction& action) {
     }
 }
 
+// Holding View in a car gives the game its own buttons, and starts the menu's combos. On foot and with the phone out
+// it is the game's, so those combos do not work there.
+void update_layer(menu::Input& input, bool in_world) {
+    const auto& b = g_config.bindings;
+    const bool active = in_world && g_vehicle.valid() && !g_phone && !g_menu.listening();
+    const auto layer = keys::pad_buttons(b.game_buttons);
+    std::uint16_t chords{};
+    const auto add = [&](std::uint16_t& combo, const std::vector<keys::Binding>& list, bool used) {
+        const auto buttons = keys::pad_buttons(list);
+        if (!(buttons & layer)) return;
+        if (used) chords |= static_cast<std::uint16_t>(buttons & ~layer);
+        if (!active) combo = 0;
+    };
+    add(input.open_combo, b.open_menu_pad, !g_without_menu);
+    add(input.open_dev_combo, b.open_dev_pad, !g_without_menu && g_config.developer_tools);
+    pad_hook::set_layer({active, layer, chords});
+}
+
 void update_menu(const menu::Input& input, float dt, bool allowed) {
     const bool was_open = g_menu.is_open();
     const auto result = g_menu.update(input, dt, allowed, g_config, g_debug); // only this thread writes g_debug
@@ -786,7 +804,7 @@ std::string menu_hint(float dt, bool is_driver) {
     }
     const auto key = keys::format_list(g_config.bindings.open_menu);
     const bool pad = g_config.bindings.open_menu_pad == default_config().bindings.open_menu_pad;
-    return key.empty() ? std::string{} : "Press " + key + (pad ? ", or hold RB + D-pad down," : "") + " to set up Manual Transmission.";
+    return key.empty() ? std::string{} : "Press " + key + (pad ? ", or hold View and press Menu," : "") + " to set up Manual Transmission.";
 }
 
 // In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
@@ -921,6 +939,7 @@ void tick() {
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     const bool rebinding = g_menu.listening();
+    update_layer(frame.menu, in_world);
     update_menu(frame.menu, dt, in_world && !g_without_menu);
     if (rebinding || g_menu.listening()) { // these presses are for the menu, whatever they are bound to
         const float throttle = frame.driver.throttle;

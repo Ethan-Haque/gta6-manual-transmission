@@ -25,6 +25,7 @@ struct Input {
     bool up{}, down{}, left{}, right{}, select{}, back{}; // keys
     std::uint16_t pad{};                                  // buttons, before the mod hides any
     std::uint16_t open_combo{};                           // buttons that open the menu together, 0 for none
+    std::uint16_t layer{};                                // a combo with this one opens at once: it does nothing else
     bool open_dev_key{};                                  // these two open the developer pages
     std::uint16_t open_dev_combo{};
     std::vector<keys::Binding> held;                      // everything held, only filled while listening()
@@ -103,7 +104,7 @@ private:
     struct Combo {
         float time{};
         bool held{}, done{};
-        bool update(std::uint16_t pad, std::uint16_t buttons, float dt);
+        bool update(const Input& input, std::uint16_t buttons, float dt);
     };
     std::vector<Place> stack_;
     ScanSettings scan_;
