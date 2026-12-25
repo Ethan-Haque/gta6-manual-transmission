@@ -19,7 +19,9 @@ namespace {
 // input and its entity types. False when the mod is unloaded first.
 bool wait_for_game(HANDLE unload, memory::Image& image) {
     const auto game = config_copy().game;
-    bool waited = false;
+    constexpr ULONGLONG kExpected = 120000; // ms; by then a game that is there has been found
+    const auto began = GetTickCount64();
+    bool waited = false, told = false;
     for (;;) {
         if (!image.base) image = memory::find_game_image(game.image_timestamp, game.image_size);
         std::uintptr_t game_input{};
@@ -28,7 +30,11 @@ bool wait_for_game(HANDLE unload, memory::Image& image) {
             memory::read(image.base + game.component_count_rva, types) && types) break;
         if (!waited) mtlog::writef("Waiting for the game (image timestamp 0x%08X).", game.image_timestamp);
         waited = true;
-        if (WaitForSingleObject(unload, 1000) == WAIT_OBJECT_0) return false;
+        const bool missing = !image.base && GetTickCount64() - began > kExpected;
+        if (missing && !told) mtlog::write("The game was not found. This version of the mod only supports Scarlett 1.0.2.1: "
+            "with another build of the game it does nothing.");
+        told = told || missing;
+        if (WaitForSingleObject(unload, missing ? 10000 : 1000) == WAIT_OBJECT_0) return false; // each look goes through all memory
     }
     return !waited || WaitForSingleObject(unload, 2000) != WAIT_OBJECT_0;
 }
