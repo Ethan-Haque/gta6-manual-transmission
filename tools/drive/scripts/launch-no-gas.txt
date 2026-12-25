@@ -6,4 +6,4 @@ step drop:   brake 0, gas 0, clutch out            until stalled = 1          ma
 step rest:   brake 0.5                                                         max 1.5
 step clutch: clutch in                                                         max 0.5
 step start:  start                                 until stalled = 0          max 3
-step runs:   brake 0.5                             until rpm > 9%             max 4
+step runs:   brake 0.5                             until rpm > 5%             max 4

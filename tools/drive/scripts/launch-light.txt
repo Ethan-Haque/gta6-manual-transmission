@@ -1,0 +1,7 @@
+; pulls away gently, as in traffic: a quarter of the gas and few revs
+name launch-light
+place straight
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step revs:   revs 28%, brake 0.3                   until rpm > 25%            max 4
+step go:     brake 0, gas 0.25, clutch out         until speed > 3.5          max 8
+step stop:   gas 0, clutch in, brake 0.6           until speed < 0.3          max 15

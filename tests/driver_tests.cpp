@@ -283,3 +283,15 @@ TEST(hard_braking_and_a_slow_frame_are_no_crash) {
     CHECK(!hit_something(20.0f, 18.5f, 0.1f));              // the same through a hitch
     CHECK(hit_something(10.0f, 3.6f, kDt));
 }
+
+TEST(a_rev_match_can_be_missed_on_purpose) {
+    std::string error;
+    const auto script = dev::parse_script("name a\nstep one: gas match max 1\nstep two: gas match 88% max 1\n", error);
+    CHECK(script.has_value());
+    if (!script) return;
+    CHECK(script->steps[1].gas == dev::Gas::Match);
+    CHECK_NEAR(script->steps[0].gas_value, 1.0f, 1e-6f);
+    CHECK_NEAR(script->steps[1].gas_value, 0.88f, 1e-6f);
+    CHECK(!dev::parse_script("name a\nstep one: gas match 0.9 max 1\n", error));
+    CHECK(!dev::parse_script("name a\nstep one: gas match 400% max 1\n", error));
+}

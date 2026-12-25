@@ -91,7 +91,7 @@ void Driver::work_gas(float dt, const CarState& car) {
     case Gas::Fixed: held_.gas = gas_value_; return;
     case Gas::Revs:
     case Gas::Match:
-        wanted = gas_ == Gas::Match ? car.wheel_rpm : gas_share_ ? gas_value_ * car.max_rpm : gas_value_;
+        wanted = gas_ == Gas::Match ? gas_value_ * car.wheel_rpm : gas_share_ ? gas_value_ * car.max_rpm : gas_value_;
         now = car.rpm;
         gain = 6.0f / std::max(car.max_rpm, 1000.0f);
         break;

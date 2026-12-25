@@ -12,6 +12,9 @@
   path <name>                           records the way you drive until Enter is pressed
   run <script> [--repeat N] [--label L] [--device controller|keyboard]
   suite [--repeat N] [--label L] [--device D] [--only a,b]
+  fleet [<car>,...] [--set S] [--repeat N] [--label L] [--device D]     the set in each of the cars, kept as <label>-<car>
+  measure <label>                       works the figures of kept runs out again, from their recordings
+  table <label> [<label> ...]           the figures that tell about the feel, side by side
   compare <label> <label>
 """
 import argparse
@@ -38,8 +41,43 @@ RUNNERS = {"vodka.exe", "larp.exe", "larp-znver5.exe", "victory-amd.exe"}  # as 
 SUITE = ["launch-clean", "launch-no-gas", "upshifts", "downshift-blip", "downshift-no-blip", "clutchless", "money-shift", "stop-hold", "reverse"]
 
 
+# What the feel is tuned with, see docs/development.md.
+SETS = {
+    "launches": ["launch-light", "launch-clean", "launch-full", "launch-no-gas"],
+    "shifts": ["upshifts", "upshift-easy", "downshift-blip", "downshift-short", "downshift-over", "downshift-no-blip"],
+    "rest": ["idle-along", "money-shift", "stop-hold", "reverse", "clutchless"],
+}
+SETS["feel"] = SETS["launches"] + SETS["shifts"] + ["idle-along"]
+SETS["all"] = SETS["launches"] + SETS["shifts"] + SETS["rest"]
+FLEET = ["caracara4x4", "gauntlet5", "emperor", "futo", "carbonrs", "hauler", "toros", "tempesta"]
+# Their trackers call the police about 35 s after they were made, and at once in one driven before: made anew, driven last, and only through what matters most.
+TRACKED = ["toros", "tempesta"]
+TRACKED_SET = ["upshifts", "downshift-no-blip"]
+TABLE = {
+    "launch-light": ["launch1_slip_s", "launch1_low_idle", "launch1_g", "launch1_to_3_s", "stalls"],
+    "launch-clean": ["launch1_slip_s", "launch1_spin_s", "launch1_low_idle", "launch1_g", "launch1_to_9_s", "stalls"],
+    "launch-full": ["launch1_spin_s", "launch1_g", "launch1_to_9_s", "wheelspin", "stalls"],
+    "launch-no-gas": ["stalls", "top_speed", "step_drop_s", "step_drop_acc_max"],
+    "upshifts": ["shift1_12_sync_s", "shift1_12_surge", "shift2_23_sync_s", "shift2_23_surge", "top_speed"],
+    "upshift-easy": ["shift1_12_miss_rpm", "shift1_12_sync_s", "shift1_12_surge", "shift1_12_jolt_back"],
+    "downshift-blip": ["shift3_32_miss_rpm", "shift3_32_jolt_back", "shift3_32_jolt_ahead"],
+    "downshift-no-blip": ["shift3_32_sync_s", "shift3_32_jolt_back", "shift3_32_gained"],
+    "downshift-short": ["shift3_32_miss_rpm", "shift3_32_jolt_back"],
+    "downshift-over": ["shift3_32_miss_rpm", "shift3_32_jolt_ahead"],
+    "money-shift": ["stalls", "step_drop_acc_min"],
+    "idle-along": ["idle_jerk", "stalls", "step_idle_speed_end"],
+    "stop-hold": ["creep_m"],
+    "clutchless": ["shift1_12_sync_s", "shift1_12_jolt_back"],
+    "reverse": ["launch1_g", "stalls"],
+}
+
+
 class Trouble(Exception):
     pass
+
+
+class Wanted(Trouble):
+    """It passes by itself once they lose the player."""
 
 
 # --- the game's window ---
@@ -126,12 +164,15 @@ def model_of(name):
     raise Trouble(f"No car is called {name}. 'cars' lists them.")
 
 
-def clear():
-    """Puts the cars this tool made behind the start, except the one the player sits in."""
-    log = (DATA / "mt.log").read_text(encoding="utf-8", errors="replace")
+def clear(away=False):
+    """Puts the cars this tool made behind the start, or far away, except the one the player sits in."""
+    # The log begins anew when it has grown large and the mod is loaded again; the cars are still there.
+    logs = [DATA / "mt.old.log", DATA / "mt.log"]
+    log = "".join(path.read_text(encoding="utf-8", errors="replace") for path in logs if path.exists())
     for car in dict.fromkeys(re.findall(r"Test driver: made ([0-9A-F]{16}:[0-9A-F]{16})", log)):
-        status = ask("aside " + car.replace(":", " "))
-        print(f"{car}: {status['message'] or status['state']}")
+        status = ask("aside " + car.replace(":", " ") + (" away" if away else ""))
+        if status["message"] != "gone":
+            print(f"{car}: {status['message'] or status['state']}")
 
 
 def bring_places():
@@ -206,7 +247,7 @@ def merge(runs):
     return out
 
 
-def run_script(name, repeat, label, device):
+def run_script(name, repeat, label, device, quiet=False):
     text = script_text(name, device)
     name = Path(name).stem
     runs, files, starts = [], [], []
@@ -214,9 +255,13 @@ def run_script(name, repeat, label, device):
         status, rows = drive(text)
         files.append(status["file"])
         note = f"  {status['message']}" if status["message"] else ""
-        print(f"{name} {n + 1}/{repeat}: {status['state']}{note}  {status['file']}")
+        print(f"{name} {n + 1}/{repeat}: {status['state']}{note}  {status['file']}", flush=True)
+        if "police" in status["message"]:
+            raise Wanted("Not measured: the police are after the player.")
+        if any(words in status["message"] for words in ("not in front", "paused", "no car that", "too far away")):
+            raise Trouble(f"Stopped: {status['message']}.")
         if status["state"] in ("stopped", "crashed") or not rows:
-            raise Trouble("Not measured any further.")
+            raise Trouble(f"Not measured any further: {status['state']}.")
         f = analyze.figures(rows)
         f["done"] = int(status["state"] == "finished")
         runs.append(f)
@@ -229,8 +274,100 @@ def run_script(name, repeat, label, device):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{name}{'-' + device if device else ''}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     for key, v in result["figures"].items():
-        if not key.startswith("step_"):
+        if not quiet and not key.startswith("step_"):
             print(f"  {key:28} {v['median']:10.2f}  +-{v['spread'] / 2:.2f}")
+
+
+def go_to(command, *where):
+    bring_to_front()
+    status = ask(" ".join([command, *where]))
+    if status["state"] == "running":
+        status = wait_for_end(status["id"], 30)
+    print(f"{status['state']}: {status['message']}", flush=True)
+    return status["state"] == "finished"
+
+
+def stay_seated():
+    """A motorbike sometimes tips over as the player is put on it: up again, on the one made last."""
+    for _ in range(3):
+        time.sleep(1.5)
+        if "no car" not in ask("status")["message"]:
+            return True
+        made = re.findall(r"Test driver: made ([0-9A-F]{16}):([0-9A-F]{16})", (DATA / "mt.log").read_text(encoding="utf-8", errors="replace"))
+        print("Not in the car any more: back into it.", flush=True)
+        go_to("seat", *made[-1])
+    return False
+
+
+def measured(label, script, repeat, device):
+    for path in (RESULTS / label).glob(f"{script}*.json"):
+        if path.stem in (script, f"{script}-{device}"):
+            return len(json.loads(path.read_text(encoding="utf-8"))["files"]) >= repeat
+    return False
+
+
+def fleet(names, scripts, repeat, label, device, resume=False):
+    lost = []
+    for car in sorted(names, key=lambda name: name in TRACKED):
+        todo = [n for n in TRACKED_SET if n in scripts] if car in TRACKED else scripts
+        if resume:
+            todo = [n for n in todo if not measured(f"{label}-{car}", n, repeat, device)]
+        if not todo:
+            continue
+        print(f"=== {car}", flush=True)
+        clear(away=car in TRACKED) # one may stand on the start, and new ones need room
+        if not (go_to("go", "straight") or go_to("go", "straight")) or not go_to("spawn", model_of(car), *(["new"] if car in TRACKED else [])): # the car before has left the start
+            lost.append(car)
+            continue
+        if car not in TRACKED and not stay_seated():
+            lost.append(car)
+            continue
+        if car not in TRACKED: # no time to lose, and the car before is out of the way already
+            clear()
+        for name in todo:
+            for patience in (45, 45, 45, 0):
+                try:
+                    run_script(name, repeat, f"{label}-{car}", device, quiet=True)
+                    break
+                except Wanted:
+                    if not patience:
+                        raise
+                    print(f"The police: waiting {patience} s.", flush=True)
+                    go_to("go", "straight") # from here on they ignore the player
+                    time.sleep(patience)
+                    go_to("go", "straight")
+                except Trouble as trouble:
+                    if "Not measured" not in str(trouble):
+                        raise
+                    if "stopped" in str(trouble): # the player has taken over: that is for all of it
+                        raise
+                    lost.append(f"{car} {name}")
+                    break
+    if lost:
+        print("Not measured: " + ", ".join(lost))
+
+
+def measure(label):
+    for path in sorted((RESULTS / label).glob("*.json")):
+        result = json.loads(path.read_text(encoding="utf-8"))
+        kept = [analyze.load(DATA / f) for f in result["files"] if (DATA / f).is_file()]
+        if kept:
+            result["figures"] = {**{k: v for k, v in result["figures"].items() if k == "done"}, **merge([analyze.figures(r) for r in kept])}
+            path.write_text(json.dumps(result, indent=1), encoding="utf-8")
+
+
+def table(labels):
+    print(" " * 34 + "".join(f"{label[-13:]:>14}" for label in labels))
+    for script, names in TABLE.items():
+        found = {}
+        for label in labels:
+            for path in (RESULTS / label).glob(f"{script}*.json"):
+                if path.stem in (script, f"{script}-keyboard", f"{script}-controller"):
+                    found[label] = json.loads(path.read_text(encoding="utf-8"))["figures"]
+        for name in names if found else []:
+            cells = [found.get(label, {}).get(name) for label in labels]
+            print(f"{script + ' ' + name.replace('launch1_', '').replace('shift', ''):34}" +
+                "".join(f"{c['median']:14.2f}" if c else f"{'-':>14}" for c in cells))
 
 
 def compare(before, after):
@@ -269,6 +406,15 @@ def main():
         p.add_argument("--label", default="last")
         p.add_argument("--device", choices=("controller", "keyboard"))
         p.add_argument("--only")
+    p = commands.add_parser("fleet")
+    p.add_argument("cars", nargs="?", default=",".join(FLEET))
+    p.add_argument("--set", default="feel", help=", ".join(SETS) + ", or scripts with commas between them")
+    p.add_argument("--repeat", type=int, default=2)
+    p.add_argument("--label", default="fleet")
+    p.add_argument("--resume", action="store_true", help="leave out what this label has already")
+    p.add_argument("--device", choices=("controller", "keyboard"))
+    commands.add_parser("measure").add_argument("label")
+    commands.add_parser("table").add_argument("labels", nargs="+")
     p = commands.add_parser("compare")
     p.add_argument("before")
     p.add_argument("after")
@@ -276,6 +422,12 @@ def main():
 
     if a.command == "compare":
         compare(a.before, a.after)
+    elif a.command == "fleet":
+        fleet(a.cars.split(","), SETS.get(a.set) or a.set.split(","), a.repeat, a.label, a.device, a.resume)
+    elif a.command == "measure":
+        measure(a.label)
+    elif a.command == "table":
+        table(a.labels)
     elif a.command == "run":
         run_script(a.name, a.repeat, a.label, a.device)
     elif a.command == "suite":

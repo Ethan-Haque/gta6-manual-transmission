@@ -180,6 +180,14 @@ const char* Session::obstacle(const Scene& scene) const {
     return nullptr;
 }
 
+namespace {
+constexpr float kParkedAside[]{7.5f, 3.75f, 0.0f}; // behind the start itself last: reversing goes there
+
+Vec3 parking(const Vec3& start, const Vec3& f, float side, float back) {
+    return {start.x - f.x * back - f.y * side, start.y - f.y * back + f.x * side, start.z + 0.5f, 0.0f};
+}
+} // namespace
+
 void Session::read_request(const Scene& scene, const Config& config) {
     const auto path = folder() / "request.txt";
     std::error_code error;
@@ -211,6 +219,9 @@ void Session::read_request(const Scene& scene, const Config& config) {
         } else if (valid_name(name) && read_place(name, place)) go(place, scene, config);
         else answer("failed", "go where? x y z heading, or a kept place");
     } else if (command == "spawn") {
+        std::string how; // "new": not one that is parked already
+        first >> how;
+        fresh_ = how == "new";
         spawn(name, scene, config);
     } else if (command == "aside") {
         natives::Guid car;
@@ -219,6 +230,14 @@ void Session::read_request(const Scene& scene, const Config& config) {
         if (!invoke<bool>(config.natives.entity_exists, car)) return answer("finished", "gone");
         if (car == scene.vehicle) return answer("finished", "the player sits in it");
         if (!read_place("straight", goal_)) return answer("failed", "the place straight is not known");
+        std::string how;
+        first >> how;
+        if (how == "away") { // out of the way for good: the game takes away cars that nobody is near
+            const Vec3 far = parking(goal_.position, goal_.forward, 7.5f, 400.0f);
+            invoke<void>(config.natives.set_dynamic, car, true);
+            invoke<void>(kSetCoords, car, far, false, false, false, 0.0f);
+            return answer("finished", "moved away");
+        }
         answer(set_aside(car, config) ? "finished" : "failed", "");
     } else if (command == "near") {
         const auto at = invoke<Vec3>(config.natives.entity_coords, scene.ped, true);
@@ -388,6 +407,21 @@ std::string Session::in_the_way(const Scene& scene, const Config& config) {
     return {};
 }
 
+// One that an earlier run left behind the start does as well as a new one, and they do not pile up.
+void Session::bring_parked(const Vec3& to, const natives::Guid& except) {
+    Place start;
+    if (!read_place("straight", start)) return;
+    for (const float side : kParkedAside)
+        for (float back = 20.0f; back <= 52.0f; back += 8.0f) {
+            const auto car = closest(parking(start.position, start.forward, side, back), 3.0f, model_, except);
+            if (!car.valid()) continue;
+            invoke<void>(kSetFixed, car);
+            invoke<void>(kSetCoords, car, to, false, false, false, 0.0f);
+            invoke<void>(kSetHeading, car, heading_of(start.forward));
+            return;
+        }
+}
+
 // Neither DELETE_VEHICLE nor DELETE_ENTITY takes away a car from the queue, so it goes behind the start.
 bool Session::set_aside(const natives::Guid& car, const Config& config) {
     Place start;
@@ -396,10 +430,10 @@ bool Session::set_aside(const natives::Guid& car, const Config& config) {
     const Vec3 f = start.forward;
     const float along = (now.x - start.position.x) * f.x + (now.y - start.position.y) * f.y;
     if (along < -15.0f) return true;
-    for (const float side : {7.5f, 0.0f}) {
+    for (const float side : kParkedAside) {
         for (float back = 20.0f; back <= 52.0f; back += 8.0f) {
-            const Vec3 spot{start.position.x - f.x * back - f.y * side, start.position.y - f.y * back + f.x * side, start.position.z + 0.5f, 0.0f};
-            if (closest(spot, 4.0f, 0, car).valid()) continue;
+            const Vec3 spot = parking(start.position, start.forward, side, back);
+            if (closest(spot, 3.0f, 0, car).valid()) continue;
             invoke<void>(config.natives.set_dynamic, car, true);
             invoke<void>(kSetFixed, car); // a wreck may burn
             invoke<void>(kSetCoords, car, spot, false, false, false, 0.0f);
@@ -418,6 +452,7 @@ void Session::await_car(float dt, const Scene& scene, const Config& config) {
             if (time_ > 15.0f) end("failed", "the model did not load");
             return;
         }
+        if (!fresh_ && !closest(goal_.position, 8.0f, model_, scene.vehicle).valid()) bring_parked(goal_.position, scene.vehicle);
         // One that is there already will do.
         if (closest(goal_.position, 8.0f, model_, scene.vehicle).valid()) {
             phase_ = Phase::Appearing;

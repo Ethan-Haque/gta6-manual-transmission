@@ -82,7 +82,14 @@ bool parse_condition(std::string_view text, Step& step) {
 }
 
 bool parse_gas(const std::vector<std::string_view>& w, Step& step) {
-    if (w.size() == 2 && w[1] == "match") {
+    if ((w.size() == 2 || w.size() == 3) && w[1] == "match") {
+        step.gas_value = 1.0f;
+        if (w.size() == 3) { // missed on purpose: a share of the revs that match
+            if (w[2].empty() || w[2].back() != '%') return false;
+            const auto share = number(w[2].substr(0, w[2].size() - 1), 50.0f, 150.0f);
+            if (!share) return false;
+            step.gas_value = *share / 100.0f;
+        }
         step.gas = Gas::Match;
         return true;
     }

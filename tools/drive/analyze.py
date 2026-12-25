@@ -78,9 +78,16 @@ def shift(rows, left, i, old, new):
     limit = after[0]["max_rpm"] * 0.03
     bite = after[grip]
     met = next((r for r in after[grip:] if abs(r["engine_rpm"] - r["wheel_rpm"]) < limit), None)
-    before = until(rows, max(0, left - 10), 0.1)
-    base = statistics.fmean(r["acc"] for r in before)
+    # Against the car rolling with the clutch open: against the drive before it, lifting off alone would count as a jolt.
+    base = statistics.fmean(r["acc"] for r in rows[max(0, i + grip - 4):i + grip + 1])
     window = until(rows, i + grip, 0.6)
+    lowest, gained = bite["speed"], 0.0
+    for r in window:
+        if r["player_throttle"] > 0.05:
+            break
+        lowest = min(lowest, r["speed"])
+        gained = max(gained, r["speed"] - lowest)
+    later = [r["acc"] for r in until(rows, i + grip, 1.3) if r["t"] - bite["t"] > 0.8 and r["mod_gear"] == new and r["engagement"] > 0.9]
     low, high = min(r["acc"] for r in window), max(r["acc"] for r in window)
     return {
         "t": rows[i]["t"], "from": old, "to": new, "up": new > old, "speed": rows[i]["speed"],
@@ -89,6 +96,8 @@ def shift(rows, left, i, old, new):
         "gap_s": bite["t"] - rows[left]["t"],
         "sync_s": met["t"] - bite["t"] if met else None,
         "jolt_back": min(0.0, low - base), "jolt_ahead": max(0.0, high - base),
+        "gained": gained, # speed out of nothing, off the gas
+        "surge": high - statistics.fmean(later) if new > old and later else None, # over what the engine gives by itself
         "money": rows[min(i + 30, len(rows) - 1)].get("money_shifts", 0) > rows[i].get("money_shifts", 0),
     }
 
@@ -99,6 +108,35 @@ def stalls(rows):
         if b["engine_live"] and a["engine_live"] and b["died"] and not a["died"]:
             times.append(b["t"])
     return times
+
+
+def road_rpm(row):
+    """Engine speed the road asks for in this gear, whatever the wheels do."""
+    radius = next((row[f"w{w}_radius"] for w in range(4) if row[f"w{w}_driven"] > 0 and row[f"w{w}_radius"] > 0), 0.0)
+    return row["speed"] / radius * abs(row["ratio"]) * 9.5493 if radius else row["wheel_rpm"]
+
+
+def spinning(row):
+    """How much faster than the road the fastest driven wheel turns, m/s."""
+    return max((abs(row[f"w{w}_speed"]) * row[f"w{w}_radius"] for w in range(4) if row[f"w{w}_driven"] > 0), default=0.0) - row["speed"]
+
+
+def pull(rows, moving):
+    """The clutch while pulling away, from where it bites."""
+    start = moving
+    while start > 0 and rows[start - 1]["engagement"] > 0.15:
+        start -= 1
+    run = [r for r in until(rows, start, 6.0) if r["mod_gear"] == rows[moving]["mod_gear"]]
+    end = next((r for r in run if r["engagement"] > 0.95 and abs(r["engine_rpm"] - road_rpm(r)) < 0.05 * r["max_rpm"]
+        and r["engine_rpm"] >= 0.95 * r["idle_rpm"]), None)
+    first = [r for r in run if r["t"] - run[0]["t"] <= 1.5]
+    reach = lambda v: next((r["t"] - run[0]["t"] for r in run if r["speed"] >= v), None)
+    return {
+        "slip_s": end["t"] - run[0]["t"] if end else None,
+        "spin_s": sum(b["t"] - a["t"] for a, b in zip(run, run[1:]) if spinning(a) > 1.0),
+        "low_idle": min(r["engine_rpm"] for r in first) / run[0]["idle_rpm"],
+        "g": max(r["acc"] for r in first) / 9.81, "to_3_s": reach(3.0), "to_9_s": reach(8.9),
+    }
 
 
 def launches(rows):
@@ -112,7 +150,7 @@ def launches(rows):
             part = [r for r in run if together is None or r["t"] <= together["t"]]
             speeds = {f"to_{int(v * 3.6 + 0.5)}_s": next((r["t"] - rows[i]["t"] for r in run if r["speed"] >= v), None) for v in (50 / 3.6, 100 / 3.6)}
             found.append({"t": rows[i]["t"], "gear": int(rows[i]["mod_gear"]), "lowest_rpm": min(r["engine_rpm"] for r in part),
-                "together_s": together["t"] - rows[i]["t"] if together else None, "strongest": max(r["acc"] for r in part), **speeds})
+                "together_s": together["t"] - rows[i]["t"] if together else None, "strongest": max(r["acc"] for r in part), **speeds, **pull(rows, i)})
             i += len(part)
         i += 1
     return found
@@ -167,13 +205,16 @@ def figures(rows):
            "wheelspin": wheelspin(rows), "slide_deg": slide_angle(rows), "creep_m": creep(rows)}
     for n, s in enumerate(shifts(rows), 1):
         key = f"shift{n}_{s['from']}{s['to']}_"
-        for name in ("miss_rpm", "gap_s", "sync_s", "jolt_back", "jolt_ahead"):
+        for name in ("miss_rpm", "gap_s", "sync_s", "jolt_back", "jolt_ahead", "gained", "surge"):
             out[key + name] = s[name]
         out[key + "money"] = int(s["money"])
     for n, l in enumerate(launches(rows), 1):
-        for name in ("lowest_rpm", "together_s", "strongest", "to_50_s", "to_100_s"):
+        for name in ("lowest_rpm", "together_s", "strongest", "to_50_s", "to_100_s", "slip_s", "spin_s", "low_idle", "g", "to_3_s", "to_9_s"):
             out[f"launch{n}_{name}"] = l[name]
     for name, part in segments(rows):
+        if name == "idle" and len(part) > 1: # without the first second, which still slows down
+            calm = [r["acc"] for r in part if r["t"] - part[0]["t"] > 1.0]
+            out["idle_jerk"] = max(calm) - min(calm) if calm else None
         if name != "drive" and len(part) > 1:
             out[f"step_{name}_s"] = part[-1]["t"] - part[0]["t"]
             out[f"step_{name}_acc_min"] = min(r["acc"] for r in part)

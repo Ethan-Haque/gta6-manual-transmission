@@ -29,7 +29,7 @@ enum class Gas { Keep, Fixed, Revs, Match, Speed, PathSpeed };
 struct Step {
     std::string name;
     Gas gas{Gas::Keep};
-    float gas_value{};              // pedal 0..1, revs to hold, or speed in m/s
+    float gas_value{};              // pedal 0..1, revs to hold, share of the matching revs, or speed in m/s
     bool gas_share{};               // the revs are a share of the highest
     std::optional<float> brake;
     std::optional<bool> clutch;     // true: pressed

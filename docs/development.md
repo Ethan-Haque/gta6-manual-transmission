@@ -71,7 +71,7 @@ runners, and only with `developer_tools = true`. The tools need Python 3; films 
 
 `mt_drive.py spawn <car>` makes a car at the strip and puts you into it, `mt_drive.py cars [<class or name>]` lists them (`tools/drive/cars.txt`).
 The car you came in is set aside behind the start, in the other lane. The game deletes none of them on request; it clears them itself
-once you are far away.
+once you are far away. `mt_drive.py clear` puts all of them behind the start, and `spawn` takes one from there if it can.
 A run at a place starts only when no vehicle stands in the lane, and ends as `crashed` once the car hits something or the
 police are after you: they drive into the lane. During a set of runs they ignore you, until a minute after the last one.
 
@@ -92,10 +92,19 @@ step to2:   gas 0, clutch in, up until gear = 2 max 1
 
 | Part | Words |
 |---|---|
-| Actions | `gas 0..1`, `gas match` (revs as the road asks for), `revs 3000` or `revs 45%`, `speed <m/s>`, `speed path`, `brake 0..1`, `clutch in`/`out`, `up`, `down`, `gear R`/`N`/`1`.., `start`, `handbrake on`/`off`, `steer -1..1`, `steer auto` |
+| Actions | `gas 0..1`, `gas match` (revs as the road asks for), `gas match 88%` (missed on purpose), `revs 3000` or `revs 45%`, `speed <m/s>`, `speed path`, `brake 0..1`, `clutch in`/`out`, `up`, `down`, `gear R`/`N`/`1`.., `start`, `handbrake on`/`off`, `steer -1..1`, `steer auto` |
 | Conditions | `time`, `rpm`, `wheel` (revs the road asks for), `speed`, `gear`, `stalled`, `clutch` (pedal 0..1), `done` (of the path), with `>`, `<` or `=`, joined by `and` |
 
 What a step does not mention stays as it was. A step whose condition is not met within `max` seconds ends the run as failed.
+
+**Tuning the feel.** `mt_drive.py fleet [<car>,...] --set feel --label before` drives a set of scripts in each of eight very different cars.
+`--resume` leaves out what the label has already. `mt_drive.py table before-emperor after-emperor` puts what tells about the feel side by side:
+how long the clutch slips, the lowest revs as a share of idle, the hardest pull in g, jolts against a car that rolls freely, speed gained off
+the gas, and the surge after an upshift. The sets are in `SETS`, the figures in `TABLE`. `mt_drive.py measure <label>` works them out again from
+kept recordings after a change to `analyze.py`.
+
+High-end cars (`TRACKED`) come last and briefly: their trackers call the police about 35 s after they were made, and only the player can lose
+them. With a wanted level nothing is driven.
 
 `tools/drive/film.py` films such a drive, only the game's window and the game's sound, and cuts the takes by the names of the steps. It needs
 `cmake --build build --config Release --target capture_audio`.
@@ -121,6 +130,7 @@ src/config.*               mt.ini load/save (pure)
 src/trans/gearbox.*        the gearbox state machine (pure, as all of trans/)
 src/trans/launch.hpp       engine and clutch while pulling away, stalling
 src/trans/downshift.hpp    engine and clutch after a downshift, rev matching
+src/trans/tyres.hpp        how much of the clutch's torque the tyres take
 src/trans/slide.hpp        engine off the gas in a drift
 src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
 src/trans/parking.hpp      keeps a standing car still

@@ -1,0 +1,7 @@
+; rolls along in first without gas: steadily, not in jerks
+name idle-along
+place straight
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step go:     brake 0, revs 35%, clutch out                                     max 1.5
+step idle:   gas 0                                                             max 6
+step stop:   clutch in, brake 0.6                  until speed < 0.3          max 10

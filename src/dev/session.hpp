@@ -62,7 +62,10 @@ public:
     [[nodiscard]] bool busy() const noexcept { return phase_ != Phase::Idle; }
     // A script works the controller, with this device's settings.
     [[nodiscard]] bool driving() const noexcept { return phase_ == Phase::Settling || phase_ == Phase::Driving; }
-    [[nodiscard]] bool travelling() const { return phase_ == Phase::Loading || phase_ == Phase::Arriving; } // to a far place
+    // To a far place, or just put back to the start: then the car's physics may stand still for a moment, too.
+    [[nodiscard]] bool travelling() const {
+        return phase_ == Phase::Loading || phase_ == Phase::Arriving || (phase_ == Phase::Settling && time_ < 1.0f);
+    }
     [[nodiscard]] bool keyboard() const noexcept { return script_.keyboard; }
 
     // For the recording.
@@ -88,6 +91,8 @@ private:
     // What stands in the lane that starts at the car. Empty when it is clear.
     std::string in_the_way(const Scene& scene, const Config& config);
     void ignored_by_police(bool on, const natives::Guid& ped);
+    bool fresh_{};
+    void bring_parked(const natives::Vec3& to, const natives::Guid& except);
     bool set_aside(const natives::Guid& car, const Config& config);
     void stop_loading();
     static bool read_place(const std::string& name, Place& place);
