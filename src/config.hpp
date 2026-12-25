@@ -146,8 +146,8 @@ struct Config {
     float flywheel = 1.0f;     // [engine] how hard a downshift without a blip hits, 1: as the game
     float downshift_time = 0.15f; // [engine] seconds the clutch takes to drag the revs up 2000 rpm after a downshift
     float drift_momentum = 0.5f; // [engine] how well revs and wheelspin last off the gas in a slide, 0: as the game
-    float engine_inertia = 0.4f; // [engine] kg m2; heavier: a longer lurch, harder to stall
-    float stall_lurch = 1.5f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
+    float engine_inertia = 0.3f; // [engine] kg m2; heavier: a longer lurch, harder to stall
+    float stall_lurch = 2.0f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
     bool launch_assist = true; // [engine] with gas, the clutch slips as softly as the engine needs
     float rev_rise_time = 0.5f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
     float rev_fall_time = 0.9f; // [engine] and back to idle
@@ -178,6 +178,17 @@ void use_native_keyboard(bool on = true);
 Config default_config();
 Feel feel_of(const Config& config, bool keyboard);
 void set_feel(Config& config, bool keyboard, const Feel& feel);
+
+// How much is done for the player. The car itself, its engine's weight and how it stalls, is the same in all of them.
+struct FeelPreset {
+    const char* name;
+    float clutch_sync_time, stall_lurch, engine_inertia, flywheel, downshift_time;
+    bool launch_assist, clutchless_shifts;
+
+    [[nodiscard]] bool matches(const Feel& feel) const;
+    void apply(Feel& feel) const;
+};
+const std::array<FeelPreset, 2>& feel_presets(); // Easy, which are the defaults, and Hardcore
 // Puts the settings of this device in use.
 void use_device(Config& config, bool keyboard);
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings = nullptr);

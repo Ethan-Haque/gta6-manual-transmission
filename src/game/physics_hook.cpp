@@ -535,7 +535,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
             if (!launch.active && !launch.met && gear > 0 && gear < g_locked_gear) {
                 down = g_downshift.update({limit, throttle_now, engine_speed * kRpmPerRadian, wheels,
-                        idle_speed * kRpmPerRadian, max_speed * kRpmPerRadian, dt},
+                        idle_speed * kRpmPerRadian, max_speed * kRpmPerRadian, dt, road_rpm(field(gearbox, kRatio)), std::fabs(driven)},
                     {g_bite.load(std::memory_order_relaxed), g_downshift_time.load(std::memory_order_relaxed),
                      g_flywheel.load(std::memory_order_relaxed),
                      {g_rev_rise.load(std::memory_order_relaxed), g_rev_fall.load(std::memory_order_relaxed)},
@@ -601,7 +601,8 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         } else if (slips) {
             if (launch.met || down.met || slide.ended) g_slip.meet();
             engagement = g_slip.update({limit, engine_speed * kRpmPerRadian, wheels,
-                                        max_speed * kRpmPerRadian, dt, !slipping, slipping},
+                                        max_speed * kRpmPerRadian, dt, !slipping, slipping,
+                                        gear > 0 ? road_rpm(field(gearbox, kRatio)) : -1.0f, g_slide.load(std::memory_order_relaxed)},
                 {g_bite.load(std::memory_order_relaxed), g_sync_time.load(std::memory_order_relaxed)});
         } else if (cranking) {
             g_slip.release();

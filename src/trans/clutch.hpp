@@ -1,5 +1,7 @@
 #pragma once
 
+#include "trans/tyres.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -44,6 +46,8 @@ struct SlipInput {
     float dt{};
     bool stuck{}; // the game says the two sides no longer slip; the speeds alone cannot tell under braking
     bool slipping{}; // the game says they still do, however close the speeds are
+    float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
+    float slide{};         // SlideAmount: in a drift the wheels are meant to spin
 };
 
 // A clutch that slips. The game's one overpowers the engine at around half engagement, so the revs
@@ -77,7 +81,10 @@ public:
         // hold spinning wheels in a high gear, and the game would cut the throttle to match them.
         if (locked_ && !held_ && in.wheel_rpm > kRolling * in.max_rpm) {
             weak_ = false;
-            return full_grip(travel);
+            // Only a little more than the engine makes: all of kMaxGrip here gave the car 6 m/s for nothing (recorded).
+            // Unless the engine gets away again: at full gas it can be stronger than that (recorded: 1.4 s of slipping).
+            const float away = std::clamp((gap / in.max_rpm - kAwayFrom) / (kAwayFull - kAwayFrom), 0.0f, 1.0f);
+            return std::min(full_grip(travel), kHoldGrip + (kMaxGrip - kHoldGrip) * away) * tyres(in);
         }
         if (locked_) {
             weak_ = !held_;
@@ -98,12 +105,14 @@ public:
             grip_ += std::clamp((wanted - closing_) / wanted, -2.0f, 3.0f) * parting * kGripRate * dt;
             // With the pedal up it always catches, whatever the engine does.
             if (pedal >= 0.99f) released_ += dt;
+            // Nor does it wait for the car to get as fast as the engine: the tyres give way (recorded: 1.4 s of slipping).
+            spin_ = kSpinUp * std::max(0.0f, released_ - kSpinFrom);
             grip_ = std::clamp(grip_, std::min(1.0f, kStartGrip + released_ / kCatchTime), kMaxGrip);
         }
         // Pulling away keeps the game's strength, or letting go would stall the engine or spin the wheels.
         // At speed the soft start of the pedal would only give the engine time to flare.
         const bool rolling = in.wheel_rpm > kRolling * in.max_rpm;
-        return std::min(rolling ? full_grip(travel) : std::min(allowed, 1.0f), grip_);
+        return rolling ? std::min(full_grip(travel), grip_) * tyres(in) : std::min({allowed, 1.0f, grip_});
     }
 
     // For shifts that are matched for the player: nothing is left to slip.
@@ -129,6 +138,18 @@ private:
     static constexpr float kRolling = 0.2f;     // of the maximum engine speed
     static constexpr float kSmoothing = 0.02f;  // seconds
 
+    static constexpr float kHoldGrip = 1.3f;    // about 1.1 times the engine's peak torque
+    static constexpr float kAwayFrom = 0.01f, kAwayFull = 0.05f; // of the maximum engine speed, above the wheels
+    static constexpr float kMaySpin = 0.15f;    // of the road's speed: about all that tyres can do
+    static constexpr float kSpinUp = 3.0f;      // of the road's speed more per second, while it does not catch
+    static constexpr float kSpinFrom = 0.1f;    // seconds with the pedal up
+    static constexpr float kDriftSpin = 1.5f;   // the same on top, in a slide
+
+    // The wheels turn faster than the road after an upshift: a clutch stronger than the tyres only spins them.
+    float tyres(const SlipInput& in) {
+        return in.road_rpm > 0.0f ? tyres_.update(in.wheel_rpm - in.road_rpm, (kMaySpin + kDriftSpin * in.slide + spin_) * in.road_rpm, in.dt) : 1.0f;
+    }
+
     static float full_grip(float travel) { return travel * (1.0f + (kMaxGrip - 1.0f) * travel); }
 
     bool locked_{};
@@ -140,6 +161,8 @@ private:
     float closing_{}; // rpm per second
     float last_gap_{};
     float released_{}; // seconds with the pedal up
+    float spin_{};     // what the wheels may do on top by now
+    TyreGrip tyres_;
 };
 
 // A stalled engine in gear drags on a moving car through its compression, but the wheels still turn it over.

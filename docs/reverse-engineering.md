@@ -6,7 +6,7 @@ How the mod finds the game's gearbox, and what is known about the engine, clutch
 **Finding the fields**: [auto-map](#easiest-auto-map) · [the scanner](#how-the-scanner-works) ·
 [after an update](#after-a-game-or-runner-update) · [known fields](#share-what-you-find)
 
-**Findings**: [clutch](#clutch) · [wheels](#wheels) · [standing still](#standing-still) · [handbrake](#handbrake) ·
+**Findings**: [clutch](#clutch) · [tyres](#tyres) · [wheels](#wheels) · [standing still](#standing-still) · [handbrake](#handbrake) ·
 [off the gas](#clutch-and-wheels-off-the-gas) · [engine](#engine) · [pulling away](#pulling-away-and-idle) ·
 [rev matching](#the-games-rev-matching) · [sound](#engine-sound) · [mapping notes](#notes-on-the-mapping) · [controller](#controller) ·
 [other runners](#other-runners) · [trucks](#trucks) · [bikes](#bikes) · [no clutch step](#vehicles-without-a-clutch-step) · [menus](#menus) ·
@@ -132,6 +132,22 @@ reads the real engine speed, in hooks (`src/game/physics_hook.cpp`).
 While it slips (byte `c16+0x7C`), the clutch passes the smoothed engagement x a handling factor x the
 engine's peak torque (`c16+0x78`). Measured on one car: 305 Nm at full engagement, for a peak of 386 Nm. At
 full throttle it therefore never catches, so the mod sets an engagement of up to 2.5 while it slips.
+
+Once engine and wheels turn alike it can still slip for a while. An engagement of 2.5 then passes 2.5 times the engine's torque out of nothing:
+an upshift took a car from 17 to 25 m/s in half a second. `SlipClutch` stays at 1.3 from there on.
+
+## Tyres
+
+Forward force follows the slip of the driven wheels, (wheel - car) / car, alike in all cars. Recorded, in m/s2:
+
+| Slip | supercar, strong SUV | pickup | muscle car of 1969 | sedan of 1985 | semi |
+|---|---|---|---|---|---|
+| 3 to 5 % | 4.6 | 4.3 | 1.8 | 1.5 | 1.0 |
+| 8 to 12 % | 9 to 11 | 9.6 | 4.3 | 4.3 | 2.6 |
+| locked or spinning | 20 | 13 | 7.5 | 5.8 | 4.5 |
+
+The wheels are so light that a clutch stronger than the tyres has them at the engine's speed within 0.1 s. Dragging an engine up it then pushes the car
+instead of braking it (off the gas from 14 to 18 m/s), and pulling away it has nothing left to slip against. So `src/trans/tyres.hpp` limits the slip.
 
 ## Wheels
 

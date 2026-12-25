@@ -327,3 +327,18 @@ TEST(rumble_setting_round_trips) {
     config.rumble = 0.3f;
     CHECK_NEAR(parse_config(serialize_config(config)).rumble, 0.3f, 1e-5f);
 }
+
+TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {
+    const char* hardcore = "clutch_sync_time = 0.1\nflywheel = 3.5\ndownshift_time = 0.55\nengine_inertia = 0.2\nstall_lurch = 3.5\nlaunch_assist = false\n";
+    const char* easy = "clutch_sync_time = 0.2\nflywheel = 1\ndownshift_time = 0.15\nengine_inertia = 0.4\nstall_lurch = 1.5\nlaunch_assist = true\nclutchless_shifts = false\n";
+    const auto c = parse_config(std::string("[gearbox]\nclutchless_shifts = true\n[engine]\n") + hardcore + "[keyboard]\nclutch_button_time = 0.15\n" + easy);
+    CHECK(feel_presets()[1].matches(feel_of(c, false)));
+    CHECK(feel_presets()[0].matches(feel_of(c, true)));
+    CHECK_NEAR(feel_of(c, true).clutch_button_time, 0.15f, 1e-6f); // no part of a preset
+    CHECK_NEAR(feel_of(c, false).engine_inertia, feel_of(c, true).engine_inertia, 1e-6f);
+    CHECK(feel_presets()[1].matches(feel_of(parse_config(serialize_config(c)), false)));
+
+    const auto own = parse_config(std::string("[gearbox]\nclutchless_shifts = false\n[engine]\n") + hardcore); // changed by the player
+    CHECK_NEAR(own.engine_inertia, 0.2f, 1e-6f);
+    CHECK_NEAR(own.stall_lurch, 3.5f, 1e-6f);
+}

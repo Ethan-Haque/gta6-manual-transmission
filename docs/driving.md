@@ -50,8 +50,12 @@ The keyboard and the controller each have their own driving settings, and the la
 **Clutch**, **Stalling**, **Launch Assist**, **Clutchless Shifts** and the clutch and downshift sliders. In the menu you change those of the
 device you use it with; both presets are always shown. In `mt.ini` the keyboard's are in `[keyboard]`.
 
-**Driving Feel > Controller Preset** and **Keyboard Preset** set how much is forgiven: Easy (the default) or Hardcore. Hardcore turns
-Launch Assist off and clutchless shifts on. Anything you change yourself makes it Custom.
+**Driving Feel > Controller Preset** and **Keyboard Preset** set how much is done for you: Easy (the default) or Hardcore. The car is
+the same in both. Easy slips the clutch for you as you pull away and smooths out a missed downshift; Hardcore does neither, and turns clutchless
+shifts on. Anything you change yourself makes it Custom.
+
+Older versions also made the engine lighter and the stall harder on Hardcore. If you had one of the two presets, `mt.ini` gets the new one by
+itself; settings of your own stay.
 
 ## Automatic clutch
 
@@ -64,6 +68,8 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   gas, the pull follows the pedal; rev first for a harder launch.
 - With a little gas, or some revs before letting go, the clutch is slipped for you as softly as the engine needs, so it does not stall
   (`launch_throttle` in `[gearbox]`: how little gas is too little). `launch_assist = false` in `[engine]` turns that help off.
+- Up to about two thirds of the gas the clutch passes no more than the tyres can take, so the car hooks up instead of spinning its wheels. Full gas
+  or high revs still light them up, if the engine is strong enough.
 - `stall_lurch` sets how hard the car jumps when it stalls.
 - To restart, press the start key with the clutch in or in neutral. You always start in neutral when you get in a car.
 - Already rolling, the car keeps rolling at idle without gas. With Launch Assist off (Hardcore) that takes a flat road or a gentle slope: up a
@@ -81,7 +87,8 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   Shifts made without the pedal (`auto_clutch = true`) are still matched.
 - **Blip the throttle on a downshift.** Too few revs and the engine is dragged up slowly while the car is held back; too many shove it forward;
   a near match is forgiven, matched revs go in without a jolt. Gas while the clutch comes back in counts too, and can send the revs past the
-  wheels' speed. `flywheel` in `[engine]` sets how hard a miss hits, `downshift_time` how long it lasts.
+  wheels' speed. `flywheel` in `[engine]` sets how hard a miss hits, `downshift_time` how long it lasts. A miss is as hard as the car's tyres are good,
+  so it feels alike in a supercar and an old sedan.
 - **The gauge lights up** after each downshift: green for a match (brighter when perfect), blue for too few revs, orange for too many
   (**Gauge > Shift Feedback** in the menu, `shift_notice` in `[hud]`). After an upshift, orange means the clutch came in well before the revs
   had fallen; it has no other effect.

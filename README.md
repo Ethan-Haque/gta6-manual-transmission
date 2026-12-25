@@ -15,7 +15,7 @@ A single-player mod for the PC and Linux programs that run the game, written in 
 - **Clutch and gears**: sequential shifting with neutral and reverse, or a key for each gear. Prefer only to shift? Set the clutch to automatic.
 - **An engine that behaves like one**: it bogs, lurches and stalls when you drop the clutch, and restarts with a starter.
 - **Shifts that matter**: matched revs go in without a jolt, a missed downshift drags the car, and a money shift locks the wheels.
-- **Two presets**: Easy forgives nearly everything, Hardcore does not. Keyboard and controller each keep their own.
+- **Two presets**: Easy smooths out what you miss, Hardcore leaves it all to you. Keyboard and controller each keep their own.
 - **Gauge, menu and lesson in the game**: a tachometer with shift feedback, different for each kind of vehicle, all settings in a menu, and a short lesson on the first drive.
 - **Keyboard, Xbox and PlayStation controllers**, with the matching button pictures and rumble for clutch and engine.
 

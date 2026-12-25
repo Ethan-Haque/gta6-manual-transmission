@@ -85,57 +85,28 @@ std::string set_binding(Bindings& bindings, std::vector<keys::Binding>& list, co
     return note;
 }
 
-struct Preset {
-    const char* name;
-    float sync_time, stall_lurch, inertia, flywheel, downshift_time;
-    bool launch_assist, clutchless;
-};
-
-const std::vector<Preset>& presets() {
-    static const std::vector<Preset> list = [] {
-        const Config d;
-        return std::vector<Preset>{
-            {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist,
-                d.gearbox.clutchless_shifts}, // the defaults
-            {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true}};
-    }();
-    return list;
-}
-
 int preset_of(const Feel& f) {
-    const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
-    for (std::size_t i = 0; i < presets().size(); ++i) {
-        const auto& p = presets()[i];
-        if (same(f.clutch_sync_time, p.sync_time) && same(f.stall_lurch, p.stall_lurch) && same(f.engine_inertia, p.inertia) &&
-            same(f.flywheel, p.flywheel) && same(f.downshift_time, p.downshift_time) && f.launch_assist == p.launch_assist &&
-            f.clutchless_shifts == p.clutchless) return static_cast<int>(i);
-    }
+    for (std::size_t i = 0; i < feel_presets().size(); ++i)
+        if (feel_presets()[i].matches(f)) return static_cast<int>(i);
     return -1;
 }
 
 std::string preset_name(const Config& c, bool keyboard) {
     const int i = preset_of(feel_of(c, keyboard));
-    return i < 0 ? "Custom" : presets()[static_cast<std::size_t>(i)].name;
+    return i < 0 ? "Custom" : feel_presets()[static_cast<std::size_t>(i)].name;
 }
 
 const char* device_name(const Config& c) { return c.keyboard_active ? "Keyboard" : "Controller"; }
 
 Item preset_item(bool keyboard) {
     Item item{keyboard ? "Keyboard Preset" : "Controller Preset",
-        "Easy forgives nearly everything, Hardcore punishes. Also sets Launch Assist and Clutchless Shifts."};
+        "The car is the same. Easy smooths out what you miss and helps you pull away, Hardcore leaves it all to you."};
     item.value = [keyboard](const Config& c) { return preset_name(c, keyboard); };
     item.change = [keyboard](Config& c, int direction) {
         Feel f = feel_of(c, keyboard);
-        const int count = static_cast<int>(presets().size()), now = preset_of(f);
+        const int count = static_cast<int>(feel_presets().size()), now = preset_of(f);
         const int next = now < 0 ? (direction < 0 ? count - 1 : 0) : (now + (direction < 0 ? count - 1 : 1)) % count;
-        const auto& p = presets()[static_cast<std::size_t>(next)];
-        f.clutch_sync_time = p.sync_time;
-        f.stall_lurch = p.stall_lurch;
-        f.engine_inertia = p.inertia;
-        f.flywheel = p.flywheel;
-        f.downshift_time = p.downshift_time;
-        f.launch_assist = p.launch_assist;
-        f.clutchless_shifts = p.clutchless;
+        feel_presets()[static_cast<std::size_t>(next)].apply(f);
         set_feel(c, keyboard, f);
     };
     return item;

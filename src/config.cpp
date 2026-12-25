@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <sstream>
 
@@ -172,6 +173,43 @@ void set_feel(Config& c, bool keyboard, const Feel& f) {
     c.flywheel = f.flywheel;
     c.downshift_time = f.downshift_time;
 }
+
+bool FeelPreset::matches(const Feel& f) const {
+    const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    return same(f.clutch_sync_time, clutch_sync_time) && same(f.stall_lurch, stall_lurch) && same(f.engine_inertia, engine_inertia) &&
+        same(f.flywheel, flywheel) && same(f.downshift_time, downshift_time) && f.launch_assist == launch_assist &&
+        f.clutchless_shifts == clutchless_shifts;
+}
+
+void FeelPreset::apply(Feel& f) const {
+    f.clutch_sync_time = clutch_sync_time;
+    f.stall_lurch = stall_lurch;
+    f.engine_inertia = engine_inertia;
+    f.flywheel = flywheel;
+    f.downshift_time = downshift_time;
+    f.launch_assist = launch_assist;
+    f.clutchless_shifts = clutchless_shifts;
+}
+
+const std::array<FeelPreset, 2>& feel_presets() {
+    static const Config d;
+    static const std::array<FeelPreset, 2> list{{
+        {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist, d.gearbox.clutchless_shifts},
+        {"Hardcore", 0.1f, d.stall_lurch, d.engine_inertia, 3.5f, 0.55f, false, true}}};
+    return list;
+}
+
+namespace {
+// What the presets were when the car's engine still differed between them. Whoever had one of them gets the new one.
+void renew_preset(Feel& f) {
+    constexpr FeelPreset kOld[]{{"Easy", 0.2f, 1.5f, 0.4f, 1.0f, 0.15f, true, false}, {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true}};
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (!kOld[i].matches(f)) continue;
+        feel_presets()[i].apply(f);
+        return;
+    }
+}
+} // namespace
 
 void use_device(Config& c, bool keyboard) {
     if (keyboard == c.keyboard_active) return;
@@ -401,7 +439,12 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.engine_inertia = doc.get_float("keyboard", "engine_inertia", k.engine_inertia);
     k.flywheel = doc.get_float("keyboard", "flywheel", k.flywheel);
     k.downshift_time = doc.get_float("keyboard", "downshift_time", k.downshift_time);
+    // Both only now: what the keyboard's section leaves out is the controller's as it was saved.
+    renew_preset(k);
     c.other_feel = k;
+    Feel own = active_feel(c);
+    renew_preset(own);
+    set_feel(c, false, own);
     return c;
 }
 

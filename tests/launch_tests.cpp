@@ -233,6 +233,22 @@ TEST(light_gas_can_stall_without_the_help) {
     CHECK(car.out.died);
 }
 
+TEST(a_quarter_of_the_gas_bogs_without_the_help_but_does_not_stall) {
+    for (const float dt : kRates) {
+        Car car;
+        car.dt = dt;
+        car.config.assist = false;
+        car.config.lurch = 2.0f;
+        car.config.inertia = 0.2f;
+        car.throttle = 0.19f; // what the game made of a quarter
+        car.drop(4.0f);
+        std::printf("    down to %.0f rpm, %.1f m/s\n", car.lowest, car.speed);
+        CHECK(!car.out.died);
+        CHECK(car.lowest < 0.8f * kIdle);
+        CHECK(car.speed > 2.0f);
+    }
+}
+
 TEST(revving_first_launches_harder_at_the_same_gas) {
     Car idle, revved;
     idle.throttle = revved.throttle = 0.5f;
@@ -313,13 +329,13 @@ TEST(launch_survives_bad_numbers) {
 }
 
 TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
-    const auto dies = [](bool assist) {
+    const auto dies = [](bool assist, float gas) {
         trans::LaunchEngine engine;
         trans::LaunchConfig config;
         config.assist = assist;
         trans::LaunchInput in;
         in.engagement = 1.0f;
-        in.throttle = 0.4f;
+        in.throttle = gas;
         in.engine_rpm = 900.0f;
         in.idle_rpm = 850.0f;
         in.max_rpm = 5200.0f;
@@ -334,8 +350,9 @@ TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
         }
         return false;
     };
-    CHECK(dies(false));
-    CHECK(!dies(true));
+    CHECK(dies(false, 0.09f)); // too little gas
+    CHECK(!dies(false, 0.4f)); // it only bogs
+    CHECK(!dies(true, 0.4f));
 }
 
 namespace {
