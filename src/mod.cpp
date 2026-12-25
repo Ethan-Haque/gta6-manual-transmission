@@ -1483,6 +1483,19 @@ void tick() {
     }
 }
 
+// The tick keeps faulting: everything that would go on without it goes back to the game. No natives, they may be the cause.
+void give_up() {
+    g_stopping = true;
+    physics_hook::set_control({});
+    pad_hook::set_routing(false, {}, {});
+    pad_hook::set_override(false, 0.0f);
+    pad_hook::set_captured(0);
+    pad_hook::set_layer({});
+    wheel::claim(0);
+    publish_hidden();
+    pad_hook::set_rumble(0.0f, 0.0f); // last: it calls into the game
+}
+
 } // namespace
 
 const char* field_name(Field field) {
@@ -1509,7 +1522,7 @@ bool install(const memory::Image& image) {
     mtlog::writef("Game image at 0x%llX.", static_cast<unsigned long long>(image.base));
     g_image_base = image.base;
     if (!entity::initialize(image, g_config.game)) mtlog::write("Vehicle resolver unavailable; the mod will stay idle.");
-    if (!natives::initialize(image, &tick)) return false;
+    if (!natives::initialize(image, &tick, &give_up)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
     if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
     g_driving_hooks = g_wheel_hook = hooks::Switch(g_manual_enabled);

@@ -15,7 +15,7 @@ std::atomic<bool> g_faulted{};
 } // namespace
 
 // PengVIn knows the handlers and runs the tick.
-bool initialize(const memory::Image&, TickCallback tick) {
+bool initialize(const memory::Image&, TickCallback tick, TickCallback) {
     g_tick = tick;
     return true;
 }
