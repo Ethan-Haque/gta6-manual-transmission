@@ -13,6 +13,7 @@
 #include "trans/gear_hold.hpp"
 #include "trans/launch.hpp"
 #include "trans/parking.hpp"
+#include "trans/pedals.hpp"
 #include "trans/slide.hpp"
 
 #include <algorithm>
@@ -143,7 +144,7 @@ std::atomic<float> g_rpm{}, g_idle{}, g_max{}, g_wheel{}, g_clutch{}, g_game_clu
 std::atomic<float> g_engine_throttle{}, g_engine_torque{};
 std::atomic<float> g_peak_torque{};
 std::atomic<int> g_type{}, g_top_gear{};
-std::atomic<float> g_brake_used{};
+std::atomic<float> g_brake_used{}, g_throttle_used{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
 std::atomic<std::uintptr_t> g_seen{};
@@ -175,6 +176,10 @@ std::atomic<float> g_gear_rpm[trans::kMaxGears + 1]{};
 trans::SlideEngine g_slide_engine; // only touched by the step of the player's own car
 std::atomic<bool> g_slide_hold{}, g_slipping{};
 trans::FreeRev g_free_rev;      // only touched by the step of the player's own car
+// Standing with the clutch open the game's engine is left at idle: from half its range up it keeps the car awake in the
+// physics, and awake it creeps. The real revs go on here, for everything that reads them.
+std::atomic<std::uintptr_t> g_resting{}; // the gearbox of the car this is done to
+float g_resting_speed{};                 // rad/s, only touched by the step of the player's own car
 
 // Only touched by the sound update of the player's own car.
 trans::CoastSound g_coast;
@@ -234,6 +239,7 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
         field(input, kInputThrottle) = used.throttle;
         field(input, kInputBrake) = used.brake;
         field(input, kInputHandbrake) = used.handbrake;
+        g_throttle_used.store(used.throttle, std::memory_order_relaxed);
         g_brake_used.store(used.brake, std::memory_order_relaxed);
     }
     // The changed inputs stay: when this returns false the caller hands the same (stack) struct on to
@@ -297,16 +303,29 @@ void free_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
     }
 }
 
+// The car stands with the clutch open, held or braked.
+bool rests() {
+    return g_open.load(std::memory_order_relaxed) && g_pedals_known.load(std::memory_order_relaxed) &&
+        (g_hold.load(std::memory_order_relaxed) ||
+         (g_player_brake.load(std::memory_order_relaxed) >= trans::kPedalReleased &&
+          std::fabs(g_forward.load(std::memory_order_relaxed)) < trans::kStandstillSpeed));
+}
+
 void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float brake, float handbrake, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
     const auto gearbox = vehicle ? *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox) : 0;
+    const auto engine = vehicle ? *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleEngine) : 0;
+    const bool resting = controlled(gearbox) && rests();
+    if (gearbox && gearbox == g_resting.load(std::memory_order_relaxed) && !resting) {
+        if (engine && controlled(gearbox)) field(engine, kEngineSpeed) = g_resting_speed; // before the clutch takes hold of it
+        g_resting.store(0, std::memory_order_relaxed);
+    }
     // The engine step expects an engagement of 0..1; above that is only for the clutch torque.
     const float grip = controlled(gearbox) ? field(gearbox, kClutchSmooth) : 0.0f;
     if (grip > 1.0f) field(gearbox, kClutchSmooth) = 1.0f;
     g_engine_original(step, throttle, brake, handbrake, dt);
     if (grip > 1.0f) field(gearbox, kClutchSmooth) = grip;
-    const auto engine = vehicle ? *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleEngine) : 0;
     if (engine && controlled(gearbox)) {
         note_wheels(step, vehicle);
         if (g_free_roll.load(std::memory_order_relaxed) && !g_hold.load(std::memory_order_relaxed) &&
@@ -315,6 +334,7 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
         auto& speed = field(engine, kEngineSpeed);
         const float idle = field(engine, kEngineIdle);
         const bool simulated = g_simulated.load(std::memory_order_relaxed);
+        bool revs_free = false;
         // Below idle the engine is being started, which is the game's business.
         if (simulated) {
             // Never below idle here either: the clutch torque makes up for it.
@@ -325,6 +345,7 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
             speed = g_free_rev.update(speed, g_player_throttle.load(std::memory_order_relaxed), idle,
                 field(engine, kEngineMax), dt,
                 {g_rev_rise.load(std::memory_order_relaxed), g_rev_fall.load(std::memory_order_relaxed)});
+            revs_free = true;
         } else {
             g_free_rev.release();
         }
@@ -341,6 +362,13 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
             g_slip_speed = speed;
         } else {
             g_slip_speed = -1.0f;
+        }
+        if (resting && revs_free) {
+            g_resting_speed = speed;
+            speed = idle;
+            g_resting.store(gearbox, std::memory_order_relaxed);
+        } else {
+            g_resting.store(0, std::memory_order_relaxed);
         }
         g_engine_throttle.store(field(engine, kEngineThrottle), std::memory_order_relaxed);
         g_engine_torque.store(field(engine, kEngineTorque), std::memory_order_relaxed);
@@ -374,10 +402,11 @@ void MT_GAMECALL sound_state_hook(std::uintptr_t sound, std::uintptr_t state) {
         const auto now = platform::now_ms();
         const float dt = static_cast<float>(std::min<std::uint64_t>(now - g_coast_tick, 100)) / 1000.0f;
         g_coast_tick = now;
-        if (g_simulated.load(std::memory_order_relaxed)) {
+        const bool resting = g_resting.load(std::memory_order_relaxed) != 0;
+        if (resting || g_simulated.load(std::memory_order_relaxed)) {
             const float idle = g_idle.load(std::memory_order_relaxed), max = g_max.load(std::memory_order_relaxed);
             if (max > idle) field(state, kSoundRevs) =
-                std::clamp((g_simulated_rpm.load(std::memory_order_relaxed) - idle) / (max - idle), 0.0f, 1.0f);
+                std::clamp(((resting ? g_rpm : g_simulated_rpm).load(std::memory_order_relaxed) - idle) / (max - idle), 0.0f, 1.0f);
         }
         // Slipping or open, the revs move fast: heard exactly as they are, not smoothed.
         if (g_own_revs.load(std::memory_order_relaxed)) {
@@ -445,6 +474,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         field(gearbox, kClutchRaw) = (std::min)(field(gearbox, kClutchRaw), 1.0f);
         g_changed.store(0, std::memory_order_release);
     }
+    if (gearbox && gearbox == g_resting.load(std::memory_order_relaxed)) engine_speed = g_resting_speed;
     g_original(gearbox, throttle, brake, handbrake, idle_speed, max_speed, engine_speed, wheel_speed, dt);
     if (controlled(gearbox)) {
         const auto now = platform::now_ms();
@@ -742,6 +772,7 @@ Engine engine() noexcept {
         platform::now_ms() - g_seen_tick.load(std::memory_order_acquire) < kStaleMs;
     e.steps = g_steps.load(std::memory_order_relaxed);
     if (!e.live) return e;
+    e.free_revs = g_engine_target && g_open.load(std::memory_order_relaxed) && g_pedals_known.load(std::memory_order_relaxed);
     e.simulated = g_simulated.load(std::memory_order_relaxed);
     e.downshift = g_downshifting.load(std::memory_order_relaxed);
     e.shifts = g_shifts.load(std::memory_order_acquire);
@@ -765,6 +796,7 @@ Engine engine() noexcept {
     e.top_gear = g_top_gear.load(std::memory_order_relaxed);
     for (int i = 0; i < kInputValues; ++i) e.inputs[i] = g_inputs[i].load(std::memory_order_relaxed);
     e.brake = g_brake_used.load(std::memory_order_relaxed);
+    e.sim_throttle = g_throttle_used.load(std::memory_order_relaxed);
     e.clutch_type = g_type.load(std::memory_order_relaxed);
     for (int i = 0; i < kWheels; ++i) {
         const auto& w = g_wheels[i];

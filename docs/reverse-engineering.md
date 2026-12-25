@@ -126,7 +126,20 @@ Recordings from before the `wN_drag` column have other values under brake and ha
 A driven wheel that stands still stays at 0 until the car does 0.5 m/s, even with all three torques at 0; the car slides on it,
 on gentle slopes at a steady speed (0.055 m/s on 0.7 %, 0.24 m/s on 6.4 %). Once it turns it keeps rolling, down to about
 0.05 m/s. So the mod sets a wheel that lags behind to the road's speed, in the engine step, which runs after the wheels are done,
-and holds a car that stands on less than 2 % (`src/trans/parking.hpp`).
+and holds a car that stands on less than 5 % (`src/trans/parking.hpp`).
+
+A standing car creeps while its body is awake in the physics, on locked wheels and with next to no velocity: 80 mm/s, recorded in a truck.
+Each frame moved it by 1.760 or 2.184 mm, which fits whole float steps of 0.49 mm (a coordinate of 4 to 8 km), so the game's own rounding is
+the likely cause. Asleep it does not move. Two things wake it: any pedal the game gets, also when the simulation gets only 0.001 of it (the
+touch for the reversing lamps too), and an engine above half its range (3400 rpm for 800 to 6000), seen on every rev of a recording. So a
+car that stands with the clutch open gets no pedal (`src/trans/pedals.cpp`), and its engine (`+0x34`) stays at idle for the game while the
+mod keeps the real revs for the gauge, the sound and the clutch (`g_resting` in `src/game/physics_hook.cpp`).
+The slip is there while driving too (60 to 130 mm/s along the car, either way), where nobody sees it, and it lasts until a stopped car falls
+asleep, 1.6 s in recordings. So a held car that has settled is put to sleep with `SET_ENTITY_DYNAMIC` (`0x09931CBB0403BB8C`, from VISE's
+list) and `false`. Recorded over five stops: its speed is 0 in the next frame and it does not move again, at the limiter either; after
+`true` it pulls away within 0.15 s.
+Recordings have the position (`pos_x` to `pos_z`, at `e+0x70` in 1.0.2.1, found by the forward vector) and the throttle the simulation gets
+(`sim_throttle`).
 
 The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide
 it asked for 1374 rpm while the wheels turned at 6784. The mod uses the faster of the two, which is also `wheel_rpm`

@@ -67,7 +67,7 @@ private:
     std::atomic<bool> routing_{};
     std::atomic<int> gear_{};
     std::atomic<float> engagement_{1.0f}, speed_{}, forward_{};
-    std::atomic<bool> stalled_{}, burnout_{}, free_engine_{}, free_roll_{};
+    std::atomic<bool> stalled_{}, burnout_{}, free_engine_{}, free_revs_{}, at_rest_{}, free_roll_{};
     std::atomic<std::uint16_t> hidden_{}, blocked_{}; // XInput masks
     std::atomic<std::uint32_t> own_keys_{};
     runner_keys::Linger keys_;

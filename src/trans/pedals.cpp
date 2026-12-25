@@ -14,6 +14,13 @@ RoutedPedals route_pedals(const Pedals& player, const PedalContext& context) {
     const bool standstill = context.speed < kStandstillSpeed;
     const bool braking = brake > 0.05f;
 
+    // Any pedal wakes the car's body in the physics, and awake it creeps with its wheels locked. Standing with the
+    // clutch open it needs none, not even the touch for the reversing lamps.
+    if (context.free_engine && context.free_revs && !context.stalled && (context.at_rest || (standstill && braking))) {
+        out.handbrake = braking;
+        return out;
+    }
+
     // physics_hook gives the simulation the player's throttle in the selected direction, whatever the
     // game makes of these pedals; they still drive its lights.
     if (context.free_roll && !braking) {

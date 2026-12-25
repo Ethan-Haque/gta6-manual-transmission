@@ -139,3 +139,36 @@ TEST(free_rolling_leaves_the_pedals_alone_except_in_reverse) {
     CHECK(roll(kNeutral, 0.0f, 0.0f, 1.0f).handbrake); // the brake still holds
     CHECK(roll(kNeutral, -2.0f, 0.0f, 1.0f).handbrake);
 }
+
+TEST(a_car_at_rest_with_the_clutch_open_gets_no_pedal) {
+    for (const int gear : {kReverse, kNeutral, 1}) {
+        auto c = ctx(gear, 1.0f, 0.0f);
+        c.free_engine = c.free_roll = c.free_revs = c.at_rest = true;
+        const auto gas = route_pedals({1.0f, 0.0f}, c);
+        CHECK_NEAR(gas.game.throttle, 0.0f, 1e-9f);
+        CHECK_NEAR(gas.game.brake, 0.0f, 1e-9f);
+        CHECK(!gas.handbrake);
+        CHECK_NEAR(route_pedals({0.0f, 0.0f}, c).game.brake, 0.0f, 1e-9f); // no touch in R
+        c.at_rest = false; // on a hill, held by the brake
+        const auto both = route_pedals({1.0f, 1.0f}, c);
+        CHECK_NEAR(both.game.throttle, 0.0f, 1e-9f);
+        CHECK_NEAR(both.game.brake, 0.0f, 1e-9f);
+        CHECK(both.handbrake);
+    }
+}
+
+TEST(the_gas_reaches_the_game_when_it_is_needed) {
+    auto c = ctx(1, 1.0f, 0.0f);
+    c.free_engine = c.free_roll = c.free_revs = c.at_rest = true;
+    auto bites = c;
+    bites.free_engine = false;
+    CHECK_NEAR(route_pedals({1.0f, 0.0f}, bites).game.throttle, 1.0f, 1e-6f);
+    auto game_revs = c; // the game works the revs from its pedal
+    game_revs.free_revs = false;
+    CHECK_NEAR(route_pedals({1.0f, 0.0f}, game_revs).game.throttle, 1.0f, 1e-6f);
+    auto rolling = c;
+    rolling.at_rest = false;
+    rolling.speed = rolling.forward = 5.0f;
+    CHECK_NEAR(route_pedals({1.0f, 0.0f}, rolling).game.throttle, 1.0f, 1e-6f);
+    CHECK_NEAR(route_pedals({0.0f, 1.0f}, rolling).game.brake, 1.0f, 1e-6f);
+}

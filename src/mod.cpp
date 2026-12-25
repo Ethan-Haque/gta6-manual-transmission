@@ -92,6 +92,8 @@ int g_pending{};            // gear waiting for matching revs, for recordings
 bool g_burnout_on{};        // SET_VEHICLE_BURNOUT is on because of us
 std::ofstream g_csv;
 float g_csv_time{};
+std::uint32_t g_position_offset{}; // in the vehicle object, 0 until found
+int g_position_tries{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
@@ -100,7 +102,9 @@ trans::CarFeel g_feel; // of this car
 trans::Starter g_starter;
 trans::ParkingBrake g_parking;
 trans::RestHold g_rest;
-bool g_rest_now{};          // for recordings
+bool g_rest_now{};
+trans::Settle g_settle;
+bool g_asleep{};            // we put the car's physics to sleep
 Guid g_left{};            // the car the player got out of
 bool g_left_braked{};
 float g_left_time{};      // seconds since
@@ -256,11 +260,19 @@ void watch_parked(float dt, Guid ped, Guid current) {
     }
 }
 
+// Lets the car move again, before anything drives it.
+void wake_vehicle() {
+    if (g_asleep && g_vehicle.valid() && invoke<bool>(g_config.natives.entity_exists, g_vehicle))
+        invoke<void>(g_config.natives.set_dynamic, g_vehicle, true);
+    g_asleep = false;
+}
+
 // Hands the car back to the game: engine allowed to auto-start again, nothing frozen.
 void release_vehicle() {
     stop_tests("vehicle changed");
     g_starter.stop();
     restore_power();
+    wake_vehicle();
     release_handbrake();
     leave_vehicle();
     if (g_vehicle.valid() && g_engine_held_off && invoke<bool>(g_config.natives.entity_exists, g_vehicle)) {
@@ -356,6 +368,8 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     context.forward = invoke<natives::Vec3>(g_config.natives.speed_vector, g_vehicle, true).y;
     context.allow_burnout = g_config.burnout && cut == DriveCut::Physics && out->engagement > 0.5f;
     context.free_engine = cut == DriveCut::Physics && out->engagement < 0.05f;
+    context.free_revs = physics_hook::engine().free_revs;
+    context.at_rest = g_rest_now;
     context.free_roll = cut == DriveCut::Physics && physics_hook::drive_input_installed() && rolls_freely(*out, speed);
     context.stalled = !out->engine_on;
     context.speed = speed;
@@ -505,6 +519,8 @@ bool open_csv(const std::string& name) {
     g_csv_path = mtlog::data_directory() / name;
     g_csv.open(g_csv_path, std::ios::trunc);
     g_csv_time = 0.0f;
+    g_position_offset = 0;
+    g_position_tries = 0;
     if (!g_csv) { notify("Could not write the test file"); return false; }
     g_csv << "t,phase,manual,mod_gear,engagement,pad,rt,lt,game_gear,next_gear,speed,"
              "rel_x,rel_y,rel_z,vel_x,vel_y,vel_z,fwd_x,fwd_y,fwd_z,in_air,throttle_field,"
@@ -517,7 +533,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep";
     g_csv << '\n';
     return true;
 }
@@ -562,7 +578,19 @@ void write_csv_row(float dt, float speed) {
     for (const float value : e.drive) g_csv << ',' << value;
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
           << ',' << e.downshift << ',' << e.shift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping
-          << ',' << e.money_shifts << ',' << g_pending << ',' << g_rest_now;
+          << ',' << e.money_shifts << ',' << g_pending << ',' << g_rest_now << ',' << e.sim_throttle;
+    if (!g_position_offset && g_position_tries < 30) {
+        ++g_position_tries;
+        g_position_offset = entity::find_position(g_vehicle_object, forward);
+        if (g_position_offset) mtlog::writef("Position of the car: e+0x%X.", g_position_offset);
+        else if (g_position_tries == 30) mtlog::write("Position of the car not found.");
+    }
+    natives::Vec3 position{-99.0f, -99.0f, -99.0f};
+    if (g_position_offset && !memory::read(g_vehicle_object + g_position_offset, position)) position = {-99.0f, -99.0f, -99.0f};
+    const auto digits = g_csv.precision(9); // millimetres, kilometres from the origin
+    vec(position);
+    g_csv.precision(digits);
+    g_csv << ',' << g_asleep;
     g_csv << '\n';
 }
 
@@ -1094,6 +1122,13 @@ void tick() {
         g_rest.release();
         g_rest_now = false;
     }
+    if (g_settle.update(g_rest_now, speed, dt) && natives::available(n.set_dynamic)) {
+        invoke<void>(n.set_dynamic, vehicle, false);
+        if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);
+        g_asleep = true;
+    } else if (g_asleep && !g_rest_now) {
+        wake_vehicle();
+    }
     physics_hook::set_control(control);
     update_rumble(out && in_world ? &*out : nullptr, dt);
     pad_hook::set_keyboard(frame.keyboard);
@@ -1161,6 +1196,7 @@ void hand_back() {
         update_rumble(nullptr, 0.0f);
         g_stopping = true;
         physics_hook::set_control({});
+        wake_vehicle();
         restore_power();
         pad_hook::set_captured(0);
         wheel::claim(0);

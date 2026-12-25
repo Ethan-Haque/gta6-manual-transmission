@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "core/platform.hpp"
 #include "game/patterns.hpp"
+#include "re/placement.hpp"
 
 #include <limits>
 
@@ -80,6 +81,15 @@ std::uintptr_t component(std::uintptr_t vehicle_object, std::uint32_t type) noex
     if (!memory::read(record, page) || !memory::read(record + 8, stride) || !page || stride == 0 ||
         stride > 0x100000) return 0;
     return page + static_cast<std::uintptr_t>(index * stride);
+}
+
+std::uint32_t find_position(std::uintptr_t vehicle_object, const natives::Vec3& forward) noexcept {
+    if (!vehicle_object) return 0;
+    float matrix[16];
+    for (std::uint32_t offset = 0; offset + sizeof(matrix) <= g_addresses.scan_entity_bytes; offset += 16)
+        if (memory::read(vehicle_object + offset, matrix) && re::is_placement(matrix, {forward.x, forward.y, forward.z}))
+            return offset + 12 * sizeof(float);
+    return 0;
 }
 
 } // namespace entity

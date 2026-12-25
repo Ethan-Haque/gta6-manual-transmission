@@ -40,8 +40,10 @@ struct Engine {
     int clutch_type{};
     int top_gear{};        // forward gears in this car's box, 0 when unknown
     float brake{};         // brake the simulation gets
+    float sim_throttle{};  // and throttle, negative in reverse
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
     Wheel wheels[kWheels]{};
+    bool free_revs{};      // the clutch is open: revs and sound follow the player's pedal, whatever the game gets
     bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
     bool died{};           // and it has: switch the engine off
     bool own_stall{};      // only that engine decides when it stalls, also while it is not simulated: Launch Assist is off
@@ -96,7 +98,7 @@ struct Control {
     float key_drive{};
     bool reverse{};             // R is selected: engage it before the throttle is pressed
     bool free_roll{};           // no automatic parking brake: gravity moves the car
-    bool hold{};                // except now: it stands on nearly flat ground, see trans::RestHold
+    bool hold{};                // except now: it stands on a gentle slope at most, see trans::RestHold
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input
     bool hold_reverse{};        // hold reverse, whatever pedal the game sees
     int hold_gear{};            // forward gear to hold instead of shifting automatically, 0 for none

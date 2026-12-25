@@ -124,7 +124,7 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
   the car jumps when it stalls.
 - Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes
   for reverse while rolling forwards. Without gas the engine stalls.
-- In neutral or with the clutch in, the car rolls down a slope, but stands still on nearly flat ground (less than 2 %).
+- In neutral or with the clutch in, the car rolls down a slope, but stands still on flat ground and gentle slopes (less than 5 %).
 - Already rolling, the car keeps rolling at idle without gas. With Launch Assist off (Hardcore) that takes a flat road or a gentle
   slope: up a steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch. Braking to a stop in gear without the
   clutch stalls. A car that is still rolling then slows

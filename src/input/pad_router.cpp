@@ -62,6 +62,8 @@ trans::Pedals PadRouter::route(trans::Pedals player, std::uint64_t now) noexcept
     context.forward = forward_.load(std::memory_order_relaxed);
     context.allow_burnout = burnout_.load(std::memory_order_relaxed);
     context.free_engine = free_engine_.load(std::memory_order_relaxed);
+    context.free_revs = free_revs_.load(std::memory_order_relaxed);
+    context.at_rest = at_rest_.load(std::memory_order_relaxed);
     context.free_roll = free_roll_.load(std::memory_order_relaxed);
     const auto routed = trans::route_pedals(player, context);
     handbrake_.store(routed.handbrake, std::memory_order_relaxed);
@@ -110,6 +112,8 @@ void PadRouter::set_routing(bool active, const trans::PedalContext& context, con
     burnout_.store(context.allow_burnout, std::memory_order_relaxed);
     free_roll_.store(context.free_roll, std::memory_order_relaxed);
     free_engine_.store(context.free_engine, std::memory_order_relaxed);
+    free_revs_.store(context.free_revs, std::memory_order_relaxed);
+    at_rest_.store(context.at_rest, std::memory_order_relaxed);
     hidden_.store(hidden.buttons, std::memory_order_relaxed);
     blocked_.store(hidden.blocked, std::memory_order_relaxed);
     own_keys_.store(hidden.keys, std::memory_order_relaxed);

@@ -22,6 +22,8 @@ struct PedalContext {
     bool allow_burnout{}; // throttle and brake together at a standstill both reach the game
     bool free_roll{};    // no parking brake, and physics_hook corrects the engine's throttle
     bool free_engine{};  // the clutch is really open: the throttle only revs the engine
+    bool free_revs{};    // and it does so without the game getting it
+    bool at_rest{};      // the car is held still, see RestHold
 };
 
 struct RoutedPedals {

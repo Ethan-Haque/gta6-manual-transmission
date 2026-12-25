@@ -33,7 +33,8 @@ private:
     bool watching_{}, on_{};
 };
 
-// On nearly flat ground a car stands still by itself. The game's tyres creep on any slope instead, so it is held.
+// On gentle slopes the game does not let a car roll: once a pedal wakes it, it creeps at a steady speed (0.09 m/s on 2.9 %), and
+// its position slips on top of that. So there it is held, until the slope is enough to really roll.
 class RestHold {
 public:
     // `slope` is the rise along the car, 0.02 for 2 %. Whether to hold the car.
@@ -48,9 +49,27 @@ public:
 
 private:
     static constexpr float kStill = 0.15f, kPushed = 0.4f; // m/s
-    static constexpr float kFlat = 0.02f, kSteep = 0.025f;
+    static constexpr float kFlat = 0.05f, kSteep = 0.06f;
     static constexpr float kBites = 0.05f;
     bool on_{};
+};
+
+// Until its physics goes to sleep a held car slips along by 0.1 m/s, for 1.6 s after a stop (recorded). So it is put to sleep as
+// soon as the suspension has all but settled.
+class Settle {
+public:
+    // Whether to put the car to sleep now. `speed` is 0 once it is.
+    bool update(bool held, float speed, float dt) {
+        speed = std::fabs(speed);
+        if (!held || !(speed < kSettled)) calm_ = 0.0f; // also for NaN
+        else calm_ += dt;
+        return held && speed > 0.0f && calm_ >= kCalm;
+    }
+
+private:
+    static constexpr float kSettled = 0.06f; // m/s
+    static constexpr float kCalm = 0.1f;     // seconds, or the turning point of a bounce would do
+    float calm_{};
 };
 
 // Brake pedal that slows a rolling car as its tyres would. None when it hardly moves, where it would only

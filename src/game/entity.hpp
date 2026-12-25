@@ -21,5 +21,7 @@ std::uint32_t component_type_count() noexcept;
 std::uintptr_t component(std::uintptr_t vehicle_object, std::uint32_t type) noexcept;
 // Stride of the component pool for `type`: an upper bound on the component's size.
 std::uint64_t component_stride(std::uint32_t type) noexcept;
+// Where in the vehicle object its position is kept, 0 if it was not found. Slow: for recordings.
+std::uint32_t find_position(std::uintptr_t vehicle_object, const natives::Vec3& forward) noexcept;
 
 } // namespace entity
