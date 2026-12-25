@@ -62,7 +62,7 @@ struct Resources {
     DXGI_FORMAT format{};
     bool ready{};
 };
-Resources g_r;
+Resources& g_r = *new Resources; // never destroyed: when the game exits, D3D12 may be gone before this DLL
 LARGE_INTEGER g_last_time{};
 std::unordered_map<ImU32, ImU32> g_hdr_colors;
 
