@@ -6,9 +6,11 @@ How the mod finds the game's gearbox, and what is known about the engine, clutch
 **Finding the fields**: [auto-map](#easiest-auto-map) · [the scanner](#how-the-scanner-works) ·
 [after an update](#after-a-game-or-runner-update) · [known fields](#share-what-you-find)
 
-**Findings**: [clutch](#clutch) · [wheels](#wheels) · [standing still](#standing-still) · [engine](#engine) ·
-[pulling away](#pulling-away-and-idle) · [rev matching](#the-games-rev-matching) · [sound](#engine-sound) · [trucks](#trucks) ·
-[controller](#controller) · [other runners](#other-runners) · [menus](#menus) · [natives](#natives-and-the-loading-screen)
+**Findings**: [clutch](#clutch) · [wheels](#wheels) · [standing still](#standing-still) · [handbrake](#handbrake) ·
+[off the gas](#clutch-and-wheels-off-the-gas) · [engine](#engine) · [pulling away](#pulling-away-and-idle) ·
+[rev matching](#the-games-rev-matching) · [sound](#engine-sound) · [mapping notes](#notes-on-the-mapping) · [controller](#controller) ·
+[other runners](#other-runners) · [trucks](#trucks) · [bikes](#bikes) · [no clutch step](#vehicles-without-a-clutch-step) · [menus](#menus) ·
+[natives](#natives-and-the-loading-screen)
 
 ## Mapping the drivetrain fields
 
@@ -18,7 +20,7 @@ The mod shifts gears by writing the game's own gearbox fields every frame. The f
 and press Menu on a controller, in a car. What you find is saved to `mt.ini`. Without the **gear** field
 manual mode does nothing and the gauge says `NOT SET UP`.
 
-Everything here happens in game, with the DLL injected. Use a normal road car (not a bike)
+Everything here happens in game, with the mod loaded. Use a normal road car (not a bike)
 with an automatic gearbox and 5 or more gears.
 
 ## Easiest: auto-map
@@ -106,8 +108,12 @@ With gear mapped, stop the car, reverse, and read the gear's live value in the
 The resolver and native lookups use byte patterns and work across builds where the code is
 unchanged. But `[game] image_timestamp`/`image_size` must match the new image, and the
 component-table RVAs (`component_*_rva`) come from GTA6Master's analysis of 1.0.2.1 only. If
-`mt.log` shows `Game image ... not found` or `ECS component types: 0`, those need updating. Map
+`mt.log` keeps saying `Waiting for the game`, or shows `ECS component types: 0`, those need updating. Map
 the drivetrain fields again too, since offsets often move between builds.
+
+To try values, set them in `mt.ini`. Its sections `[drivetrain]`, `[game]` and `[natives]` show the defaults as comments:
+remove the `;` in front of a line to change it. Only changed values are saved, so an update of the mod can bring new
+addresses. Once they are found, make them the defaults in `src/config.hpp`.
 
 ## Share what you find
 
@@ -115,7 +121,7 @@ Please record mapped fields (and the build) here so others don't have to scan:
 
 | Build | gear | next_gear | rpm | clutch | top_gear | reverse |
 |---|---|---|---|---|---|---|
-| Scarlett 1.0.2.1 | `c16+0xE0:u8` | `c16+0xDC:u8` | see below | see below | — | 0 (default, unverified) |
+| Scarlett 1.0.2.1 | `c16+0xE0:u8` | `c16+0xDC:u8` | see below | see below | — | 0 in cars, none on [bikes](#bikes) |
 
 ## Clutch
 

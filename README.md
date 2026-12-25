@@ -78,6 +78,11 @@ lists them and starts the lesson again (**Driving Lesson**). [Driving and settin
 Settings and the log are in `%LOCALAPPDATA%\gta6-mt\`: `mt.ini` and `mt.log`. The first lines of the log name the runner. Please attach the log
 when you open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues). It does not contain your Windows user name.
 
+- **Nothing happens in the game**: look for `mt.log`. If it is not there, the runner did not load the mod: check the folder in
+  [Install](#install). If its last lines say that the mod waits for the game or did not find it, the runner has another build of the game
+  than the supported one.
+- **Your antivirus warns about the DLL**: it is not signed, and it changes the code of a running game, which can look suspicious. If you would
+  rather not trust the download, [build it yourself](docs/development.md#build).
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game: the mod takes W for the gas.
 
