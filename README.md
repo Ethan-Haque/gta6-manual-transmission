@@ -66,6 +66,7 @@ shifting with matched revs, stopping, and the weapon wheel.
 | Shift down | Wheel down or Q | X | Square |
 | Neutral | Z | — | — |
 | Start engine (when it has stalled) | X | D-pad right | D-pad right |
+| Handbrake: tap while standing to set or release it, hold for a slide | Space | A | Cross |
 | The game's own buttons (in a car) | — | hold View | hold Create |
 | Open the menu | F4 | View + Y (in a car) | Create + Triangle (in a car) |
 

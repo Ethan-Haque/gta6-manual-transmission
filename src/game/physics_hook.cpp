@@ -132,7 +132,7 @@ std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1
 std::atomic<std::uint32_t> g_vehicle_handle{};
 std::atomic<int> g_hold_gear{};
 std::atomic<bool> g_hold_reverse{};
-std::atomic<bool> g_free_roll{}, g_hold{}, g_reverse{}, g_pedals_known{};
+std::atomic<bool> g_free_roll{}, g_hold{}, g_parked{}, g_pulled{}, g_reverse{}, g_pedals_known{};
 std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
 std::atomic<bool> g_keys{};
 std::atomic<std::uintptr_t> g_vehicle{};
@@ -240,7 +240,8 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
             g_reverse.load(std::memory_order_relaxed), g_brake.load(std::memory_order_relaxed),
             g_pedals_known.load(std::memory_order_relaxed), g_player_throttle.load(std::memory_order_relaxed),
             g_player_brake.load(std::memory_order_relaxed), g_keys.load(std::memory_order_relaxed),
-            g_key_drive.load(std::memory_order_relaxed), g_hold.load(std::memory_order_relaxed)});
+            g_key_drive.load(std::memory_order_relaxed), g_hold.load(std::memory_order_relaxed),
+            g_parked.load(std::memory_order_relaxed), g_pulled.load(std::memory_order_relaxed)});
         field(input, kInputThrottle) = used.throttle;
         field(input, kInputBrake) = used.brake;
         field(input, kInputHandbrake) = used.handbrake;
@@ -337,6 +338,7 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
     if (engine && ours) {
         note_wheels(step, vehicle);
         if (g_free_roll.load(std::memory_order_relaxed) && !g_hold.load(std::memory_order_relaxed) &&
+            !g_parked.load(std::memory_order_relaxed) &&
             g_limit.load(std::memory_order_relaxed) < 0.05f && brake <= 0.0f && handbrake <= 0.0f)
             free_wheels(step, vehicle);
         auto& speed = field(engine, kEngineSpeed);
@@ -542,7 +544,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
             if (!launch.active && !down.active) {
                 const bool braking = brake > trans::kPedalReleased ||
                     g_player_brake.load(std::memory_order_relaxed) > trans::kPedalReleased ||
-                    g_inputs[3].load(std::memory_order_relaxed) >= trans::kPlayerHandbrake;
+                    g_pulled.load(std::memory_order_relaxed) || g_parked.load(std::memory_order_relaxed);
                 slide = g_slide_engine.update({g_slide.load(std::memory_order_relaxed),
                     g_drift_momentum.load(std::memory_order_relaxed), limit, throttle_now,
                     g_engine_throttle.load(std::memory_order_relaxed), braking,
@@ -752,6 +754,8 @@ void set_control(const Control& control) noexcept {
     g_hold_gear.store(control.hold_gear, std::memory_order_relaxed);
     g_free_roll.store(control.free_roll, std::memory_order_relaxed);
     g_hold.store(control.hold, std::memory_order_relaxed);
+    g_parked.store(control.parked, std::memory_order_relaxed);
+    g_pulled.store(control.pulled, std::memory_order_relaxed);
     g_pedals_known.store(control.pedals_known, std::memory_order_relaxed);
     g_player_throttle.store(control.player_throttle, std::memory_order_relaxed);
     g_player_brake.store(control.player_brake, std::memory_order_relaxed);

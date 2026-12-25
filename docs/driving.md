@@ -8,6 +8,7 @@ How the manual gearbox behaves, and what you can change. The basics are in the [
 - [Pulling away and stalling](#pulling-away-and-stalling)
 - [Shifting](#shifting)
 - [Rolling, hills and drifts](#rolling-hills-and-drifts)
+- [Handbrake](#handbrake)
 - [Vehicles without engine data](#vehicles-without-engine-data)
 - [Engine, sound and rumble](#engine-sound-and-rumble)
 - [Controls in detail](#controls-in-detail)
@@ -82,12 +83,26 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either brake or the clutch ends it, and driving
   straight is not affected.
 
+## Handbrake
+
+The **P** at the bottom of the gauge is red while the handbrake is on, grey while it is off.
+
+- Tap the handbrake button (Space, A or Cross) while you stand to set or release it. Held, or pressed while driving, it is the game's own
+  handbrake for slides. The mod makes it strong enough to lock the rear wheels in any gear. Press the clutch as you pull it: an engine left in
+  gear works against it, and can stall.
+- It comes off by itself as you pull away: in gear, with gas, when the clutch bites. Drop the clutch without gas and the engine stalls against it.
+- Getting out of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
+- Jump out of a moving car and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. If
+  it has stopped by the time you drive another car, its handbrake is set.
+- Another car has it on if its engine was off, and off if you took it from somebody.
+- `handbrake` in `[controls]` has to match the game's own handbrake button, which the mod does not change.
+
 ## Vehicles without engine data
 
 The game does not simulate the clutch of some vehicles, so the mod cannot simulate their engine either. With a single gear, such as a crane on
 tracks, there is nothing to shift: the game drives them as usual, without the gauge. The others get a **limited
 manual** mode, and the mod says so once you drive: the gears and the clutch still work, but each gear only takes the gas away at its share of the
-vehicle's top speed. Top gear goes as fast as the game allows. Such a vehicle does not stall, and hills, brakes and reverse are the game's.
+vehicle's top speed. Top gear goes as fast as the game allows. Such a vehicle does not stall, and hills, brakes, handbrake and reverse are the game's.
 
 An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.
 

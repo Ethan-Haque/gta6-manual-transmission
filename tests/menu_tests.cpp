@@ -487,9 +487,11 @@ TEST(controls_tell_how_to_reach_the_games_buttons) {
 
 TEST(a_playstation_controller_has_its_own_button_names) {
     Config c = default_config();
-    Menu m = on_controls(c, 8);
-    CHECK(m.view(c).rows[8].label == "Button Names");
-    CHECK(m.view(c).rows[8].value == "Auto");
+    Menu m = on_controls(c, 9);
+    CHECK(m.view(c).rows[5].label == "Handbrake");
+    CHECK(m.view(c).rows[5].value == "Space  /  A");
+    CHECK(m.view(c).rows[9].label == "Button Names");
+    CHECK(m.view(c).rows[9].value == "Auto");
     tap(m, c, key(&Input::left));
     CHECK(c.button_names == ButtonNames::PlayStation);
     CHECK(parse_config(serialize_config(c)).button_names == ButtonNames::PlayStation);
@@ -530,7 +532,7 @@ TEST(how_to_drive_shows_the_keys_in_use_and_starts_the_lesson) {
 
 TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     Config c = default_config();
-    Menu m = on_controls(c, 5);
+    Menu m = on_controls(c, 6);
     tap(m, c, key(&Input::select));
     CHECK(m.view(c).title == "Gear Keys");
     for (int i = 0; i < 3; ++i) tap(m, c, key(&Input::down));

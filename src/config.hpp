@@ -17,6 +17,7 @@ struct Bindings {
     std::vector<keys::Binding> neutral;
     std::vector<keys::Binding> clutch;
     std::vector<keys::Binding> engine_start;
+    std::vector<keys::Binding> handbrake;  // read only: the game gets it too
     std::array<std::vector<keys::Binding>, 7> gears; // straight into a gear: reverse, then 1 to 6
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;

@@ -105,6 +105,8 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(back.developer_tools);
     CHECK(back.hud.mph);
     CHECK(back.bindings.open_menu == c.bindings.open_menu);
+    CHECK(back.bindings.handbrake == c.bindings.handbrake);
+    CHECK(keys::format_list(parse_config("[controls]\nlayout = 5\n").bindings.handbrake) == "SPACE, PAD_A"); // files from before it
     CHECK(back.bindings.open_menu_pad == c.bindings.open_menu_pad);
     CHECK(back.bindings.open_dev_pad == c.bindings.open_dev_pad);
     CHECK(back.bindings.game_buttons == c.bindings.game_buttons);

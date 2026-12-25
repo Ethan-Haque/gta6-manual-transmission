@@ -21,6 +21,9 @@ const char* field_name(Field field); // as in mt.ini
 // How well the revs of a shift matched.
 enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
 
+// Not known, or the game's alone: nothing to show.
+enum class HandbrakeLamp { None, Off, On };
+
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
     bool manual_enabled{};
@@ -34,6 +37,7 @@ struct HudState {
     float speed{};
     bool stalled{};
     bool shift_light{};
+    HandbrakeLamp handbrake{HandbrakeLamp::None};
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
     Match match{Match::None}; // of the last shift

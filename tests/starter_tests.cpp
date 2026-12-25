@@ -74,3 +74,30 @@ TEST(without_stalling_an_engine_that_is_off_starts_by_itself) {
     box.set_running(false);
     CHECK(box.update(0.016f, {}, {}).event == trans::Event::Started);
 }
+
+TEST(the_game_has_time_to_start_the_engine_while_the_player_gets_in) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 31; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.off() && watch.waiting() && watch.starting());
+    watch.update(400.0f, 800.0f, true, false, 0.1f); // it turns: nothing to stall yet
+    CHECK(watch.starting());
+    watch.update(800.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.running() && !watch.starting());
+    watch.update(400.0f, 800.0f, true, false, 0.1f); // from now on it can stall
+    CHECK(!watch.starting());
+    for (int i = 0; i < 12; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off()); // and is soon known to be off
+}
+
+TEST(an_engine_the_game_leaves_off_is_off_in_the_end) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 37; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off() && !watch.starting());
+    watch.update(300.0f, 800.0f, false, false, 0.1f); // started late after all: the car must stay awake for it
+    CHECK(watch.turning() && !watch.starting());
+    watch.enter(false); // left by the player: the game does not start it
+    for (int i = 0; i < 12; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off());
+}

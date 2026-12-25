@@ -117,6 +117,9 @@ std::vector<mod::HudState> hud_states() {
     list.push_back(hud(3, 0.72f, 27)); list.back().match = mod::Match::Good; list.back().match_age = 0.1f;
     list.push_back(hud(3, 0.5f, 27)); list.back().match = mod::Match::RevsLow; list.back().match_age = 0.1f;
     list.push_back(hud(3, 0.9f, 27)); list.back().match = mod::Match::RevsHigh; list.back().match_age = 0.1f;
+    list.push_back(hud(0, 0.17f, 0)); list.back().handbrake = mod::HandbrakeLamp::On;
+    list.back().message = "Handbrake on"; list.back().message_age = 0.5f;
+    list.push_back(hud(2, 0.5f, 14)); list.back().handbrake = mod::HandbrakeLamp::Off;
     return list;
 }
 

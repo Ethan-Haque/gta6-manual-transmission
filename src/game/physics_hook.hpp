@@ -100,6 +100,8 @@ struct Control {
     bool reverse{};             // R is selected: engage it before the throttle is pressed
     bool free_roll{};           // no automatic parking brake: gravity moves the car
     bool hold{};                // except now: it stands on a gentle slope at most, see trans::RestHold
+    bool parked{};              // the handbrake is on
+    bool pulled{};              // the player holds its button
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input
     bool hold_reverse{};        // hold reverse, whatever pedal the game sees
     int hold_gear{};            // forward gear to hold instead of shifting automatically, 0 for none

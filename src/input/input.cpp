@@ -108,7 +108,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
         bool key = key_down('W') || key_down('A') || key_down('S') || key_down('D') || pad.wheel || m.open_key || m.up || m.down || m.left ||
             m.right || m.select || m.back;
         const auto& own = config.bindings;
-        for (const auto* list : {&own.shift_up, &own.shift_down, &own.neutral, &own.clutch, &own.engine_start, &own.throttle})
+        for (const auto* list : {&own.shift_up, &own.shift_down, &own.neutral, &own.clutch, &own.engine_start, &own.handbrake, &own.throttle})
             key = key || digital_held(*list, {}, true);
         for (const auto& list : own.gears) key = key || digital_held(list, {}, true);
         // Keys and mouse buttons that the runner turns into pad input do not make it a controller.
@@ -138,6 +138,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     for (std::size_t i = 0; i < gears_.size(); ++i)
         if (gears_[i].rising(held(b.gears[i]))) frame.driver.select = i == 0 ? trans::kReverse : static_cast<int>(i);
     frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
+    frame.handbrake = held(b.handbrake);
     frame.key_throttle = digital_held(b.throttle, pad, focused);
     frame.driver.throttle = value(b.throttle, pad, focused, dz);
 

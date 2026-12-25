@@ -159,6 +159,14 @@ list) and `false`. Recorded over five stops: its speed is 0 in the next frame an
 Recordings have the position (`pos_x` to `pos_z`, at `e+0x70` in 1.0.2.1, found by the forward vector) and the throttle the simulation gets
 (`sim_throttle`).
 
+## Handbrake
+
+The drive input of the physics step has the handbrake at `+0x1C`. `SET_VEHICLE_HANDBRAKE` does not show there: in recordings it stays at 0 to
+0.15 for seconds with the native on. Values of 0.45 to 0.98 follow the slope and are the game's own hold.
+The handbrake button gives a fixed value, 0.285 in one car: 1758 Nm on each rear wheel, where first gear pushes with 4000. The value does not
+tell whose handbrake it is; the mod goes by the button (`pulled`) and then writes 1 as well. So the mod writes 1 there while its
+handbrake is on (`src/trans/handbrake.hpp`, `parked` in `src/trans/drive_input.hpp`), and also calls the native.
+
 ## Clutch and wheels off the gas
 
 The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide
@@ -226,8 +234,10 @@ that once, as the game does itself in places.
 
 In 1.0.2.1 auto-map found these in 80 s (gear score 0.80, 38 changes, top gear 6 seen).
 Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 writes to their
-low byte work the same. `GET_PED_IN_VEHICLE_SEAT` returns no ped for any seat in this build,
-so the mod treats the player in a car as its driver.
+low byte work the same. `GET_PED_IN_VEHICLE_SEAT` seems to return
+who left the seat last, not who sits in it: nobody while the player drives a fresh car, the player after getting out once, and
+the victim in a stolen car. So the mod takes the player for the driver unless the ped it names is still in that car
+(`GET_VEHICLE_PED_IS_IN`).
 
 ## Controller
 

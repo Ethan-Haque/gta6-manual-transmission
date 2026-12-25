@@ -78,6 +78,15 @@ void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, 
         fade(theme::kWhite, alpha), hud.message.c_str());
 }
 
+// As the lamp in a real car, in the gap of the scale.
+void draw_handbrake(ImDrawList* draw, mod::HandbrakeLamp lamp, ImVec2 c, float s) {
+    if (lamp == mod::HandbrakeLamp::None) return;
+    const bool on = lamp == mod::HandbrakeLamp::On;
+    if (on) draw->AddCircleFilled(c, 11.0f * s, theme::kRed, 32);
+    else draw->AddCircle(c, 10.0f * s, fade(theme::kGrey, 0.45f), 32, 1.5f * s);
+    text_centred(draw, theme::fonts().label, c, on ? theme::kWhite : fade(theme::kGrey, 0.45f), "P");
+}
+
 // Lights up the whole dial after a shift, so that it is noticed with the eyes on the road.
 void draw_match(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s) {
     const float light = std::clamp((kMatchHold + kMatchFade - hud.match_age) / kMatchFade, 0.0f, 1.0f);
@@ -163,6 +172,7 @@ bool draw(const mod::HudState& current, const Config& config, Animation& animati
     else if (hud.stalled) text_centred(draw, fonts.label, status, theme::kRed, "STALLED");
     else text_centred(draw, fonts.label, status, theme::kGrey, config.hud.mph ? "mph" : "km/h");
 
+    draw_handbrake(draw, hud.handbrake, {c.x, c.y + 97.0f * s}, s);
     draw_notice(draw, hud, c, s, screen);
 
     if (animation.shown < 1.0f)

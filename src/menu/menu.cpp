@@ -54,7 +54,8 @@ std::string gear_name(std::size_t gear) { return gear == 0 ? "Reverse" : "Gear "
 
 std::vector<Action> driving_actions(Bindings& b) {
     std::vector<Action> out{{"Shift Up", &b.shift_up}, {"Shift Down", &b.shift_down}, {"Clutch", &b.clutch},
-        {"Neutral", &b.neutral}, {"Start Engine", &b.engine_start}, {"the on/off key", &b.toggle_mod}};
+        {"Neutral", &b.neutral}, {"Start Engine", &b.engine_start}, {"Handbrake", &b.handbrake},
+        {"the on/off key", &b.toggle_mod}};
     for (std::size_t i = 0; i < b.gears.size(); ++i) out.push_back({gear_name(i), &b.gears[i]});
     return out;
 }
@@ -279,6 +280,8 @@ Page controls_page() {
     add_binding(page, "Clutch", "Hold it while you shift, start or stop.", [](Bindings& b) -> auto& { return b.clutch; });
     add_binding(page, "Neutral", "Straight into neutral.", [](Bindings& b) -> auto& { return b.neutral; });
     add_binding(page, "Start Engine", "When it has stalled, with the clutch in or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
+    add_binding(page, "Handbrake", "Tap it at a standstill to set or release the handbrake. Keep it on the game's own handbrake button.",
+        [](Bindings& b) -> auto& { return b.handbrake; });
     page.items.push_back(link("Gear Keys", "A key or button for each gear, to skip the ones between.", kGears));
     page.items.push_back(slider("Rumble", "Feel the clutch bite, a struggling engine and missed shifts in the controller. 0 is off.",
         [](Config& c) -> float& { return c.rumble; }, 0.0f, 1.0f, 0.1f, "%.1f"));
@@ -334,6 +337,8 @@ Page help_page(const Config& config) {
             [](const Bindings& b) -> auto& { return b.shift_down; });
     add_help(page, "Reverse", "Nearly stop, then shift down past 1st gear and neutral.",
         [](const Bindings& b) -> auto& { return b.shift_down; });
+    add_help(page, "Handbrake", "Tap it while you stand to set or release it. It is on after you get out, and comes off as you pull away.",
+        [](const Bindings& b) -> auto& { return b.handbrake; });
     if (pedal)
         add_help(page, "Engine Died", "Hold the clutch, or go to neutral, and start it again.",
             [](const Bindings& b) -> auto& { return b.engine_start; });

@@ -177,6 +177,7 @@ Config default_config() {
     b.neutral = keys::parse_list("Z");
     b.clutch = keys::parse_list("LSHIFT, PAD_LB");
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
+    b.handbrake = keys::parse_list("SPACE, PAD_A");
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
     b.open_menu_pad = keys::parse_list("PAD_BACK, PAD_Y");
@@ -223,6 +224,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         c.bindings.clutch = now.clutch;
         c.bindings.engine_start = now.engine_start;
     }
+    read_bindings(doc, "handbrake", c.bindings.handbrake, warnings);
     read_bindings(doc, "throttle", c.bindings.throttle, warnings);
     read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
@@ -415,6 +417,7 @@ std::string serialize_config(const Config& config) {
       << "clutch = " << keys::format_list(b.clutch) << "\n"
       << "engine_start = " << keys::format_list(b.engine_start) << "\n";
     for (std::size_t i = 0; i < b.gears.size(); ++i) o << gear_key(i) << " = " << keys::format_list(b.gears[i]) << "\n";
+    o << "handbrake = " << keys::format_list(b.handbrake) << " ; the game's own handbrake button: tapped at a standstill, the brake stays on\n";
     o << "throttle = " << keys::format_list(b.throttle) << "\n"
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
