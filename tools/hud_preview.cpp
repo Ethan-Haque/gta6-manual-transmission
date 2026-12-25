@@ -1,5 +1,7 @@
 // Renders the real HUD and menu code offscreen with sample data and saves PNG files, so the
-// look can be checked without the game. Usage: hud_preview [output directory]
+// look can be checked without the game. Usage: hud_preview [output directory] [folder with the Linux fonts]
+#include "core/platform.hpp"
+#include "hud/free_fonts.hpp"
 #include "hud/gauge.hpp"
 #include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
@@ -19,6 +21,13 @@
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
+
+static std::filesystem::path g_fonts; // empty: those of Windows
+
+std::string platform::font_path(const char* file) {
+    const auto path = g_fonts.empty() ? std::filesystem::path("C:\\Windows\\Fonts") / file : g_fonts / theme::free_font(file);
+    return std::filesystem::exists(path) ? path.string() : std::string{};
+}
 
 namespace {
 
@@ -129,6 +138,7 @@ mod::DebugState panel_state() {
 
 int main(int argc, char** argv) {
     const std::filesystem::path out = argc > 1 ? argv[1] : ".";
+    if (argc > 2) g_fonts = argv[2];
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) ||
         FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
             &g_device, nullptr, &g_context))) return 1;

@@ -1,46 +1,25 @@
 #include "input/input.hpp"
 
+#include "core/platform.hpp"
 #include "game/pad_hook.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
-
-#include <Windows.h>
-#include <Xinput.h>
 
 #include <algorithm>
 
 namespace input {
 namespace {
 
+constexpr int kBack = 0x08, kReturn = 0x0D, kLeft = 0x25, kUp = 0x26, kRight = 0x27, kDown = 0x28; // VK_*
+constexpr int kLeftButton = 0x01, kRightButton = 0x02;
+
 struct PadState {
     bool connected{};
-    XINPUT_GAMEPAD pad{};
+    SystemPad pad{};
     std::uint16_t wheel{}; // of the mouse: the direction flicked, for one frame
 };
 
-PadState read_pad() {
-    // XInputGetState on an empty slot is slow, so probe empty slots only every second.
-    static DWORD next_probe = 0;
-    static int last_slot = -1;
-    PadState state;
-    const DWORD now = GetTickCount();
-    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
-        if (last_slot >= 0 && static_cast<int>(slot) != last_slot) continue;
-        if (last_slot < 0 && now < next_probe) break;
-        XINPUT_STATE xs{};
-        if (XInputGetState(slot, &xs) == ERROR_SUCCESS) {
-            last_slot = static_cast<int>(slot);
-            state.connected = true;
-            state.pad = xs.Gamepad;
-            return state;
-        }
-        if (last_slot >= 0) { last_slot = -1; break; }
-    }
-    if (last_slot < 0 && now >= next_probe) next_probe = now + 1000;
-    return state;
-}
-
-float trigger(BYTE value, float deadzone) {
+float trigger(std::uint8_t value, float deadzone) {
     const float v = static_cast<float>(value) / 255.0f;
     return v <= deadzone ? 0.0f : (v - deadzone) / (1.0f - deadzone);
 }
@@ -51,16 +30,16 @@ float value(const std::vector<keys::Binding>& bindings, const PadState& pad, boo
     for (const auto& b : bindings) {
         switch (b.kind) {
         case keys::Kind::Key:
-            if (keyboard && (GetAsyncKeyState(b.code) & 0x8000)) best = 1.0f;
+            if (keyboard && key_down(b.code)) best = 1.0f;
             break;
         case keys::Kind::PadButton:
-            if (pad.connected && (pad.pad.wButtons & b.code)) best = 1.0f;
+            if (pad.connected && (pad.pad.buttons & b.code)) best = 1.0f;
             break;
         case keys::Kind::PadLeftTrigger:
-            if (pad.connected) best = (std::max)(best, trigger(pad.pad.bLeftTrigger, deadzone));
+            if (pad.connected) best = (std::max)(best, trigger(pad.pad.left, deadzone));
             break;
         case keys::Kind::PadRightTrigger:
-            if (pad.connected) best = (std::max)(best, trigger(pad.pad.bRightTrigger, deadzone));
+            if (pad.connected) best = (std::max)(best, trigger(pad.pad.right, deadzone));
             break;
         case keys::Kind::Wheel:
             if (pad.wheel & b.code) best = 1.0f;
@@ -73,52 +52,44 @@ float value(const std::vector<keys::Binding>& bindings, const PadState& pad, boo
 // True while any digital binding (a key or pad button, not a trigger) is held.
 bool digital_held(const std::vector<keys::Binding>& bindings, const PadState& pad, bool keyboard) {
     for (const auto& b : bindings) {
-        if (b.kind == keys::Kind::Key && keyboard && (GetAsyncKeyState(b.code) & 0x8000)) return true;
-        if (b.kind == keys::Kind::PadButton && pad.connected && (pad.pad.wButtons & b.code)) return true;
+        if (b.kind == keys::Kind::Key && keyboard && key_down(b.code)) return true;
+        if (b.kind == keys::Kind::PadButton && pad.connected && (pad.pad.buttons & b.code)) return true;
     }
     return false;
 }
 
 } // namespace
 
-bool game_has_focus() noexcept {
-    DWORD pid{};
-    const HWND foreground = GetForegroundWindow();
-    return foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
-}
-
-
 Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool listening) {
     Frame frame;
     const bool focused = game_has_focus();
-    // Prefer the pad as the game reads it (GameInput via VODKA: every controller type, and
+    // Prefer the pad as the game reads it (GameInput via the runner: every controller type, and
     // what the player pressed before the mod changes it). Fall back to XInput.
     PadState pad{};
     if (config.use_controller && focused) {
         const auto raw = pad_hook::latest();
         if (raw.present) {
             pad.connected = true;
-            pad.pad.wButtons = raw.buttons;
-            pad.pad.bLeftTrigger = static_cast<BYTE>(std::clamp(raw.left_trigger, 0.0f, 1.0f) * 255.0f);
-            pad.pad.bRightTrigger = static_cast<BYTE>(std::clamp(raw.right_trigger, 0.0f, 1.0f) * 255.0f);
+            pad.pad.buttons = raw.buttons;
+            pad.pad.left = static_cast<std::uint8_t>(std::clamp(raw.left_trigger, 0.0f, 1.0f) * 255.0f);
+            pad.pad.right = static_cast<std::uint8_t>(std::clamp(raw.right_trigger, 0.0f, 1.0f) * 255.0f);
         } else {
-            pad = read_pad();
+            pad.connected = read_system_pad(pad.pad);
         }
     }
-    pad.pad.wButtons &= static_cast<WORD>(~wheel::echo_buttons()); // before anything takes it for the controller
+    pad.pad.buttons &= static_cast<std::uint16_t>(~wheel::echo_buttons()); // before anything takes it for the controller
     const auto flicked = wheel::take();
     pad.wheel = focused ? flicked : std::uint16_t{};
     frame.controller_connected = pad.connected;
     if (focused) {
-        const auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
         frame.menu.open_key = digital_held(config.bindings.open_menu, {}, true);
-        frame.menu.up = down(VK_UP);
-        frame.menu.down = down(VK_DOWN);
-        frame.menu.left = down(VK_LEFT);
-        frame.menu.right = down(VK_RIGHT);
-        frame.menu.select = down(VK_RETURN);
-        frame.menu.back = down(VK_BACK);
-        if (pad.connected) frame.menu.pad = pad.pad.wButtons;
+        frame.menu.up = key_down(kUp);
+        frame.menu.down = key_down(kDown);
+        frame.menu.left = key_down(kLeft);
+        frame.menu.right = key_down(kRight);
+        frame.menu.select = key_down(kReturn);
+        frame.menu.back = key_down(kBack);
+        if (pad.connected) frame.menu.pad = pad.pad.buttons;
         for (const auto& b : config.bindings.open_menu_pad)
             if (b.kind == keys::Kind::PadButton) frame.menu.open_combo |= b.code;
         frame.menu.open_dev_key = digital_held(config.bindings.toggle_panel, pad, true);
@@ -129,29 +100,28 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
                 if (value({b}, pad, true, config.trigger_deadzone) >= 0.5f) frame.menu.held.push_back(b);
     }
     if (focused) {
-        const auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
         const auto& m = frame.menu;
-        bool key = down('W') || down('A') || down('S') || down('D') || pad.wheel || m.open_key || m.up || m.down || m.left ||
+        bool key = key_down('W') || key_down('A') || key_down('S') || key_down('D') || pad.wheel || m.open_key || m.up || m.down || m.left ||
             m.right || m.select || m.back;
         const auto& own = config.bindings;
         for (const auto* list : {&own.shift_up, &own.shift_down, &own.neutral, &own.clutch, &own.engine_start, &own.throttle})
             key = key || digital_held(*list, {}, true);
         for (const auto& list : own.gears) key = key || digital_held(list, {}, true);
-        // Keys and mouse buttons that VODKA turns into pad input do not make it a controller.
-        const bool echo = runner_keys::held_keys(down) || down(VK_LBUTTON) || down(VK_RBUTTON) || down('U') || down('O');
-        const bool pad_used = pad.connected && !echo && (pad.pad.wButtons || pad.pad.bLeftTrigger > 50 || pad.pad.bRightTrigger > 50);
+        // Keys and mouse buttons that the runner turns into pad input do not make it a controller.
+        const bool echo = platform::kKeysBecomeButtons && (runner_keys::held_keys(key_down) || key_down(kLeftButton) || key_down(kRightButton) || key_down('U') || key_down('O'));
+        const bool pad_used = pad.connected && !echo && (pad.pad.buttons || pad.pad.left > 50 || pad.pad.right > 50);
         // A short click of the mouse or a tap of a key is over before its button is.
-        const auto now = GetTickCount64();
+        const auto now = platform::now_ms();
         if (echo) last_echo_ = now;
         frame.keyboard = device_.update(key, pad_used && now - last_echo_ > 200, now);
     } else {
-        frame.keyboard = device_.update(false, false, GetTickCount64());
+        frame.keyboard = device_.update(false, false, platform::now_ms());
     }
-    pad.pad.wButtons &= static_cast<WORD>(~captured);
-    // What VODKA made of the keyboard is not the controller: only the keys themselves count.
-    if (focused) {
-        const auto keys = runner_keys::held_keys([](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; });
-        pad.pad.wButtons &= static_cast<WORD>(~runner_keys::buttons(keys_.update(keys, GetTickCount64())));
+    pad.pad.buttons &= static_cast<std::uint16_t>(~captured);
+    // What the runner made of the keyboard is not the controller: only the keys themselves count.
+    if (focused && platform::kKeysBecomeButtons) {
+        const auto keys = runner_keys::held_keys(key_down);
+        pad.pad.buttons &= static_cast<std::uint16_t>(~runner_keys::buttons(keys_.update(keys, platform::now_ms())));
     }
     const float dz = config.trigger_deadzone;
     const auto& b = config.bindings;

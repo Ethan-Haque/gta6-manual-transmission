@@ -2,16 +2,13 @@
 
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
+#include "core/platform.hpp"
+#include "game/patterns.hpp"
 
 #include <limits>
 
 namespace entity {
 namespace {
-
-// The vehicle GUID resolver: resolves the GUID, then checks the Vehicle type id 0xF820AAA9.
-constexpr const char* kVehicleResolverPattern =
-    "56 48 83 EC 20 E8 ?? ?? ?? ?? 48 85 C0 74 1E 48 89 C6 48 8B 00 BA A9 AA 20 F8 "
-    "48 89 F1 FF 50 08 84 C0 74 09 48 89 F0 48 83 C4 20 5E C3 31 F6 EB F3";
 
 memory::Image g_image;
 GameAddresses g_addresses;
@@ -22,7 +19,7 @@ std::uintptr_t g_resolver{};
 bool initialize(const memory::Image& image, const GameAddresses& addresses) {
     g_image = image;
     g_addresses = addresses;
-    g_resolver = memory::find_unique(image, kVehicleResolverPattern);
+    g_resolver = memory::find_unique(image, patterns::kVehicleResolverPattern);
     if (g_resolver) {
         mtlog::writef("Vehicle resolver found by pattern at RVA 0x%llX.",
             static_cast<unsigned long long>(g_resolver - image.base));
@@ -41,7 +38,7 @@ std::uintptr_t resolve_vehicle(natives::Guid vehicle) noexcept {
     if (!g_resolver || !vehicle.valid()) return 0;
     std::uintptr_t object{};
     fault_guard::guarded([&] {
-        object = reinterpret_cast<std::uintptr_t (*)(const natives::Guid*)>(g_resolver)(&vehicle);
+        object = reinterpret_cast<std::uintptr_t (MT_GAMECALL*)(const natives::Guid*)>(g_resolver)(&vehicle);
     });
     return object;
 }

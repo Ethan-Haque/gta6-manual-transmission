@@ -54,7 +54,7 @@ struct DrivetrainLayout {
     float rpm_scale = 1.0f;       // multiply the game's RPM value by this to get 0..1
 };
 
-// Build-specific addresses. Defaults are for the Scarlett 1.0.2.1 image that VODKA maps,
+// Build-specific addresses. Defaults are for the Scarlett 1.0.2.1 image that the runners map,
 // from the GTA6Master trainer (MIT). A new game build needs new values here.
 struct GameAddresses {
     std::uint32_t image_timestamp = 0x6AF783D4;
@@ -112,6 +112,10 @@ struct Feel {
     bool operator==(const Feel&) const = default;
 };
 
+// The Linux version is brought up in steps: 1 only looks, 2 drives with a controller, 3 draws the gauge and menu,
+// 4 adds keyboard, mouse wheel and rumble.
+constexpr int kPengvinStages = 4;
+
 struct Config {
     bool enabled = false;          // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
@@ -138,6 +142,7 @@ struct Config {
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
+    int pengvin_stage = 1; // [pengvin] how much of the mod works there, see kPengvinStages
     // The settings named in Feel are those of the device in use; the other device's wait here.
     bool keyboard_active = false; // not saved
     Feel other_feel;
@@ -149,6 +154,9 @@ struct Config {
     HudConfig hud;
 };
 
+// Where the game reads the keyboard itself (PengVIn), keys it needs in a car are no defaults, and mt.ini gets a
+// [pengvin] section. Call before anything else here.
+void use_native_keyboard(bool on = true);
 Config default_config();
 Feel feel_of(const Config& config, bool keyboard);
 void set_feel(Config& config, bool keyboard, const Feel& feel);

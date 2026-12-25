@@ -18,6 +18,8 @@ struct DriveIntent {
     bool pedals_known{};   // the two below are what the player really presses
     float player_throttle{};
     float player_brake{};
+    bool keys{};           // the game read the pedals as keys, past the pedal routing
+    float key_drive{};     // the throttle meant for the engine then, see key_drive()
 };
 
 // The game parks a car whose throttle is exactly zero, and engages reverse (and its lights) only
@@ -30,10 +32,24 @@ constexpr float kPlayerHandbrake = 0.9f;
 // Below this a pedal counts as released.
 constexpr float kPedalReleased = 0.05f;
 
+// Pedals that are keys reach the game unrouted, so the rules of route_pedals that keep the throttle from the engine
+// are applied here: at a standstill the brake wins, except for a burnout.
+inline float key_drive(float throttle, float brake, bool standstill, bool allow_burnout) {
+    return standstill && brake >= kPedalReleased && !allow_burnout ? 0.0f : throttle;
+}
+
 inline DriveInput apply_intent(DriveInput input, const DriveIntent& intent) {
+    // The game takes the brake key for "reverse" once the car stands. Here it only ever brakes, and the throttle
+    // key drives in the selected direction, never more than the game let through.
+    if (intent.keys && intent.pedals_known) {
+        const float passed = std::max({input.throttle, -input.throttle, input.brake});
+        const float drive = std::max(std::min(passed, intent.key_drive), 0.0f);
+        input.throttle = intent.reverse ? -drive : drive;
+        input.brake = intent.player_brake >= kPedalReleased ? intent.player_brake : 0.0f;
+    }
     // The game turns the drive pedal into a brake while the car rolls the other way. The engine gets
     // the player's throttle in the selected direction, never more than the game let through.
-    if (intent.free_roll && intent.pedals_known && intent.player_brake < kPedalReleased) {
+    if (!intent.keys && intent.free_roll && intent.pedals_known && intent.player_brake < kPedalReleased) {
         const float passed = std::max({input.throttle, -input.throttle, input.brake});
         const float drive = std::max(std::min(passed, intent.player_throttle), 0.0f);
         input.throttle = intent.reverse ? -drive : drive;

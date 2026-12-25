@@ -2,8 +2,9 @@
 
 struct ImVec2;
 
-// Draws Dear ImGui into the frame the game is about to show, by hooking DXGI's Present in this
-// process. It uses the game's own window, swap chain and command queue, and keeps no reference to
+// Draws Dear ImGui into the frame the game is about to show. On Windows (renderer_dx12.cpp) by hooking DXGI's
+// Present in this process, on PengVIn (src/platform/pengvin/renderer.cpp) in its overlay callback.
+// The hook uses the game's own window, swap chain and command queue, and keeps no reference to
 // any of them between frames, so resizing and frame generation switching chains need no care.
 namespace renderer {
 
@@ -14,7 +15,7 @@ struct Callbacks {
     float (*hdr_nits)();
 };
 
-// After MinHook is initialized and once the game runs: it creates a small device of its own to find
+// On Windows after MinHook is initialized and once the game runs: it creates a small device of its own to find
 // DXGI's functions, which must not happen while the game is still building its pipelines.
 bool install(const Callbacks& callbacks);
 // False means a call may still be in flight: keep the DLL loaded.

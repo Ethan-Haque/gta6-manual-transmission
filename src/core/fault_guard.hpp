@@ -13,7 +13,7 @@ bool guarded(F f, std::uint32_t* code = nullptr) noexcept {
     return run([](void* function) { (*static_cast<F*>(function))(); }, &f, code);
 }
 
-// VODKA maps the game image itself, so Windows may not know its unwind data, and SEH could
+// The runners map the game image themselves, so Windows may not know its unwind data, and SEH could
 // not unwind through game frames. Registers it when missing; true only if this call added it.
 bool register_unwind_data(std::uintptr_t image_base);
 void unregister_unwind_data();

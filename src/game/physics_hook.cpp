@@ -1,7 +1,10 @@
 #include "game/physics_hook.hpp"
 
 #include "core/log.hpp"
+#include "core/platform.hpp"
 #include "game/game_state.hpp"
+#include "game/hooks.hpp"
+#include "game/patterns.hpp"
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
@@ -11,76 +14,49 @@
 #include "trans/launch.hpp"
 #include "trans/slide.hpp"
 
-#include <Windows.h>
-#include <MinHook.h>
-
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <optional>
+#include <thread>
 
 namespace physics_hook {
 namespace {
 
-// Clutch engagement update, Scarlett 1.0.2.1 (RVA 0x519D530). The whole prologue, so that
-// other builds, where the arguments may differ, are refused.
-constexpr const char* kUpdateClutchPattern =
-    "41 57 41 56 41 54 56 57 55 53 48 81 EC C0 00 00 00 C5 78 29 BC 24 B0 00 00 00 "
-    "C5 78 29 B4 24 A0 00 00 00 C5 78 29 AC 24 90 00 00 00 C5 78 29 A4 24 80 00 00 00 "
-    "C5 78 29 5C 24 70 C5 78 29 54 24 60 C5 78 29 4C 24 50 C5 78 29 44 24 40 "
-    "C5 F8 29 7C 24 30 C5 F8 29 74 24 20 48 89 CE";
+using namespace patterns;
 
-// Automatic shifting, Scarlett 1.0.2.1 (RVA 0x51998F0): a wrapper that runs the CVT, or jumps to
+// kUpdateClutchPattern: clutch engagement update, Scarlett 1.0.2.1 (RVA 0x519D530).
+
+// kUpdateGearPattern: automatic shifting, Scarlett 1.0.2.1 (RVA 0x51998F0): a wrapper that runs the CVT, or jumps to
 // the stepped logic (0x5199C60). The latter is hooked: MinHook cannot decode the wrapper. Shifts of the player's car are left out while the manual box holds a gear.
-constexpr const char* kUpdateGearPattern =
-    "56 48 83 EC 70 C5 78 29 4C 24 60 C5 78 29 44 24 50 C5 F8 29 7C 24 40 C5 F8 29 74 24 30 "
-    "C5 7A 10 84 24 B0 00 00 00 80 B9 F0 00 00 00 01 74 2B 80 B9 F5 00 00 00 01 74 75";
 
 constexpr std::uintptr_t kGearJump = 0x55; // `jmp` to the stepped logic, in the wrapper
 
-// Vehicle simulation step, Scarlett 1.0.2.1 (RVA 0x518D020). It gets the driver's inputs, which
+// kStepVehiclePattern: vehicle simulation step, Scarlett 1.0.2.1 (RVA 0x518D020). It gets the driver's inputs, which
 // the wheels, brakes, engine and gearbox all read afterwards.
-constexpr const char* kStepVehiclePattern =
-    "41 57 41 56 41 54 56 57 55 53 48 83 EC 60 C5 78 29 44 24 50 C5 F8 29 7C 24 40 "
-    "C5 F8 29 74 24 30 48 8B 59 08 C5 F8 28 F3";
 constexpr std::uintptr_t kStepEntity = 0x08;                       // low 4 bits are flags
 constexpr std::uintptr_t kInputThrottle = 0x10, kInputBrake = 0x14, kInputHandbrake = 0x1C; // the first of kInputValues floats
 
-// Wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). Cars always get a brake of 0.1 g there, more than
+// kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). Cars always get a brake of 0.1 g there, more than
 // most hills pull; a nonzero `special` argument leaves it out.
-constexpr const char* kUpdateBrakesPattern =
-    "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 58 01 00 00 C5 78 29 BC 24 40 01 00 00 "
-    "C5 78 29 B4 24 30 01 00 00 C5 78 29 AC 24 20 01 00 00 C5 78 29 A4 24 10 01 00 00 "
-    "C5 78 29 9C 24 00 01 00 00 C5 78 29 94 24 F0 00 00 00 C5 78 29 8C 24 E0 00 00 00 "
-    "C5 78 29 84 24 D0 00 00 00 C5 F8 29 BC 24 C0 00 00 00 C5 F8 29 B4 24 B0 00 00 00 48 8B 41 08";
 constexpr std::uintptr_t kStepVehicle = 0x10, kVehicleGearbox = 0x2A8;
 constexpr float kRollingResistance = 0.015f; // what is left of it: a car's tyres on tarmac
 
-// Engine and clutch step, Scarlett 1.0.2.1 (RVA 0x5198890), the last thing both of the game's vehicle
+// kStepEnginePattern: engine and clutch step, Scarlett 1.0.2.1 (RVA 0x5198890), the last thing both of the game's vehicle
 // solvers do to the engine.
-constexpr const char* kStepEnginePattern =
-    "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 78 01 00 00 C5 78 29 BC 24 60 01 00 00 "
-    "C5 78 29 B4 24 50 01 00 00 C5 78 29 AC 24 40 01 00 00 C5 78 29 A4 24 30 01 00 00 "
-    "C5 78 29 9C 24 20 01 00 00 C5 78 29 94 24 10 01 00 00 C5 78 29 8C 24 00 01 00 00 "
-    "C5 78 29 84 24 F0 00 00 00 C5 F8 29 BC 24 E0 00 00 00 C5 F8 29 B4 24 D0 00 00 00 "
-    "C7 44 24 7C 00 00 00 00 C5 78 28 D3 C5 78 28 CA C5 78 28 C1";
 constexpr std::uintptr_t kVehicleEngine = 0x2A0;
 constexpr std::uintptr_t kEngineThrottle = 0x30, kEngineSpeed = 0x34, kEngineTorque = 0x3C,
     kEngineMax = 0x70, kEngineIdle = 0x74, kEngineOn = 0xEC;
 
-// Target speed of the game's rev matching, Scarlett 1.0.2.1 (RVA 0x2C6260), its only use. While the clutch
+// kMatchSpeedPattern: target speed of the game's rev matching, Scarlett 1.0.2.1 (RVA 0x2C6260), its only use. While the clutch
 // slips, the drivetrain step has the engine work its own throttle to reach the wheels' speed, whatever the
 // pedal does: it blips on downshifts and cuts on upshifts. (The engine's side, 0x519CB10, is not hooked:
 // MinHook cannot decode its start.)
-constexpr const char* kMatchSpeedPattern =
-    "8B 81 C4 00 00 00 48 8B 51 28 C5 FA 10 41 78 C5 FA 59 14 82 8B 81 CC 00 00 00 "
-    "C5 FA 59 C1 C5 FA 59 04 82 C5 FA 5E C2 C3";
 constexpr float kNoTargetSpeed = -1.0f; // the pedal works the throttle, as when the clutch does not slip
 
-// Collects what the engine sound goes by, Scarlett 1.0.2.1 (RVA 0x83E8E0). Its throttle comes from the
+// kSoundStatePattern: collects what the engine sound goes by, Scarlett 1.0.2.1 (RVA 0x83E8E0). Its throttle comes from the
 // vehicle's inputs (component 12), not from the engine. Only the sound reads the result.
-constexpr const char* kSoundStatePattern =
-    "41 57 41 56 56 57 55 53 48 83 EC 28 48 8B 41 10 48 89 CF 48 89 D6 48 8B 48 40 E8 ?? ?? ?? ?? "
-    "8B A8 9C 00 00 00 48 89 C3 89 E9 E8 ?? ?? ?? ?? 48 85 C0 74 33 8B 88 D4 00 00 00 89 4E 18";
 constexpr std::uintptr_t kSoundOwnerCall = 0x1A; // `call` to the getter for the vehicle of a sound entity
 constexpr std::uintptr_t kSoundSettings = 0x10, kSoundEntity = 0x40;
 constexpr std::uintptr_t kEntityHandle = 0x9C;
@@ -103,26 +79,26 @@ constexpr std::uintptr_t kRatios = 0x28, kFinalDrive = 0x78, kRatio = 0x84, kUps
     kGearCount = 0xD4, kReverseGear = 0xE4;
 constexpr float kRpmPerRadian = 9.5493f;
 constexpr float kDifferentSpeeds = 0.03f; // of the maximum engine speed
-constexpr ULONGLONG kStaleMs = 500;
+constexpr std::uint64_t kStaleMs = 500;
 
-using UpdateClutch = void (*)(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
+using UpdateClutch = void (MT_GAMECALL*)(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
                               float idle_speed, float max_speed, float engine_speed, float wheel_speed, float dt);
 
-using UpdateGear = void (*)(std::uintptr_t gearbox, float throttle, float idle_speed, float max_speed,
+using UpdateGear = void (MT_GAMECALL*)(std::uintptr_t gearbox, float throttle, float idle_speed, float max_speed,
                             float engine_speed, std::uint32_t flag, float a, float b, float c, float d,
                             float e, float f, float dt, float g);
 
-using StepVehicle = bool (*)(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt);
+using StepVehicle = bool (MT_GAMECALL*)(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt);
 
-using UpdateBrakes = void (*)(std::uintptr_t step, float throttle, float brake, float a, float b, float c,
+using UpdateBrakes = void (MT_GAMECALL*)(std::uintptr_t step, float throttle, float brake, float a, float b, float c,
                               float handbrake, float d, float e, std::int32_t special, std::uint32_t g, float dt);
 
-using StepEngine = void (*)(std::uintptr_t step, float throttle, float brake, float handbrake, float dt);
+using StepEngine = void (MT_GAMECALL*)(std::uintptr_t step, float throttle, float brake, float handbrake, float dt);
 
-using MatchSpeed = float (*)(std::uintptr_t gearbox, float wheel_speed);
+using MatchSpeed = float (MT_GAMECALL*)(std::uintptr_t gearbox, float wheel_speed);
 
-using SoundState = void (*)(std::uintptr_t sound, std::uintptr_t state);
-using SoundOwner = std::uintptr_t (*)(std::uintptr_t entity);
+using SoundState = void (MT_GAMECALL*)(std::uintptr_t sound, std::uintptr_t state);
+using SoundOwner = std::uintptr_t (MT_GAMECALL*)(std::uintptr_t entity);
 
 void* g_match_target{};
 MatchSpeed g_match_original{};
@@ -153,10 +129,11 @@ std::atomic<std::uint32_t> g_vehicle_handle{};
 std::atomic<int> g_hold_gear{};
 std::atomic<bool> g_hold_reverse{};
 std::atomic<bool> g_free_roll{}, g_reverse{}, g_pedals_known{};
-std::atomic<float> g_player_throttle{}, g_player_brake{};
+std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
+std::atomic<bool> g_keys{};
 std::atomic<std::uintptr_t> g_vehicle{};
 std::atomic<float> g_brake{};
-std::atomic<ULONGLONG> g_limit_tick{};
+std::atomic<std::uint64_t> g_limit_tick{};
 
 // Written by the physics step.
 std::atomic<float> g_rpm{}, g_idle{}, g_max{}, g_wheel{}, g_clutch{}, g_game_clutch{};
@@ -167,7 +144,7 @@ std::atomic<float> g_brake_used{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
 std::atomic<std::uintptr_t> g_seen{};
-std::atomic<ULONGLONG> g_seen_tick{};
+std::atomic<std::uint64_t> g_seen_tick{};
 
 // The game keeps its clutch target between steps and does not always decide it anew. It gets its
 // own value back before each step, or a car left with the clutch pressed could stay disengaged.
@@ -198,7 +175,7 @@ trans::FreeRev g_free_rev;      // only touched by the step of the player's own 
 
 // Only touched by the sound update of the player's own car.
 trans::CoastSound g_coast;
-ULONGLONG g_coast_tick{};
+std::uint64_t g_coast_tick{};
 
 float& field(std::uintptr_t gearbox, std::uintptr_t offset) { return *reinterpret_cast<float*>(gearbox + offset); }
 
@@ -207,7 +184,7 @@ int& integer(std::uintptr_t gearbox, std::uintptr_t offset) { return *reinterpre
 // The tick controls this gearbox and is still running.
 bool controlled(std::uintptr_t gearbox) {
     return gearbox && gearbox == g_gearbox.load(std::memory_order_acquire) &&
-        GetTickCount64() - g_limit_tick.load(std::memory_order_acquire) < kStaleMs;
+        platform::now_ms() - g_limit_tick.load(std::memory_order_acquire) < kStaleMs;
 }
 
 // Selects the held gear the way the game's own shift does. False when the game must do it: the
@@ -228,7 +205,7 @@ bool hold_gear(std::uintptr_t gearbox, float throttle) {
     return true;
 }
 
-void update_gear_hook(std::uintptr_t gearbox, float throttle, float idle_speed, float max_speed, float engine_speed,
+void MT_GAMECALL update_gear_hook(std::uintptr_t gearbox, float throttle, float idle_speed, float max_speed, float engine_speed,
                       std::uint32_t flag, float a, float b, float c, float d, float e, float f, float dt, float g) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     if (!controlled(gearbox) || !hold_gear(gearbox, throttle))
@@ -236,12 +213,12 @@ void update_gear_hook(std::uintptr_t gearbox, float throttle, float idle_speed, 
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
-bool step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt) {
+bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto ours = g_vehicle.load(std::memory_order_acquire);
     const bool change = ours && mover && input &&
         (*reinterpret_cast<const std::uintptr_t*>(mover + kStepEntity) & ~std::uintptr_t{15}) == ours &&
-        GetTickCount64() - g_limit_tick.load(std::memory_order_acquire) < kStaleMs;
+        platform::now_ms() - g_limit_tick.load(std::memory_order_acquire) < kStaleMs;
     if (change) {
         const trans::DriveInput original{field(input, kInputThrottle), field(input, kInputBrake), field(input, kInputHandbrake)};
         for (int i = 0; i < kInputValues; ++i)
@@ -249,7 +226,8 @@ bool step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle, std::uintpt
         const auto used = trans::apply_intent(original, {g_free_roll.load(std::memory_order_relaxed),
             g_reverse.load(std::memory_order_relaxed), g_brake.load(std::memory_order_relaxed),
             g_pedals_known.load(std::memory_order_relaxed), g_player_throttle.load(std::memory_order_relaxed),
-            g_player_brake.load(std::memory_order_relaxed)});
+            g_player_brake.load(std::memory_order_relaxed), g_keys.load(std::memory_order_relaxed),
+            g_key_drive.load(std::memory_order_relaxed)});
         field(input, kInputThrottle) = used.throttle;
         field(input, kInputBrake) = used.brake;
         field(input, kInputHandbrake) = used.handbrake;
@@ -262,7 +240,7 @@ bool step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle, std::uintpt
     return result;
 }
 
-void update_brakes_hook(std::uintptr_t step, float throttle, float brake, float a, float b, float c, float handbrake,
+void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float brake, float a, float b, float c, float handbrake,
                         float d, float e, std::int32_t special, std::uint32_t g, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
@@ -296,7 +274,7 @@ void note_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
     }
 }
 
-void step_engine_hook(std::uintptr_t step, float throttle, float brake, float handbrake, float dt) {
+void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float brake, float handbrake, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
     const auto gearbox = vehicle ? *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox) : 0;
@@ -344,7 +322,7 @@ void step_engine_hook(std::uintptr_t step, float throttle, float brake, float ha
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
-float match_speed_hook(std::uintptr_t gearbox, float wheel_speed) {
+float MT_GAMECALL match_speed_hook(std::uintptr_t gearbox, float wheel_speed) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const float speed = g_own_revs.load(std::memory_order_relaxed) && controlled(gearbox)
         ? kNoTargetSpeed : g_match_original(gearbox, wheel_speed);
@@ -360,15 +338,15 @@ std::uint32_t sound_vehicle(std::uintptr_t sound) {
     return vehicle ? *reinterpret_cast<const std::uint32_t*>(vehicle + kEntityHandle) : 0;
 }
 
-void sound_state_hook(std::uintptr_t sound, std::uintptr_t state) {
+void MT_GAMECALL sound_state_hook(std::uintptr_t sound, std::uintptr_t state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     g_sound_original(sound, state);
     const float amount = g_coast_sound.load(std::memory_order_relaxed);
     const auto ours = g_vehicle_handle.load(std::memory_order_relaxed);
     if (ours && sound && state && controlled(g_gearbox.load(std::memory_order_acquire)) &&
         sound_vehicle(sound) == ours) {
-        const auto now = GetTickCount64();
-        const float dt = static_cast<float>(std::min<ULONGLONG>(now - g_coast_tick, 100)) / 1000.0f;
+        const auto now = platform::now_ms();
+        const float dt = static_cast<float>(std::min<std::uint64_t>(now - g_coast_tick, 100)) / 1000.0f;
         g_coast_tick = now;
         if (g_simulated.load(std::memory_order_relaxed)) {
             const float idle = g_idle.load(std::memory_order_relaxed), max = g_max.load(std::memory_order_relaxed);
@@ -432,7 +410,7 @@ void note_gears(std::uintptr_t gearbox) {
 }
 
 // Runs for every simulated vehicle, possibly on several threads: no locks, no allocation.
-void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
+void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std::uint32_t handbrake,
                         float idle_speed, float max_speed, float engine_speed, float wheel_speed, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     game_state::physics_stepped();
@@ -443,7 +421,7 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
     }
     g_original(gearbox, throttle, brake, handbrake, idle_speed, max_speed, engine_speed, wheel_speed, dt);
     if (controlled(gearbox)) {
-        const auto now = GetTickCount64();
+        const auto now = platform::now_ms();
         // The game has just written these fields itself, so they are safe to touch.
         const trans::ClutchState game{field(gearbox, kClutchRaw), field(gearbox, kClutchSmooth),
                                       field(gearbox, kClutchTarget)};
@@ -589,19 +567,6 @@ void update_clutch_hook(std::uintptr_t gearbox, float throttle, float brake, std
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
-// Hooks one more function; null and a logged reason if that fails.
-void* add_hook(const char* name, std::uintptr_t address, void* detour, void** original) {
-    if (!address) return nullptr;
-    auto* const target = reinterpret_cast<void*>(address);
-    auto status = MH_CreateHook(target, detour, original);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-        if (status != MH_OK) MH_RemoveHook(target);
-    }
-    mtlog::writef("%s hook: %s.", name, status == MH_OK ? "installed" : MH_StatusToString(status));
-    return status == MH_OK ? target : nullptr;
-}
-
 // The stepped shift logic, through the wrapper's jump.
 std::uintptr_t find_gear_logic(const memory::Image& image) {
     const auto wrapper = memory::find_unique(image, kUpdateGearPattern);
@@ -637,46 +602,41 @@ bool install(const memory::Image& image) {
         mtlog::write("Clutch hook: the game's clutch code is not as expected (other game build?). Not installed.");
         return false;
     }
-    auto* const target = reinterpret_cast<void*>(address);
-    void* original{};
-    if (MH_CreateHook(target, reinterpret_cast<void*>(&update_clutch_hook), &original) != MH_OK) {
-        mtlog::write("Clutch hook: could not be created.");
-        return false;
-    }
-    g_original = reinterpret_cast<UpdateClutch>(original);
-    if (MH_EnableHook(target) != MH_OK) {
-        MH_RemoveHook(target);
-        mtlog::write("Clutch hook: could not be enabled.");
-        return false;
-    }
-    g_target = target;
+    g_target = hooks::install("Clutch", address, &update_clutch_hook, &g_original);
+    if (!g_target) return false;
 
     // Optional: without these the game still shifts, or parks the car on hills, by itself.
-    g_gear_target = add_hook("Automatic shift", find_gear_logic(image), reinterpret_cast<void*>(&update_gear_hook),
-        reinterpret_cast<void**>(&g_gear_original));
-    g_step_target = add_hook("Drive input", memory::find_unique(image, kStepVehiclePattern),
-        reinterpret_cast<void*>(&step_vehicle_hook), reinterpret_cast<void**>(&g_step_original));
-    g_brake_target = add_hook("Brake", memory::find_unique(image, kUpdateBrakesPattern),
-        reinterpret_cast<void*>(&update_brakes_hook), reinterpret_cast<void**>(&g_brake_original));
-    g_engine_target = add_hook("Engine step", memory::find_unique(image, kStepEnginePattern),
-        reinterpret_cast<void*>(&step_engine_hook), reinterpret_cast<void**>(&g_engine_original));
-    g_match_target = add_hook("Rev match", memory::find_unique(image, kMatchSpeedPattern),
-        reinterpret_cast<void*>(&match_speed_hook), reinterpret_cast<void**>(&g_match_original));
-    g_sound_target = add_hook("Engine sound", find_sound_state(image),
-        reinterpret_cast<void*>(&sound_state_hook), reinterpret_cast<void**>(&g_sound_original));
+    g_gear_target = hooks::install("Automatic shift", find_gear_logic(image), &update_gear_hook, &g_gear_original);
+    g_step_target = hooks::install("Drive input", memory::find_unique(image, kStepVehiclePattern), &step_vehicle_hook, &g_step_original);
+    g_brake_target = hooks::install("Brake", memory::find_unique(image, kUpdateBrakesPattern), &update_brakes_hook, &g_brake_original);
+    g_engine_target = hooks::install("Engine step", memory::find_unique(image, kStepEnginePattern), &step_engine_hook, &g_engine_original);
+    g_match_target = hooks::install("Rev match", memory::find_unique(image, kMatchSpeedPattern), &match_speed_hook, &g_match_original);
+    g_sound_target = hooks::install("Engine sound", find_sound_state(image), &sound_state_hook, &g_sound_original);
     mtlog::writef("Clutch hook installed at RVA 0x%llX.", static_cast<unsigned long long>(address - image.base));
     return true;
+}
+
+std::string missing(const memory::Image& image) {
+    std::string names;
+    const auto check = [&names](const char* name, std::uintptr_t address) {
+        if (!address) names += (names.empty() ? "" : ", ") + std::string(name);
+    };
+    check("clutch", memory::find_unique(image, kUpdateClutchPattern));
+    check("automatic shift", find_gear_logic(image));
+    check("drive input", memory::find_unique(image, kStepVehiclePattern));
+    check("brake", memory::find_unique(image, kUpdateBrakesPattern));
+    check("engine step", memory::find_unique(image, kStepEnginePattern));
+    check("rev match", memory::find_unique(image, kMatchSpeedPattern));
+    check("engine sound", find_sound_state(image));
+    return names;
 }
 
 bool uninstall() {
     set_control({});
     if (!g_target) return true;
-    if ((g_sound_target && MH_DisableHook(g_sound_target) != MH_OK) ||
-        (g_match_target && MH_DisableHook(g_match_target) != MH_OK) ||
-        (g_engine_target && MH_DisableHook(g_engine_target) != MH_OK) ||
-        (g_gear_target && MH_DisableHook(g_gear_target) != MH_OK) ||
-        (g_step_target && MH_DisableHook(g_step_target) != MH_OK) ||
-        (g_brake_target && MH_DisableHook(g_brake_target) != MH_OK) || MH_DisableHook(g_target) != MH_OK) {
+    void** const all[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target, &g_target};
+    for (void** const hook : all) {
+        if (hooks::disable(*hook)) continue;
         mtlog::write("Clutch hook: could not be disabled; staying loaded.");
         return false;
     }
@@ -684,25 +644,16 @@ bool uninstall() {
     int idle = 0;
     for (int i = 0; i < 500 && idle < 10; ++i) {
         idle = g_in_flight.load(std::memory_order_acquire) == 0 ? idle + 1 : 0;
-        Sleep(10);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     if (idle < 10) {
         mtlog::write("Clutch hook: still in use; staying loaded.");
         return false;
     }
-    if (g_sound_target) MH_RemoveHook(g_sound_target);
-    if (g_match_target) MH_RemoveHook(g_match_target);
-    g_sound_target = g_match_target = nullptr;
-    if (g_engine_target) MH_RemoveHook(g_engine_target);
-    g_engine_target = nullptr;
-    if (g_gear_target) MH_RemoveHook(g_gear_target);
-    if (g_step_target) MH_RemoveHook(g_step_target);
-    if (g_brake_target) MH_RemoveHook(g_brake_target);
-    g_brake_target = nullptr;
-    MH_RemoveHook(g_target);
-    g_step_target = nullptr;
-    g_gear_target = nullptr;
-    g_target = nullptr;
+    for (void** const hook : all) {
+        hooks::remove(*hook);
+        *hook = nullptr;
+    }
     mtlog::write("Clutch hook removed.");
     return true;
 }
@@ -736,14 +687,16 @@ void set_control(const Control& control) noexcept {
     g_pedals_known.store(control.pedals_known, std::memory_order_relaxed);
     g_player_throttle.store(control.player_throttle, std::memory_order_relaxed);
     g_player_brake.store(control.player_brake, std::memory_order_relaxed);
+    g_keys.store(control.keys, std::memory_order_relaxed);
+    g_key_drive.store(control.key_drive, std::memory_order_relaxed);
     g_reverse.store(control.reverse, std::memory_order_relaxed);
     g_vehicle.store(control.component ? control.vehicle : 0, std::memory_order_release);
     g_brake.store(control.brake, std::memory_order_relaxed);
-    g_limit_tick.store(GetTickCount64(), std::memory_order_release);
+    g_limit_tick.store(platform::now_ms(), std::memory_order_release);
     g_gearbox.store(control.component ? control.component + kGearboxOffset : 0, std::memory_order_release);
 }
 
-void keep_control() noexcept { g_limit_tick.store(GetTickCount64(), std::memory_order_release); }
+void keep_control() noexcept { g_limit_tick.store(platform::now_ms(), std::memory_order_release); }
 
 Peek peek(std::uintptr_t component) noexcept {
     Peek p;
@@ -758,7 +711,7 @@ Engine engine() noexcept {
     Engine e;
     const auto gearbox = g_gearbox.load(std::memory_order_acquire);
     e.live = g_target && gearbox && g_seen.load(std::memory_order_relaxed) == gearbox &&
-        GetTickCount64() - g_seen_tick.load(std::memory_order_acquire) < kStaleMs;
+        platform::now_ms() - g_seen_tick.load(std::memory_order_acquire) < kStaleMs;
     e.steps = g_steps.load(std::memory_order_relaxed);
     if (!e.live) return e;
     e.simulated = g_simulated.load(std::memory_order_relaxed);

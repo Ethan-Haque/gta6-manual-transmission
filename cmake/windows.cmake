@@ -1,0 +1,77 @@
+# gta6_mt.dll for VODKA, LARP, LMB and VIctory Bogdy, and the tools around it.
+FetchContent_Declare(minhook
+    GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
+    GIT_TAG v1.3.4
+    GIT_SHALLOW TRUE)
+FetchContent_GetProperties(minhook)
+if(NOT minhook_POPULATED)
+    FetchContent_Populate(minhook)
+endif()
+
+add_library(minhook STATIC
+    ${minhook_SOURCE_DIR}/src/buffer.c
+    ${minhook_SOURCE_DIR}/src/hook.c
+    ${minhook_SOURCE_DIR}/src/trampoline.c
+    ${minhook_SOURCE_DIR}/src/hde/hde64.c)
+target_include_directories(minhook PUBLIC ${minhook_SOURCE_DIR}/include)
+target_compile_options(minhook PRIVATE /W0)
+
+target_sources(imgui PRIVATE
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR}/backends)
+
+add_library(gta6_mt SHARED
+    ${MT_SHARED_SOURCES}
+    src/dllmain.cpp
+    src/core/fault_guard.cpp
+    src/core/memory.cpp
+    src/game/natives.cpp
+    src/game/pad_hook.cpp
+    src/input/wheel.cpp
+    src/hud/renderer_dx12.cpp
+    src/platform/windows/hooks.cpp
+    src/platform/windows/input.cpp
+    src/platform/windows/platform.cpp
+    src/platform/windows/start.cpp
+    src/exports.def)
+target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
+# /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
+target_compile_options(gta6_mt PRIVATE /EHa)
+
+add_executable(mt-inject src/injector/main.cpp)
+target_include_directories(mt-inject PRIVATE src)
+
+# Dev only: renders the HUD and menu with sample data to PNG files, without the game.
+#   cmake --build build --config Release --target hud_preview
+add_executable(hud_preview EXCLUDE_FROM_ALL
+    tools/hud_preview.cpp
+    src/hud/theme.cpp
+    src/hud/gauge.cpp
+    src/hud/menu_view.cpp
+    src/hud/panel.cpp)
+target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodecs)
+
+# Puts the mod where a runner loads it with the game (close the game first).
+set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
+set(VICTORY_DIR "$ENV{LOCALAPPDATA}/VIctoryBogdy" CACHE PATH "Folder with victory-amd.exe")
+set(VODKA_DIR "$ENV{LOCALAPPDATA}/VODKA" CACHE PATH "Folder with vodka.exe")
+function(add_install_mod target)
+    string(REPLACE ";" "|" runners "${ARGN}")
+    add_custom_target(${target}
+        COMMAND ${CMAKE_COMMAND} -DMOD=$<TARGET_FILE:gta6_mt> "-DRUNNERS=${runners}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/install_mod.cmake"
+        DEPENDS gta6_mt VERBATIM)
+endfunction()
+add_install_mod(install_mod "${VODKA_DIR}" "${LARP_DIR}" "${VICTORY_DIR}") # every one that is there
+add_install_mod(install_mod_larp "${LARP_DIR}")
+add_install_mod(install_mod_victory "${VICTORY_DIR}")
+add_install_mod(install_mod_vodka "${VODKA_DIR}")
+
+# Hot reload: swaps the mod in the running game for this build. A failed build leaves the old one in.
+add_custom_target(reload
+    COMMAND mt-inject reload
+    DEPENDS gta6_mt mt-inject VERBATIM)
+
+install(TARGETS gta6_mt mt-inject RUNTIME DESTINATION .)
+install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)

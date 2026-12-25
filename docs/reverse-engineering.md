@@ -89,7 +89,7 @@ vehicle). This is the least important field. Without it, `default_top_gear` is u
 With gear mapped, stop the car, reverse, and read the gear's live value in the
 **Drivetrain fields** table. Put it in `reverse_gear_value` (0 is most likely).
 
-## After a game or VODKA update
+## After a game or runner update
 
 The resolver and native lookups use byte patterns and work across builds where the code is
 unchanged. But `[game] image_timestamp`/`image_size` must match the new image, and the

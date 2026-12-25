@@ -1,5 +1,5 @@
 #include "core/log.hpp"
-#include "mod.hpp"
+#include "platform/windows/start.hpp"
 
 #include <Windows.h>
 

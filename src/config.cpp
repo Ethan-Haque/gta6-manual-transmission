@@ -2,6 +2,7 @@
 
 #include "core/ini.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
 
@@ -57,7 +58,7 @@ std::string field(const std::optional<FieldSpec>& spec) {
     return spec ? format_field_spec(*spec) : std::string("none");
 }
 
-// The driving keys of older versions. VODKA used most of the first for the game too.
+// The driving keys of older versions. The runners used most of the first for the game too.
 void set_old_layout(Bindings& b, int layout) {
     if (layout >= 2) {
         b.shift_up = keys::parse_list("E, PAD_B");
@@ -82,6 +83,8 @@ bool has_old_layout(const Bindings& b, int layout) {
 }
 
 constexpr int kLayout = 3;
+
+bool g_native_keyboard{};
 
 } // namespace
 
@@ -155,12 +158,18 @@ void use_device(Config& c, bool keyboard) {
     set_feel(c, keyboard, now);
 }
 
+void use_native_keyboard(bool on) { g_native_keyboard = on; }
+
 Config default_config() {
     Config config;
     config.other_feel = active_feel(config);
     auto& b = config.bindings;
     b.shift_up = keys::parse_list("E, WHEEL_UP, PAD_B");
     b.shift_down = keys::parse_list("Q, WHEEL_DOWN, PAD_X");
+    if (g_native_keyboard) { // E gets the player out of the car there, Q is the radio
+        b.shift_up = keys::parse_list("WHEEL_UP, PAD_B");
+        b.shift_down = keys::parse_list("WHEEL_DOWN, PAD_X");
+    }
     b.neutral = keys::parse_list("Z");
     b.clutch = keys::parse_list("LSHIFT, PAD_LB");
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
@@ -184,6 +193,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
+    c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
     if (layout < kLayout) set_old_layout(c.bindings, layout); // for what the file leaves out
@@ -208,7 +218,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_bindings(doc, "open_menu", c.bindings.open_menu, warnings);
     read_bindings(doc, "open_menu_pad", c.bindings.open_menu_pad, warnings);
     read_bindings(doc, "open_dev_pad", c.bindings.open_dev_pad, warnings);
-    // Files from before the in-game menu hold the old default keys, which VODKA uses itself.
+    // Files from before the in-game menu hold the old default keys, which VODKA used itself.
     if (!doc.get("controls", "open_menu")) {
         if (c.bindings.toggle_mod == keys::parse_list("F9")) c.bindings.toggle_mod.clear();
         if (c.bindings.toggle_panel == keys::parse_list("F8")) c.bindings.toggle_panel.clear();
@@ -366,6 +376,9 @@ std::string serialize_config(const Config& config) {
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";
+    if (g_native_keyboard)
+        o << "[pengvin]\n"
+          << "stage = " << c.pengvin_stage << " ; 1 only looks, 2 drives with a controller, 3 adds gauge and menu, 4 keyboard, wheel and rumble; restart the game\n\n";
     o << "[controls]\n"
       << "layout = " << kLayout << " ; version of the default keys, leave it\n"
       << "shift_up = " << keys::format_list(b.shift_up) << "\n"
@@ -445,7 +458,7 @@ std::string serialize_config(const Config& config) {
       << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
       << "reverse_gear_value = " << d.reverse_gear_value << "\n"
       << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
-    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1 under VODKA).\n"
+    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1).\n"
          "[game]\n"
       << "image_timestamp = " << hex(a.image_timestamp) << "\n"
       << "image_size = " << hex(a.image_size) << "\n"

@@ -1,8 +1,6 @@
 #include "core/memory.hpp"
 
 #include "core/fault_guard.hpp"
-#include "core/log.hpp"
-#include "core/pattern.hpp"
 
 #include <Windows.h>
 #include <TlHelp32.h>
@@ -99,21 +97,6 @@ bool executable(std::uintptr_t address) noexcept {
     return address && VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) &&
         info.State == MEM_COMMIT && !(info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
         (info.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
-}
-
-std::uintptr_t find_unique(const Image& image, std::string_view pattern_text) {
-    const auto parsed = pattern::parse(pattern_text);
-    if (!parsed || !image.text_start) return 0;
-    std::span<const std::uint8_t> text{reinterpret_cast<const std::uint8_t*>(image.text_start),
-                                       image.text_end - image.text_start};
-    pattern::Matches matches{};
-    if (!fault_guard::guarded([&] { matches = pattern::find(text, *parsed, 2); })) return 0;
-    if (matches.count != 1) {
-        mtlog::writef("Pattern matched %zu times (want 1): %.*s", matches.count,
-            static_cast<int>(pattern_text.size()), pattern_text.data());
-        return 0;
-    }
-    return image.text_start + matches.first;
 }
 
 } // namespace memory

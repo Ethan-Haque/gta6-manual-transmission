@@ -1,7 +1,6 @@
 #include "core/log.hpp"
 
-#include <Windows.h>
-#include <ShlObj.h>
+#include "core/platform.hpp"
 
 #include <cstdarg>
 #include <cstdio>
@@ -10,34 +9,23 @@
 namespace mtlog {
 namespace {
 std::mutex g_mutex;
-FILE* g_file{};
+std::FILE* g_file{};
 } // namespace
 
 std::filesystem::path data_directory() {
-    static const std::filesystem::path directory = [] {
-        PWSTR local{};
-        std::filesystem::path path;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) path = local;
-        CoTaskMemFree(local);
-        if (path.empty()) path = std::filesystem::temp_directory_path();
-        path /= L"gta6-mt";
-        std::error_code error;
-        std::filesystem::create_directories(path, error);
-        return path;
-    }();
+    static const std::filesystem::path directory = platform::data_directory();
     return directory;
 }
 
 void write(std::string_view message) {
     std::lock_guard lock(g_mutex);
     if (!g_file) {
-        g_file = _wfsopen((data_directory() / L"mt.log").c_str(), L"a", _SH_DENYWR);
+        g_file = platform::open_log(data_directory() / "mt.log");
         if (!g_file) return;
     }
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    std::fprintf(g_file, "%04u-%02u-%02u %02u:%02u:%02u.%03u  %.*s\n", now.wYear, now.wMonth, now.wDay,
-        now.wHour, now.wMinute, now.wSecond, now.wMilliseconds,
+    const auto now = platform::local_time();
+    std::fprintf(g_file, "%04d-%02d-%02d %02d:%02d:%02d.%03d  %.*s\n", now.date.tm_year + 1900, now.date.tm_mon + 1,
+        now.date.tm_mday, now.date.tm_hour, now.date.tm_min, now.date.tm_sec, now.milliseconds,
         static_cast<int>(message.size()), message.data());
     std::fflush(g_file);
 }

@@ -7,6 +7,7 @@
 #include "trans/gearbox.hpp"
 
 #include <array>
+#include <tuple>
 
 namespace input {
 
@@ -40,6 +41,17 @@ private:
     std::uint64_t last_echo_{};
 };
 
+// --- what the system tells, in src/platform/<system>/input.cpp ---
+
 [[nodiscard]] bool game_has_focus() noexcept;
+[[nodiscard]] bool key_down(int virtual_key) noexcept; // a key or mouse button
+
+// Buttons as XINPUT_GAMEPAD_* masks, triggers 0..255.
+struct SystemPad {
+    std::uint16_t buttons{};
+    std::uint8_t left{}, right{};
+};
+// A controller that is not read through the game. False if there is none.
+bool read_system_pad(SystemPad& pad);
 
 } // namespace input

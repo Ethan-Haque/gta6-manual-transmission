@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "core/platform.hpp"
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
 #include "game/game_state.hpp"
@@ -17,14 +18,11 @@
 #include "trans/pedals.hpp"
 #include "trans/rumble.hpp"
 #include "trans/slide.hpp"
-#include "hud/overlay.hpp"
 #include "input/input.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
 #include "re/probe.hpp"
 #include "trans/gearbox.hpp"
-
-#include <Windows.h>
 
 #include <algorithm>
 #include <cmath>
@@ -35,8 +33,6 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
-
-extern "C" IMAGE_DOS_HEADER __ImageBase; // this DLL
 
 namespace mod {
 namespace {
@@ -73,7 +69,8 @@ bool g_engine_logged{};     // the clutch hook was reported for this car
 bool g_handbrake_on{};      // we are holding the car with SET_VEHICLE_HANDBRAKE
 std::uintptr_t g_image_base{};
 int g_last_forward_gear{1};
-LARGE_INTEGER g_last_tick{};
+bool g_without_menu{};
+double g_last_tick{};
 float g_scan_refresh{};
 std::string g_message;
 float g_message_age{99.0f};
@@ -116,7 +113,7 @@ std::vector<std::function<void()>> g_commands;
 std::mutex g_config_mutex; // guards the copy handed to the overlay
 Config g_config_shared;
 
-std::filesystem::path config_path() { return mtlog::data_directory() / L"mt.ini"; }
+std::filesystem::path config_path() { return mtlog::data_directory() / "mt.ini"; }
 
 void save_config() {
     g_save_in = -1.0f;
@@ -127,7 +124,7 @@ void save_config() {
     // Written beside the old file and then swapped in: a crash halfway must not cost the player their settings.
     const auto path = config_path();
     auto fresh = path;
-    fresh += L".tmp";
+    fresh += ".tmp";
     std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
     out << serialize_config(g_config);
     out.close();
@@ -135,8 +132,8 @@ void save_config() {
         mtlog::write("Settings not saved: could not write mt.ini.tmp.");
         return;
     }
-    if (!MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        mtlog::writef("Settings not saved: could not replace mt.ini (error %lu).", GetLastError());
+    if (const auto error = platform::replace_file(fresh, path))
+        mtlog::writef("Settings not saved: could not replace mt.ini (error %lu).", error);
 }
 
 void load_config() {
@@ -271,12 +268,8 @@ void release_vehicle() {
 }
 
 float tick_seconds() {
-    LARGE_INTEGER now{}, frequency{};
-    QueryPerformanceCounter(&now);
-    QueryPerformanceFrequency(&frequency);
-    const float dt = g_last_tick.QuadPart
-        ? static_cast<float>(now.QuadPart - g_last_tick.QuadPart) / static_cast<float>(frequency.QuadPart)
-        : 0.0f;
+    const double now = platform::seconds();
+    const float dt = g_last_tick != 0.0 ? static_cast<float>(now - g_last_tick) : 0.0f;
     g_last_tick = now;
     return std::clamp(dt, 0.0f, 0.25f);
 }
@@ -289,12 +282,12 @@ DriveCut effective_drive_cut() {
         if (d.clutch) return DriveCut::Clutch;
         if (pad_hook::installed()) return DriveCut::Input;
         if (d.throttle) return DriveCut::Throttle;
-        return natives::find(g_config.natives.power_multiplier) ? DriveCut::Power : DriveCut::None;
+        return natives::available(g_config.natives.power_multiplier) ? DriveCut::Power : DriveCut::None;
     case DriveCut::Physics: return physics_hook::engine().live ? DriveCut::Physics : DriveCut::None;
     case DriveCut::Input: return pad_hook::installed() ? DriveCut::Input : DriveCut::None;
     case DriveCut::Clutch: return d.clutch ? DriveCut::Clutch : DriveCut::None;
     case DriveCut::Throttle: return d.throttle ? DriveCut::Throttle : DriveCut::None;
-    case DriveCut::Power: return natives::find(g_config.natives.power_multiplier) ? DriveCut::Power : DriveCut::None;
+    case DriveCut::Power: return natives::available(g_config.natives.power_multiplier) ? DriveCut::Power : DriveCut::None;
     case DriveCut::None: return DriveCut::None;
     }
     return DriveCut::None;
@@ -370,6 +363,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     const auto hide = [&hidden](const std::vector<keys::Binding>& list) {
         hidden.buttons |= pad_buttons(list);
         hidden.keys |= runner_keys::bound_keys(list);
+        for (const auto& k : list) if (k.kind == keys::Kind::Key && k.code < hidden.own_keys.size()) hidden.own_keys.set(k.code);
     };
     hide(b.shift_up);
     hide(b.shift_down);
@@ -503,7 +497,7 @@ FieldSpec drivetrain_float(std::uint32_t offset) {
     return {false, kDrivetrainComponent, offset, ValueType::F32};
 }
 
-bool open_csv(const std::wstring& name) {
+bool open_csv(const std::string& name) {
     g_csv.close();
     g_csv.clear();
     g_csv_path = mtlog::data_directory() / name;
@@ -671,16 +665,6 @@ std::string engine_status(const physics_hook::Engine& engine) {
     return text;
 }
 
-// Tells after a hot reload which build is running.
-std::string build_time() {
-    const auto* base = reinterpret_cast<const std::uint8_t*>(&__ImageBase);
-    const std::time_t linked = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + __ImageBase.e_lfanew)->FileHeader.TimeDateStamp;
-    std::tm local{};
-    char text[32]{};
-    if (localtime_s(&local, &linked) == 0) std::strftime(text, sizeof(text), "%b %d, %H:%M:%S", &local);
-    return text;
-}
-
 std::string test_status() {
     char text[96]{};
     if (g_probe_running)
@@ -822,7 +806,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     debug.automap_active = g_automap.active();
     debug.automap = g_automap_result;
     debug.test_status = test_status();
-    debug.build_time = build_time();
+    debug.build_time = platform::build_time();
 
     HudState hud;
     hud.menu = g_menu.view(g_config, debug);
@@ -874,8 +858,8 @@ void update_activity(Guid ped) {
     now.phone = invoke<std::int32_t>(n.phone_state, ped);
     // The state is -1 as soon as the phone is dismissed; the task lasts 2 s longer, while it is put away.
     // The short wait is for the button that dismissed it.
-    static ULONGLONG last_out = 0;
-    const ULONGLONG time = GetTickCount64();
+    static std::uint64_t last_out = 0;
+    const std::uint64_t time = platform::now_ms();
     const bool out = now.task && now.phone >= 0;
     if (out) last_out = time;
     g_phone = out || (last_out != 0 && time - last_out < 300);
@@ -907,7 +891,7 @@ void tick() {
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     const bool rebinding = g_menu.listening();
-    update_menu(frame.menu, dt, in_world);
+    update_menu(frame.menu, dt, in_world && !g_without_menu);
     if (rebinding || g_menu.listening()) { // these presses are for the menu, whatever they are bound to
         const float throttle = frame.driver.throttle;
         frame.driver = {};
@@ -1094,6 +1078,9 @@ void tick() {
         control.pedals_known = pad_hook::latest().present;
         control.player_throttle = out->engine_on ? pad_hook::player_throttle() : 0.0f;
         control.player_brake = pad_hook::player_brake();
+        control.keys = pad_hook::key_pedals();
+        control.key_drive = trans::key_drive(control.player_throttle, control.player_brake, speed < trans::kStandstillSpeed,
+            g_config.burnout && out->gear > 0);
         if (g_config.hold_gear) {
             control.hold_reverse = out->gear == trans::kReverse;
             if (!control.hold_reverse) control.hold_gear = g_last_forward_gear;
@@ -1101,6 +1088,7 @@ void tick() {
     }
     physics_hook::set_control(control);
     update_rumble(out && in_world ? &*out : nullptr, dt);
+    pad_hook::set_keyboard(frame.keyboard);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);
     if (!g_probe_running) route_input(out ? &*out : nullptr, speed, frame.driver.clutch_pedal); // the test works the handbrake itself
     claim_wheel(out.has_value());
@@ -1140,34 +1128,14 @@ const char* field_name(Field field) {
     return "?";
 }
 
-// Loaded from a runner's mods folder the mod is there before the game: wait until the game has set up its
-// input and its entity types. False when the mod is unloaded first.
-bool wait_for_game(HANDLE unload, memory::Image& image) {
-    const auto& game = g_config.game;
-    bool waited = false;
-    for (;;) {
-        if (!image.base) image = memory::find_game_image(game.image_timestamp, game.image_size);
-        std::uintptr_t game_input{};
-        std::uint32_t types{};
-        if (image.base && image.text_start && memory::read(image.base + game.gameinput_global_rva, game_input) && game_input &&
-            memory::read(image.base + game.component_count_rva, types) && types) break;
-        if (!waited) mtlog::writef("Waiting for the game (image timestamp 0x%08X).", game.image_timestamp);
-        waited = true;
-        if (WaitForSingleObject(unload, 1000) == WAIT_OBJECT_0) return false;
-    }
-    return !waited || WaitForSingleObject(unload, 2000) != WAIT_OBJECT_0;
-}
-
-bool start(void* unload_event) {
-    mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", build_time().c_str());
-    char program[MAX_PATH]{};
-    GetModuleFileNameA(nullptr, program, MAX_PATH);
-    mtlog::writef("Runner: %s", program);
+void begin() {
+    mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", platform::build_time().c_str());
+    mtlog::writef("Runner: %s", platform::program().c_str());
     load_config();
     g_manual_enabled = g_config.enabled;
+}
 
-    memory::Image image;
-    if (!wait_for_game(unload_event, image)) return false;
+bool install(const memory::Image& image) {
     mtlog::writef("Game image at 0x%llX.", static_cast<unsigned long long>(image.base));
     g_image_base = image.base;
     if (!entity::initialize(image, g_config.game)) mtlog::write("Vehicle resolver unavailable; the mod will stay idle.");
@@ -1175,16 +1143,10 @@ bool start(void* unload_event) {
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
     if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
     mtlog::write("Ready. The menu opens in the game.");
-
-    // Drawing waits for the world: by then the game has built its pipelines (see renderer::install).
-    while (game_state::paused())
-        if (WaitForSingleObject(unload_event, 250) == WAIT_OBJECT_0) return true;
-    if (!overlay::start()) mtlog::write("Continuing without gauge and menu.");
     return true;
 }
 
-bool stop() {
-    // Give the car back before unhooking: the next tick runs this, then we wait for it.
+void hand_back() {
     queue([] {
         stop_tests("mod unloaded");
         g_rumble_time = -1.0f;
@@ -1199,16 +1161,14 @@ bool stop() {
         g_engine_held_off = false;
         release_parked();
         g_freezes.clear();
-        if (g_save_in >= 0.0f) save_config();
+        save_pending();
     });
-    Sleep(200);
-    if (!overlay::stop()) return false;
-    if (!pad_hook::uninstall()) mtlog::write("Pad hook: a call may still be in flight.");
-    if (!wheel::uninstall()) return false;
-    if (!physics_hook::uninstall()) return false;
-    if (!natives::shutdown()) return false;
-    mtlog::write("---- stopped ----");
-    return true;
+}
+
+void without_menu() { g_without_menu = true; }
+
+void save_pending() {
+    if (g_save_in >= 0.0f) save_config();
 }
 
 HudState hud_state() {
@@ -1342,10 +1302,9 @@ void record_start() {
         if (!g_vehicle_object) { notify("Get in a car first"); return; }
         stop_tests("restarted");
         // Each has its own file, or the next one would overwrite it.
-        SYSTEMTIME now{};
-        GetLocalTime(&now);
-        wchar_t name[48];
-        swprintf_s(name, L"telemetry-%04u%02u%02u-%02u%02u%02u.csv", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+        const auto now = platform::local_time().date;
+        char name[48]{};
+        std::strftime(name, sizeof(name), "telemetry-%Y%m%d-%H%M%S.csv", &now);
         if (!open_csv(name)) return;
         g_record_left = 30.0f;
         mtlog::write("Recording 30 s of driving.");
@@ -1363,7 +1322,7 @@ void engine_test_start() {
         if (!pad_hook::installed()) { notify("Pad hook not ready: press a pedal, then try again"); return; }
         if (invoke<float>(g_config.natives.entity_speed, g_vehicle) > 0.5f) { notify("Stop the car first"); return; }
         stop_tests("restarted");
-        if (!open_csv(L"clutch-test.csv")) return;
+        if (!open_csv("clutch-test.csv")) return;
         restore_power();
         route_input(nullptr, 0.0f);
         set_engine(g_vehicle, true, true, false);

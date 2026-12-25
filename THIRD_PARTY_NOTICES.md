@@ -151,3 +151,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## PengVIn mod SDK — GPL-3.0-or-later
+https://git.gtahub.st/joshdude/PengVIn, commit `bd66bedcb0c35edd55cee7e90a3a0a9e207dce47`
+
+`third_party/pengvin/pengvin_mod.h`, unmodified; only the Linux version uses it. License text: [LICENSE](LICENSE).
+
+## Barlow — SIL Open Font License 1.1
+https://github.com/jpt/barlow
+
+`assets/fonts/*.ttf`, unmodified; only the Linux version contains them. License text: `assets/fonts/OFL.txt`, in the package
+`fonts/OFL.txt`.

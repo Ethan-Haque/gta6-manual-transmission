@@ -41,8 +41,8 @@ constexpr std::uint16_t echo(std::uint64_t moved, std::uint64_t now) {
     return moved && now < moved + kEchoMs ? kEchoButtons : std::uint16_t{};
 }
 
-// VODKA reads the mouse with GetRawInputData. Hooking that shows the wheel to the mod and keeps it from
-// VODKA, which would switch weapons. After MinHook is initialized.
+// The runners read the mouse with GetRawInputData. Hooking that shows the wheel to the mod and keeps it from
+// the runner, which would switch weapons. After MinHook is initialized.
 bool install();
 // False means a call may still be in flight: keep the DLL loaded.
 bool uninstall();

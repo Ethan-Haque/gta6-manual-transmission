@@ -14,7 +14,7 @@ struct Image {
 };
 
 // Finds the game image (by PE timestamp and size) through the module list, or by walking the
-// address space, since VODKA maps the image itself.
+// address space, since the runners map the image themselves.
 Image find_game_image(std::uint32_t timestamp, std::uint32_t size);
 
 // Guarded copies; false if any byte is unreadable or unwritable.

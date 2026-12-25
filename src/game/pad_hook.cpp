@@ -4,11 +4,12 @@
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "game/game_state.hpp"
+#include "input/input.hpp"
+#include "input/pad_router.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
 
 #include <Windows.h>
-#include <Xinput.h>
 
 #include <algorithm>
 #include <array>
@@ -16,7 +17,6 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace pad_hook {
@@ -57,17 +57,6 @@ F method(void* object, std::size_t slot) {
     return function;
 }
 
-// GameInputGamepadButtons <-> XInput buttons.
-constexpr std::pair<std::uint32_t, int> kButtonMap[]{ // XINPUT_GAMEPAD_* are ints
-    {0x0001, XINPUT_GAMEPAD_START}, {0x0002, XINPUT_GAMEPAD_BACK},
-    {0x0004, XINPUT_GAMEPAD_A}, {0x0008, XINPUT_GAMEPAD_B},
-    {0x0010, XINPUT_GAMEPAD_X}, {0x0020, XINPUT_GAMEPAD_Y},
-    {0x0040, XINPUT_GAMEPAD_DPAD_UP}, {0x0080, XINPUT_GAMEPAD_DPAD_DOWN},
-    {0x0100, XINPUT_GAMEPAD_DPAD_LEFT}, {0x0200, XINPUT_GAMEPAD_DPAD_RIGHT},
-    {0x0400, XINPUT_GAMEPAD_LEFT_SHOULDER}, {0x0800, XINPUT_GAMEPAD_RIGHT_SHOULDER},
-    {0x1000, XINPUT_GAMEPAD_LEFT_THUMB}, {0x2000, XINPUT_GAMEPAD_RIGHT_THUMB},
-};
-
 // The table slot points at this stub, never straight at the DLL, so unloading is safe even if
 // another mod hooked the slot after us: the stub's target goes back to the game's function.
 struct alignas(16) Stub {
@@ -89,60 +78,9 @@ std::atomic<std::uint16_t> g_raw_buttons{};
 std::atomic<float> g_raw_left{}, g_raw_right{};
 std::atomic<ULONGLONG> g_raw_tick{};
 
-// Routing state (written by the tick).
-std::atomic<bool> g_routing{};
-std::atomic<int> g_gear{};
-std::atomic<float> g_engagement{1.0f};
-std::atomic<bool> g_stalled{};
-std::atomic<float> g_speed{};
-std::atomic<float> g_forward{};
-std::atomic<bool> g_burnout{}, g_free_engine{}, g_free_roll{};
-std::atomic<std::uint16_t> g_hidden_buttons{}, g_blocked_buttons{}; // XInput masks
-std::atomic<std::uint32_t> g_own_keys{};
-runner_keys::Linger g_keys;
-std::atomic<std::uint32_t> g_captured_buttons{};
-std::atomic<bool> g_hide_left{}, g_hide_right{};
-std::atomic<bool> g_handbrake{};
-std::atomic<float> g_held_brake{};
-std::atomic<float> g_player_throttle{}, g_player_brake{};
-std::atomic<bool> g_override{};
-std::atomic<float> g_override_throttle{};
-std::atomic<bool> g_key_throttle{};
-std::atomic<float> g_eased{};
-std::atomic<bool> g_easing{};
-std::atomic<ULONGLONG> g_eased_tick{};
-constexpr float kKeyThrottleRise = 0.35f, kKeyThrottleFall = 0.15f; // seconds for full travel
-
-std::uint16_t to_xinput(std::uint32_t buttons) {
-    std::uint16_t out{};
-    for (const auto& [from, to] : kButtonMap) if (buttons & from) out |= static_cast<std::uint16_t>(to);
-    return out;
-}
-
-std::uint32_t to_gameinput(std::uint16_t buttons) {
-    std::uint32_t out{};
-    for (const auto& [to, from] : kButtonMap) if (buttons & from) out |= to;
-    return out;
-}
+input::PadRouter g_router; // set up by the tick, used by the game's input thread
 
 float clean(float v) { return v == v ? v : 0.0f; }
-
-// Key throttle, eased. A trigger passes through untouched.
-float ease_throttle(float pressed) {
-    const auto now = GetTickCount64();
-    const float dt = static_cast<float>(std::min<ULONGLONG>(now - g_eased_tick.exchange(now), 100)) / 1000.0f;
-    if (g_key_throttle.load(std::memory_order_relaxed)) g_easing.store(true, std::memory_order_relaxed);
-    if (!g_easing.load(std::memory_order_relaxed)) {
-        g_eased.store(0.0f, std::memory_order_relaxed);
-        return pressed;
-    }
-    float value = g_eased.load(std::memory_order_relaxed);
-    value = pressed > value ? std::min(pressed, value + dt / kKeyThrottleRise)
-                            : std::max(pressed, value - dt / kKeyThrottleFall);
-    g_eased.store(value, std::memory_order_relaxed);
-    if (value == pressed && !g_key_throttle.load(std::memory_order_relaxed)) g_easing.store(false, std::memory_order_relaxed);
-    return value;
-}
 
 bool write_slot(void** slot, void* value) {
     DWORD old{};
@@ -300,20 +238,20 @@ void check_reading_table() {
 }
 
 std::string names(std::uint32_t gameinput_buttons) {
-    const auto mask = to_xinput(gameinput_buttons);
+    const auto mask = input::to_xinput(gameinput_buttons);
     std::vector<keys::Binding> list;
     for (const auto& b : keys::all()) if (b.kind == keys::Kind::PadButton && (mask & b.code)) list.push_back(b);
     return list.empty() ? "-" : keys::format_list(list);
 }
 
-bool key_held(int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; }
+std::uint32_t held_keys() { return runner_keys::held_keys(input::key_down); }
 
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
     const bool result = original && original(reading, state);
     if (result && state) {
-        g_raw_buttons.store(to_xinput(state->buttons), std::memory_order_relaxed);
+        g_raw_buttons.store(input::to_xinput(state->buttons), std::memory_order_relaxed);
         g_raw_left.store(clean(state->left_trigger), std::memory_order_relaxed);
         g_raw_right.store(clean(state->right_trigger), std::memory_order_relaxed);
         g_raw_tick.store(GetTickCount64(), std::memory_order_release);
@@ -325,38 +263,14 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         // In the pause menu every button and pedal is the game's.
         const bool paused = game_state::paused();
         g_seen_raw.fetch_or(state->buttons, std::memory_order_relaxed);
-        auto* passed = paused ? &g_passed_paused : &g_passed_unrouted;
-        if (!paused) state->buttons &= ~g_captured_buttons.load(std::memory_order_relaxed);
-        if (paused) {
-        } else if (g_override.load(std::memory_order_acquire)) {
-            state->right_trigger = g_override_throttle.load(std::memory_order_relaxed);
-            state->left_trigger = 0.0f;
-        } else if (g_routing.load(std::memory_order_acquire)) {
-            const float player_brake = g_hide_left.load() ? 0.0f : clean(state->left_trigger);
-            const float player_throttle = ease_throttle(g_hide_right.load() ? 0.0f : clean(state->right_trigger));
-            g_player_brake.store(player_brake, std::memory_order_relaxed);
-            g_player_throttle.store(player_throttle, std::memory_order_relaxed);
-            trans::PedalContext context;
-            context.gear = g_gear.load(std::memory_order_relaxed);
-            context.engagement = g_engagement.load(std::memory_order_relaxed);
-            context.stalled = g_stalled.load(std::memory_order_relaxed);
-            context.speed = g_speed.load(std::memory_order_relaxed);
-            context.forward = g_forward.load(std::memory_order_relaxed);
-            context.allow_burnout = g_burnout.load(std::memory_order_relaxed);
-            context.free_engine = g_free_engine.load(std::memory_order_relaxed);
-            context.free_roll = g_free_roll.load(std::memory_order_relaxed);
-            const auto routed = trans::route_pedals({player_throttle, player_brake}, context);
-            state->right_trigger = routed.game.throttle;
-            state->left_trigger = routed.game.brake;
-            // The keys are read here, not in the tick: a press must not slip through between two frames.
-            const auto hidden = runner_keys::hidden(g_hidden_buttons.load(std::memory_order_relaxed),
-                g_own_keys.load(std::memory_order_relaxed), g_keys.update(runner_keys::held_keys(key_held), GetTickCount64()));
-            state->buttons &= ~to_gameinput(static_cast<std::uint16_t>(hidden | g_blocked_buttons.load(std::memory_order_relaxed) |
-                wheel::claimed_echo_buttons()));
-            passed = &g_passed_routed;
-            g_handbrake.store(routed.handbrake, std::memory_order_relaxed);
-            g_held_brake.store(routed.handbrake ? player_brake : 0.0f, std::memory_order_relaxed);
-        }
+        input::Pad pad{state->buttons, state->left_trigger, state->right_trigger};
+        const auto routed = g_router.apply(pad, {GetTickCount64(), paused, &held_keys, &wheel::claimed_echo_buttons});
+        state->buttons = pad.buttons;
+        state->left_trigger = pad.left;
+        state->right_trigger = pad.right;
+        using Result = input::PadRouter::Result;
+        auto* const passed = routed == Result::Paused ? &g_passed_paused
+            : routed == Result::Routed ? &g_passed_routed : &g_passed_unrouted;
         passed->fetch_or(state->buttons, std::memory_order_relaxed);
         g_seen.store(true, std::memory_order_release);
     }
@@ -434,9 +348,9 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
 }
 
 bool uninstall() {
-    g_routing.store(false, std::memory_order_release);
-    g_override.store(false, std::memory_order_release);
-    g_captured_buttons.store(0, std::memory_order_relaxed);
+    set_routing(false, {}, {});
+    set_override(false, 0.0f);
+    set_captured(0);
     if (!g_slot) return true;
     stop_counting();
     set_rumble(0.0f, 0.0f);
@@ -468,8 +382,8 @@ bool set_rumble(float low, float high) noexcept {
     return send_rumble();
 }
 
-float player_throttle() noexcept { return g_player_throttle.load(std::memory_order_relaxed); }
-float player_brake() noexcept { return g_player_brake.load(std::memory_order_relaxed); }
+float player_throttle() noexcept { return g_router.player_throttle(); }
+float player_brake() noexcept { return g_router.player_brake(); }
 
 RawPad latest() noexcept {
     RawPad pad;
@@ -482,24 +396,7 @@ RawPad latest() noexcept {
 }
 
 void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept {
-    g_gear.store(context.gear, std::memory_order_relaxed);
-    g_engagement.store(context.engagement, std::memory_order_relaxed);
-    g_stalled.store(context.stalled, std::memory_order_relaxed);
-    g_speed.store(context.speed, std::memory_order_relaxed);
-    g_forward.store(context.forward, std::memory_order_relaxed);
-    g_burnout.store(context.allow_burnout, std::memory_order_relaxed);
-    g_free_roll.store(context.free_roll, std::memory_order_relaxed);
-    g_free_engine.store(context.free_engine, std::memory_order_relaxed);
-    g_hidden_buttons.store(hidden.buttons, std::memory_order_relaxed);
-    g_blocked_buttons.store(hidden.blocked, std::memory_order_relaxed);
-    g_own_keys.store(hidden.keys, std::memory_order_relaxed);
-    g_hide_left.store(hidden.left_trigger, std::memory_order_relaxed);
-    g_hide_right.store(hidden.right_trigger, std::memory_order_relaxed);
-    g_routing.store(active, std::memory_order_release);
-    if (!active) {
-        g_handbrake.store(false, std::memory_order_relaxed);
-        g_held_brake.store(0.0f, std::memory_order_relaxed);
-    }
+    g_router.set_routing(active, context, hidden);
 }
 
 void log_buttons() noexcept {
@@ -518,7 +415,7 @@ void log_buttons() noexcept {
     if (!g_seen.exchange(false, std::memory_order_acq_rel)) return; // no reading this frame
     static Seen last{};
     const Seen now{g_seen_raw.exchange(0), g_passed_routed.exchange(0), g_passed_paused.exchange(0),
-        g_passed_unrouted.exchange(0), runner_keys::held_keys(key_held)};
+        g_passed_unrouted.exchange(0), held_keys()};
     if (now == last) return;
     last = now;
     std::vector<keys::Binding> held;
@@ -529,19 +426,18 @@ void log_buttons() noexcept {
         held.empty() ? "-" : keys::format_list(held).c_str());
 }
 
-void set_captured(std::uint16_t xinput_buttons) noexcept {
-    g_captured_buttons.store(to_gameinput(xinput_buttons), std::memory_order_relaxed);
-}
+void set_captured(std::uint16_t xinput_buttons) noexcept { g_router.set_captured(xinput_buttons); }
 
-void set_override(bool active, float throttle) noexcept {
-    g_override_throttle.store(throttle, std::memory_order_relaxed);
-    g_override.store(active, std::memory_order_release);
-}
+void set_override(bool active, float throttle) noexcept { g_router.set_override(active, throttle); }
 
-void set_key_throttle(bool held) noexcept { g_key_throttle.store(held, std::memory_order_relaxed); }
+void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
 
-float held_brake() noexcept { return g_held_brake.load(std::memory_order_relaxed); }
+// The runners make a pad of the keyboard, so its pedals are routed like any other.
+void set_keyboard(bool) noexcept {}
+bool key_pedals() noexcept { return false; }
 
-bool wants_handbrake() noexcept { return g_handbrake.load(std::memory_order_relaxed); }
+float held_brake() noexcept { return g_router.held_brake(); }
+
+bool wants_handbrake() noexcept { return g_router.wants_handbrake(); }
 
 } // namespace pad_hook

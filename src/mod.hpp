@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "core/field_spec.hpp"
+#include "core/memory.hpp"
 #include "dev_state.hpp"
 #include "menu/menu.hpp"
 #include "re/scanner.hpp"
@@ -42,9 +43,12 @@ struct HudState {
     std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
 };
 
-// Loads the settings, waits for the game and installs the hooks. `unload_event` ends the wait.
-bool start(void* unload_event);
-bool stop();       // undoes start(); false means the DLL must stay loaded
+// Starting and stopping, in this order. When to call them differs: src/platform/<system>.
+void begin();                             // starts the log and loads the settings
+bool install(const memory::Image& image); // finds the game's functions and hooks them; the tick then runs
+void hand_back();                         // the next tick gives the car back to the game and is the last
+void without_menu(); // before install: nothing can draw the menu, so it must not open and take the buttons
+void save_pending();                      // writes what the menu changed a moment ago; not beside a running tick
 
 HudState hud_state();
 DebugState debug_state();

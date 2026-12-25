@@ -1,20 +1,21 @@
-# GTA 6 Manual Transmission (VODKA)
+# GTA 6 Manual Transmission
 
-A single-player manual gearbox mod for GTA 6 running on PC under the VODKA runner. Features:
+A single-player manual gearbox mod for GTA 6 running on PC under VODKA, LARP, LarpMoreBetter or VIctory Bogdy. Features:
 sequential shifting with neutral and reverse, a clutch, stalling and restarting, a gear/RPM HUD,
 and keyboard + Xbox (XInput) controller support.
 
-Supports the **Scarlett 1.0.2.1** image under VODKA, the same build as
+Supports the **Scarlett 1.0.2.1** image, the same build as
 [GTA6Master](https://github.com/dliedke/gta6master-vodka). The two can run together.
 
-These runners have the same image:
+These programs ("runners") all run that image:
 
 | Runner | Program | Loading the mod | State |
 |---|---|---|---|
-| VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested |
-| LARP (larp-amd) | `larp.exe` | `mt-inject`, or `install_mod_larp` (`LARP_DIR`) | tested (4.6.1) |
+| VODKA | `vodka.exe` | `install_mod` or `mt-inject` | tested, the main one for development |
+| LARP (larp-amd) | `larp.exe` | `install_mod` or `mt-inject` | tested (4.6.1) |
 | LarpMoreBetter (LMB) | `larp.exe`, `larp-znver5.exe` | `mt-inject` | tested (0.8.1); for the keyboard see below |
-| VIctory Bogdy | `victory-amd.exe` | `mt-inject`, or `install_mod_victory` (`VICTORY_DIR`) | tested with the keyboard (2.7) |
+| VIctory Bogdy | `victory-amd.exe` | `install_mod` or `mt-inject` | tested with the keyboard (2.7) |
+| PengVIn (Linux) | | see [PengVIn](#pengvin-linux) | experimental, not yet tested in the game |
 
 LMB gives gas and brakes with the mouse buttons by default. For W and S, turn on **Keyboard driving** in its settings and restart the
 game: the mod takes W for the gas.
@@ -22,7 +23,10 @@ game: the mod takes W for the gas.
 If `mt-inject` fails with error 5, the game runs as administrator (a launcher started that way passes it on): run `mt-inject` as
 administrator too, or start the runner without it.
 
-For any other one, start the game and run `mt-inject attach <pid>`. The first lines of `mt.log` name the runner.
+`install_mod` looks in the usual folders. For others set `VODKA_DIR`, `LARP_DIR` or `VICTORY_DIR` when configuring CMake.
+`install_mod_vodka`, `install_mod_larp` and `install_mod_victory` install for one runner only.
+
+For any other runner, start the game and run `mt-inject attach <pid>`. The first lines of `mt.log` name the runner.
 
 ## Build
 
@@ -37,10 +41,14 @@ ctest --test-dir build -C Release
 
 The output is in `build/Release/`: `gta6_mt.dll` and `mt-inject.exe` (keep them together).
 
+For the Linux version see [PengVIn](#pengvin-linux).
+
 ## Use
 
-1. Close the game and run `cmake --build build --config Release --target install_mod`, or copy
-   `gta6_mt.dll` into the `mods` folder beside `vodka.exe` yourself. VODKA loads it with the game.
+1. Close the game and run `cmake --build build --config Release --target install_mod`. It copies the mod into the `mods`
+   folder of VODKA, LARP and VIctory Bogdy, whichever it finds, and the runner loads it with the game. By hand: copy
+   `gta6_mt.dll` into the `mods` folder beside `vodka.exe` or `victory-amd.exe`; for LARP, the one beside its `bin` folder.
+   With LMB, start the game and run `mt-inject`.
 2. Get in a car and press **F4**, or hold **RB + D-pad down** on a controller.
 3. Set **Manual Transmission** to On. It stays on until you turn it off.
 
@@ -52,7 +60,7 @@ and fades they disappear, and all buttons go back to the game.
 
 ### Hot reload
 
-With the game running, this builds the mod and swaps it in, also when VODKA loaded it from `mods`:
+With the game running, this builds the mod and swaps it in, also when the runner loaded it from `mods`:
 
 ```
 cmake --build build --config Release --target reload
@@ -86,9 +94,9 @@ button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers
 empty by default. A button can also be a trigger (`PAD_LT`) for an analog
 clutch.
 
-VODKA turns many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and
-does not take the game's keys for a controller. It knows VODKA's default keys only: if you changed those, a key can do two
-things at once. Keys VODKA handles itself, such as N (horn) and H (headlights), cannot be kept from the game.
+The runners turn many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and
+does not take the game's keys for a controller. It knows the runners' default keys only: if you changed those, a key can do two
+things at once. Keys the runner handles itself, such as N (horn) and H (headlights), cannot be kept from the game.
 One flick of the mouse wheel is one gear. While it shifts, it does not switch weapons, except with Tab held. The middle and side mouse
 buttons can be bound too (`MOUSE3` to `MOUSE5`); a wheel cannot be the clutch.
 While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
@@ -157,6 +165,43 @@ Launch Assist off and clutchless shifts on. Anything you change yourself makes i
 - Neutral is a forward gear with the clutch held open, the usual approach for RAGE games.
   It needs the `clutch` field mapped.
 
+## PengVIn (Linux)
+
+**Experimental: it passes its tests in a make-believe PengVIn, but nobody has driven with it in the game yet.**
+
+PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it. It needs a PengVIn with
+mod interface 1.2 or newer, and glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Arch).
+
+Build it with GCC 11 or newer and CMake 3.24 or newer:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build
+cmake --install build --prefix dist
+```
+
+1. Copy the folder `dist/gta6-manual-transmission` into PengVIn's mods folder and switch the mod on in the launcher. New mods are
+   off there.
+2. Start the game and get in a car. `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder;
+   PengVIn's own log of the mod is `.pengvin/logs/gta6-manual-transmission.log`.
+3. The mod starts at stage 1 and does nothing but look. If `mt.log` says `Object found, drivetrain found`, close the game, set
+   `stage = 2` under `[pengvin]` in `mt.ini`, and go on like that:
+
+| `stage` | What is on |
+|---|---|
+| 1 | Looks for the game's code and the car, changes nothing |
+| 2 | The gearbox, with a controller. There is no menu yet: set `enabled = true` under `[general]` |
+| 3 | Gauge and menu |
+| 4 | Keyboard, mouse wheel and rumble |
+
+What differs from Windows:
+
+- The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
+- `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.
+- If the mod crashes it stays off until the game restarts, and the car goes back to the automatic gearbox.
+- On another build of the game, or if another mod has changed the same code, it does not load and says why in both logs.
+
 ## Layout
 
 ```
@@ -173,12 +218,17 @@ src/game/natives.*      native calls by hash + per-frame game-thread hook
 src/game/entity.*       vehicle resolver and ECS component lookup
 src/game/drivetrain.*   read/write mapped fields, memory snapshots
 src/input/runner_keys.hpp  which keys the runners turn into which buttons (pure, unit tested)
-src/input/wheel.*         the mouse wheel, taken from VODKA's raw input
+src/input/wheel.*         the mouse wheel, taken from the runner's raw input
 src/input/*             keyboard + XInput, edge detection, clutch ramp
 src/game/game_state.*   in the world or in a menu (physics stand still while paused)
 src/menu/menu.*         the in-game menu: pages, navigation (pure, unit tested)
 src/menu/dev_pages.cpp  its developer pages: auto-map, scanner, recordings (developer_tools in mt.ini)
 src/hud/renderer_dx12.* draws ImGui into the game's frame by hooking Present
+src/input/pad_router.*  what the game gets to see of the controller (pure, unit tested)
+src/core/platform.hpp   what differs between Windows and Linux: clock, files, fonts
+src/platform/windows/   its Windows side: MinHook, SEH, key state, start
+src/platform/pengvin/   the PengVIn version: entry, hooks, natives, pads, keys, drawing
+cmake/                  the targets of each version
 src/hud/overlay.*       what is drawn: gauge, menu, tip, status card
 src/hud/menu_view.*     look of the in-game menu
 src/hud/gauge.*         driving HUD: tachometer, gear, speed, clutch, notices
@@ -188,6 +238,9 @@ tools/hud_preview.cpp   renders the HUD and menu to PNG without the game (dev on
 src/mod.*               glue: tick, commands, published state
 src/injector/main.cpp   mt-inject
 tests/                  unit tests (ctest)
+tests/pengvin_host_test.cpp  a make-believe PengVIn and game for the Linux library
 ```
 
-Credits and licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Code and fonts by others: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

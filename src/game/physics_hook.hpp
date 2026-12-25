@@ -4,6 +4,7 @@
 #include "trans/gearbox.hpp"
 
 #include <cstdint>
+#include <string>
 
 // GTA 6 simulates an engine with inertia and a slipping friction clutch, and its automatic box
 // decides the clutch engagement in every physics step. Writing the clutch once per frame is
@@ -54,9 +55,11 @@ struct Engine {
     std::uint32_t steps{}; // physics steps seen for the player's cars
 };
 
-// After natives::initialize (it needs MinHook). False if the code is not as expected; the mod
+// After natives::initialize (on Windows that starts MinHook). False if the code is not as expected; the mod
 // then works as it did without this hook.
 bool install(const memory::Image& image);
+// The names of the functions it would not find, empty if it knows them all. Changes nothing.
+std::string missing(const memory::Image& image);
 [[nodiscard]] bool installed() noexcept;
 // Before natives::shutdown. False means a call may still be in flight: keep the DLL loaded.
 bool uninstall();
@@ -87,6 +90,8 @@ struct Control {
     bool pedals_known{};        // the player's own pedals follow
     float player_throttle{};
     float player_brake{};
+    bool keys{};                // the pedals are keys that the game reads itself, unrouted: see trans::DriveIntent
+    float key_drive{};
     bool reverse{};             // R is selected: engage it before the throttle is pressed
     bool free_roll{};           // no automatic parking brake: gravity moves the car
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input

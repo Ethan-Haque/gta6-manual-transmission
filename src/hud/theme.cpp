@@ -1,6 +1,6 @@
 #include "hud/theme.hpp"
 
-#include <Windows.h>
+#include "core/platform.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,10 +16,7 @@ float g_panel_scale{};
 ImFont* load(const char* file, float size, const ImWchar* ranges = nullptr) {
     size = std::max(8.0f, std::round(size));
     auto* atlas = ImGui::GetIO().Fonts;
-    char windows[MAX_PATH]{};
-    GetWindowsDirectoryA(windows, MAX_PATH);
-    const std::string path = std::string(windows) + "\\Fonts\\" + file;
-    if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+    if (const std::string path = platform::font_path(file); !path.empty())
         if (ImFont* font = atlas->AddFontFromFileTTF(path.c_str(), size, nullptr, ranges)) return font;
     ImFontConfig fallback;
     fallback.SizePixels = size;

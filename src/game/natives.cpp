@@ -101,6 +101,22 @@ void hooked_update_all(void* collection) {
     g_in_hook.fetch_sub(1, std::memory_order_acq_rel);
 }
 
+Handler find(std::uint64_t hash) noexcept {
+    std::shared_lock lock(g_handlers_mutex);
+    const auto it = g_handlers.find(hash);
+    return it == g_handlers.end() ? nullptr : it->second;
+}
+
+// Last resort only. Each native takes the game's global native lock (+0xAAD44E0 in 1.0.2.1) and frees it
+// at its end, so one that faults keeps it: other threads can then wait forever, seen as a black screen
+// while loading. A native that can fault must not be called at all.
+bool call_guarded(Handler handler, CallContext* context) noexcept {
+    std::uint32_t code{};
+    if (fault_guard::guarded([&] { handler(context); }, &code)) return true;
+    mtlog::writef("Native handler faulted (0x%08X); call skipped. The game may hang: its native lock is still held.", code);
+    return false;
+}
+
 } // namespace
 
 bool initialize(const memory::Image& image, TickCallback tick) {
@@ -172,20 +188,11 @@ std::size_t handler_count() noexcept {
     return g_handlers.size();
 }
 
-Handler find(std::uint64_t hash) noexcept {
-    std::shared_lock lock(g_handlers_mutex);
-    const auto it = g_handlers.find(hash);
-    return it == g_handlers.end() ? nullptr : it->second;
-}
+bool available(std::uint64_t hash) noexcept { return find(hash) != nullptr; }
 
-// Last resort only. Each native takes the game's global native lock (+0xAAD44E0 in 1.0.2.1) and frees it
-// at its end, so one that faults keeps it: other threads can then wait forever, seen as a black screen
-// while loading. A native that can fault must not be called at all.
-bool call_guarded(Handler handler, CallContext* context) noexcept {
-    std::uint32_t code{};
-    if (fault_guard::guarded([&] { handler(context); }, &code)) return true;
-    mtlog::writef("Native handler faulted (0x%08X); call skipped. The game may hang: its native lock is still held.", code);
-    return false;
+bool call(std::uint64_t hash, CallContext& context) noexcept {
+    const auto handler = find(hash);
+    return handler && call_guarded(handler, &context);
 }
 
 } // namespace natives

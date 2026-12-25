@@ -4,7 +4,7 @@
 #include "hud/gauge.hpp"
 #include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
-#include "hud/renderer_dx12.hpp"
+#include "hud/renderer.hpp"
 #include "hud/theme.hpp"
 #include "mod.hpp"
 

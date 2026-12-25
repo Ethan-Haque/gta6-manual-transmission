@@ -4,7 +4,7 @@
 
 namespace input {
 
-// Which device the player drives with. VODKA mixes both into one pad, so while a key is or just was held
+// Which device the player drives with. The runners mix both into one pad, so while a key is or just was held
 // the pad says nothing. Pure, unit tested.
 class DeviceInUse {
 public:
