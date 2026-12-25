@@ -191,3 +191,6 @@ tools/hud_preview.cpp      renders the HUD and menu to PNG without the game
 GitHub Actions builds and tests both versions on every push. Pushing a tag such as `v0.1.0` also publishes a release with the DLL and a zip for
 each system. Raise the version in the first lines of `CMakeLists.txt` before: a tag that does not match it is not released. The log, the
 properties of the DLL and `mod.toml` take it from there.
+
+The release then commits `catalog.json` to `main` (`tools/pengvin_catalog.py`). PengVIn's Mod Browser installs and updates the mod from it. That
+only works while the repository is public, and only for the zip of that release: never replace the file in a release, its checksum would not match.

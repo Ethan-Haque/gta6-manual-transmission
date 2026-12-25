@@ -39,7 +39,9 @@ It can run together with the [GTA6Master](https://github.com/oakboat/gta6master)
 
 ## Install
 
-For Linux see [PengVIn](docs/pengvin.md). On Windows:
+On Linux, add this repository's link under **Mods > Browse > Sources** in PengVIn's launcher and press **Install**, see
+[PengVIn](docs/pengvin.md#install).
+On Windows:
 
 1. Download `gta6_mt.dll` from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page.
 2. Close the game and copy the file into the runner's `mods` folder. Make the folder if it is not there.

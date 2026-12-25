@@ -71,3 +71,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      # PengVIn's Mod Browser reads catalog.json from main. It comes after the release, since it names the published zip.
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - name: Offer the release in PengVIn's Mod Browser
+        run: |
+          python3 source/tools/pengvin_catalog.py "gta6-manual-transmission-$GITHUB_REF_NAME-pengvin-linux.zip" \
+            "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" main/catalog.json
+          cd main
+          git add catalog.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Offer $GITHUB_REF_NAME in PengVIn's Mod Browser"
+          git push origin HEAD:main

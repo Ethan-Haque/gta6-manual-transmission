@@ -5,10 +5,27 @@ mod interface 1.2 or newer, and glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Ar
 
 ## Install
 
-1. Download the `pengvin-linux` zip from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page and unpack it, or
+In PengVIn's launcher, which then also offers the updates:
+
+1. Open **Mods**, choose a mods folder if there is none yet, and switch to **Browse**.
+2. Open **Sources**, paste `https://github.com/Ethan-Haque/gta6-manual-transmission`, press **Add**, then **Done**.
+3. Pick **GTA 6 Manual Transmission** and press **Install**. That also switches it on. It needs `unzip` on your system.
+4. Start the game and get in a car. Manual mode is on from the first start. **F4** or **View + Y** opens the menu.
+
+If you have put the mod into the mods folder by hand before, delete it there first. Your settings stay.
+
+### By hand
+
+1. Download the `pengvin-linux` zip from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page, or
    [build it](#build).
-2. Copy the folder `gta6-manual-transmission` into PengVIn's mods folder and switch the mod on in the launcher. New mods are off there.
-3. Start the game and get in a car. Manual mode is on from the first start. **F4** or **View + Y** opens the menu.
+2. Unpack it into PengVIn's mods folder, the one chosen in the launcher's **Mods** tab. The folder `gta6-manual-transmission` has to lie
+   directly in there. Keep its name: PengVIn files the settings under it.
+3. Switch the mod on in the **Mods** tab. New mods are off there.
+
+To update, replace the folder with the game closed. To remove the mod, delete it.
+
+Do not use the launcher's **Add mod** for this: it takes only the library, and PengVIn then shows no author, version or description. Do not
+have both the library and the folder in the mods folder.
 
 `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder; PengVIn's own log of the mod is
 `.pengvin/logs/gta6-manual-transmission.log`.
