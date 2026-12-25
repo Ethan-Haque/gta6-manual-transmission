@@ -1,0 +1,121 @@
+# Driving and settings
+
+How the manual gearbox behaves, and what you can change. The basics are in the [README](../README.md).
+
+- [Settings and logs](#settings-and-logs)
+- [Presets](#presets)
+- [Automatic clutch](#automatic-clutch)
+- [Pulling away and stalling](#pulling-away-and-stalling)
+- [Shifting](#shifting)
+- [Rolling, hills and drifts](#rolling-hills-and-drifts)
+- [Engine, sound and rumble](#engine-sound-and-rumble)
+- [Controls in detail](#controls-in-detail)
+
+## Settings and logs
+
+Almost everything is in the in-game menu (**F4**, or hold **View** and press **Y**). Changes work at once and are saved. Arrows, Enter and
+Backspace work the menu on the keyboard; D-pad, A and B on a controller.
+
+The settings file is `%LOCALAPPDATA%\gta6-mt\mt.ini`, with the log `mt.log` beside it ([on Linux](pengvin.md) both are elsewhere). Names such
+as `launch_throttle` below are entries in `mt.ini`, which has a comment on most of them.
+
+An `mt.ini` from an older version keeps manual mode as it was. If you have used the mod before, the driving lesson does not start by itself
+there; it waits in the menu.
+
+The gauge and menu are part of the game's own picture. In the pause menu, the map, loading screens and fades they disappear, and all buttons
+go back to the game.
+
+## Presets
+
+The keyboard and the controller each have their own driving settings, and the last one you used decides which apply: the preset,
+**Clutch**, **Stalling**, **Launch Assist**, **Clutchless Shifts** and the clutch and downshift sliders. In the menu you change those of the
+device you use it with; both presets are always shown. In `mt.ini` the keyboard's are in `[keyboard]`.
+
+**Driving Feel > Controller Preset** and **Keyboard Preset** set how much is forgiven: Easy (the default) or Hardcore. Hardcore turns
+Launch Assist off and clutchless shifts on. Anything you change yourself makes it Custom.
+
+## Automatic clutch
+
+With **Clutch: Automatic** (`auto_clutch = true`) it is a sequential box: you only shift. The engine never stalls, the car waits in gear until
+you give gas, and LB and D-pad right stay the game's. Most of what follows is about the manual clutch.
+
+## Pulling away and stalling
+
+- The clutch loads the engine as in a real car. Let it out without gas and the car lurches, the revs drop and the engine **stalls**. With
+  gas, the pull follows the pedal; rev first for a harder launch.
+- With a little gas, or some revs before letting go, the clutch is slipped for you as softly as the engine needs, so it does not stall
+  (`launch_throttle` in `[gearbox]`: how little gas is too little). `launch_assist = false` in `[engine]` turns that help off.
+- `stall_lurch` sets how hard the car jumps when it stalls.
+- To restart, press the start key with the clutch in or in neutral. You always start in neutral when you get in a car.
+- Already rolling, the car keeps rolling at idle without gas. With Launch Assist off (Hardcore) that takes a flat road or a gentle slope: up a
+  steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch.
+- Braking to a stop in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its
+  wheels turning.
+- A keyboard or button clutch comes back in over `clutch_button_time` (0.1 s; raise it to feather launches more easily).
+
+## Shifting
+
+- **Into a gear** needs the clutch, or matching revs. Dropping into neutral needs neither. Reverse goes in below about 16 km/h
+  (`reverse_max_speed`), also while still rolling forwards.
+- **Revs are not matched for you** with the clutch: the game's own rev matching is switched off while the clutch slips and pulls the engine to
+  the wheels' speed. `clutch_sync_time` (lower is quicker) and `clutch_bite` tune the clutch; `slip_clutch = false` gives the matching back.
+  Shifts made without the pedal (`auto_clutch = true`) are still matched.
+- **Blip the throttle on a downshift.** Too few revs and the engine is dragged up slowly while the car is held back; too many shove it forward;
+  a near match is forgiven, matched revs go in without a jolt. Gas while the clutch comes back in counts too, and can send the revs past the
+  wheels' speed. `flywheel` in `[engine]` sets how hard a miss hits, `downshift_time` how long it lasts.
+- **The gauge lights up** after each downshift: green for a match (brighter when perfect), blue for too few revs, orange for too many
+  (`shift_notice` in `[hud]`). After an upshift, orange means the clutch came in well before the revs had fallen; it has no other effect.
+- **Money shift**: in a gear far too low for your speed the driven wheels lock and the engine stalls. Press the clutch at once to save it.
+  Nothing breaks for good. With the automatic clutch such a gear is refused, and with stalling off the wheels only lock for a moment.
+- **Clutchless shifts**: lift off the gas and shift. The car drops into neutral, and the gear goes in once the revs match it (the mark on the
+  gauge). Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you stay in neutral, and the next shift
+  counts from the gear you came from. **Clutchless Shifts** in the menu (`clutchless_shifts` in `[gearbox]`) turns this on; it is off by default.
+- With the phone out all buttons are the phone's, and the gear stays as it is.
+
+## Rolling, hills and drifts
+
+- In neutral or with the clutch in, the car rolls down a slope, but stands still on flat ground and gentle slopes (less than 5 %).
+- Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes for
+  reverse while rolling forwards. Without gas the engine stalls.
+- Lifting off in a drift, the revs and the wheelspin fade instead of dying at once, so you have time to catch it or shift. `drift_momentum` in
+  `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either brake or the clutch ends it, and driving
+  straight is not affected.
+
+## Engine, sound and rumble
+
+- Bigger engines are a little heavier and rev more slowly, small ones the other way round. `per_car_engine = false` in `[engine]` makes all cars
+  alike. Trucks need it on: with the flywheel of a car they stall easily. With gas a truck's clutch always slips a little, even with Launch
+  Assist off, or its first gear would spin the tyres.
+- In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and `rev_fall_time` in `[engine]` set how fast. The engine
+  sound follows them exactly.
+- Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the game's own sound.
+- The controller rumbles where the clutch bites, when the engine struggles below idle, and for a stall, a missed downshift, a refused gear and
+  a money shift. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. The game's
+  own rumble goes on.
+
+## Controls in detail
+
+Change the controls in the menu under **Controls**, or in `[controls]` in `mt.ini`.
+
+**Bindings**
+- **Gear Keys** gives each gear its own key or button (`gear_1` to `gear_6`, `gear_reverse`), empty by default. USB gear levers are not supported.
+- `toggle_mod` can hold a key that switches manual mode directly; it is empty by default.
+- A button can also be a trigger (`PAD_LT`) for an analog clutch.
+- The middle and side mouse buttons can be bound too (`MOUSE3` to `MOUSE5`); a wheel cannot be the clutch.
+
+**The game's own buttons**
+- In a car, hold **View** and the other buttons are the game's own: hold LB for the weapon chooser, tap B for the headlights, X hits someone
+  beside the car. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it.
+- On foot and with the phone out View is only the game's. `game_buttons` in `mt.ini` picks another button; leave it empty to turn this off.
+- While the engine runs, D-pad right is the game's too.
+- While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
+
+**PlayStation controllers**
+- The menu and the lesson use its names: LB is L1, B Circle, X Square, Y Triangle, Menu Options, and View is Create, the small button left of
+  the touchpad. If the wrong ones show, set **Controls > Button Names** (`button_names` in `mt.ini`). `mt.ini` itself always uses the Xbox names.
+
+**Keyboard and mouse**
+- The runners turn many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and does not take
+  the game's keys for a controller. It knows the runners' default keys only: if you changed those, a key can do two things at once. Keys the
+  runner handles itself, such as N (horn) and H (headlights), cannot be kept from the game.
+- One flick of the mouse wheel is one gear. While it shifts, it does not switch weapons, except with Tab held.

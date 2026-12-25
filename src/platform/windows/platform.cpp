@@ -1,0 +1,74 @@
+#include "core/platform.hpp"
+
+#include <Windows.h>
+#include <ShlObj.h>
+
+extern "C" IMAGE_DOS_HEADER __ImageBase; // this DLL
+
+namespace platform {
+
+std::uint64_t now_ms() noexcept { return GetTickCount64(); }
+
+double seconds() noexcept {
+    LARGE_INTEGER now{}, frequency{};
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    return static_cast<double>(now.QuadPart) / static_cast<double>(frequency.QuadPart);
+}
+
+LocalTime local_time() {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    LocalTime out;
+    out.date.tm_year = now.wYear - 1900;
+    out.date.tm_mon = now.wMonth - 1;
+    out.date.tm_mday = now.wDay;
+    out.date.tm_hour = now.wHour;
+    out.date.tm_min = now.wMinute;
+    out.date.tm_sec = now.wSecond;
+    out.milliseconds = now.wMilliseconds;
+    return out;
+}
+
+std::filesystem::path data_directory() {
+    PWSTR local{};
+    std::filesystem::path path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) path = local;
+    CoTaskMemFree(local);
+    if (path.empty()) path = std::filesystem::temp_directory_path();
+    path /= L"gta6-mt";
+    std::error_code error;
+    std::filesystem::create_directories(path, error);
+    return path;
+}
+
+std::FILE* open_log(const std::filesystem::path& path) { return _wfsopen(path.c_str(), L"a", _SH_DENYWR); }
+
+unsigned long replace_file(const std::filesystem::path& fresh, const std::filesystem::path& path) {
+    return MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : GetLastError();
+}
+
+std::string font_path(const char* file) {
+    char windows[MAX_PATH]{};
+    GetWindowsDirectoryA(windows, MAX_PATH);
+    std::string path = std::string(windows) + "\\Fonts\\" + file;
+    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string{};
+}
+
+// Tells after a hot reload which build is running.
+std::string build_time() {
+    const auto* base = reinterpret_cast<const std::uint8_t*>(&__ImageBase);
+    const std::time_t linked = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + __ImageBase.e_lfanew)->FileHeader.TimeDateStamp;
+    std::tm local{};
+    char text[32]{};
+    if (localtime_s(&local, &linked) == 0) std::strftime(text, sizeof(text), "%b %d, %H:%M:%S", &local);
+    return text;
+}
+
+std::string program() {
+    char path[MAX_PATH]{};
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    return path;
+}
+
+} // namespace platform

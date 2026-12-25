@@ -1,0 +1,121 @@
+cmake_minimum_required(VERSION 3.24)
+project(gta6_manual_transmission LANGUAGES C CXX)
+
+# Windows: gta6_mt.dll for the Windows runners. Linux: libgta6_mt.so for PengVIn.
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT (MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    message(FATAL_ERROR "Build with MSVC for x64 (cmake -S . -B build -A x64), or on x86-64 Linux")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+    add_compile_options(/W4 /permissive- /utf-8)
+else()
+    if(NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE Release)
+    endif()
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+    add_compile_options(-Wall -Wextra -Wno-unknown-pragmas -Wno-missing-field-initializers)
+endif()
+
+include(FetchContent)
+# We build MinHook and ImGui with our own targets, so populate their sources only.
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+endif()
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.91.9
+    GIT_SHALLOW TRUE)
+FetchContent_GetProperties(imgui)
+if(NOT imgui_POPULATED)
+    FetchContent_Populate(imgui)
+endif()
+
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR})
+target_compile_options(imgui PRIVATE $<IF:$<BOOL:${MSVC}>,/W0,-w>)
+
+# Pure logic with no game or Windows-API dependencies beyond the CRT: unit tested.
+add_library(mt_core STATIC
+    src/core/ini.cpp
+    src/core/pattern.cpp
+    src/core/field_spec.cpp
+    src/trans/gearbox.cpp
+    src/trans/pedals.cpp
+    src/input/keys.cpp
+    src/input/pad_router.cpp
+    src/re/scanner.cpp
+    src/re/automap.cpp
+    src/re/probe.cpp
+    src/menu/menu.cpp
+    src/menu/lesson.cpp
+    src/menu/dev_pages.cpp
+    src/config.cpp)
+target_include_directories(mt_core PUBLIC src)
+
+# The mod itself, except for what depends on the system and the runner.
+set(MT_SHARED_SOURCES
+    src/mod.cpp
+    src/core/find_unique.cpp
+    src/core/log.cpp
+    src/game/entity.cpp
+    src/game/drivetrain.cpp
+    src/game/game_state.cpp
+    src/game/physics_hook.cpp
+    src/input/input.cpp
+    src/hud/overlay.cpp
+    src/hud/menu_view.cpp
+    src/hud/glyphs.cpp
+    src/hud/theme.cpp
+    src/hud/gauge.cpp
+    src/hud/panel.cpp)
+
+enable_testing()
+if(MSVC)
+    include(cmake/windows.cmake)
+else()
+    include(cmake/pengvin.cmake)
+endif()
+
+add_executable(mt_tests
+    tests/test_main.cpp
+    tests/gearbox_tests.cpp
+    tests/parsing_tests.cpp
+    tests/scanner_tests.cpp
+    tests/automap_tests.cpp
+    tests/pedals_tests.cpp
+    tests/pad_router_tests.cpp
+    tests/probe_tests.cpp
+    tests/clutch_tests.cpp
+    tests/launch_tests.cpp
+    tests/downshift_tests.cpp
+    tests/slide_tests.cpp
+    tests/rumble_tests.cpp
+    tests/car_feel_tests.cpp
+    tests/starter_tests.cpp
+    tests/parking_tests.cpp
+    tests/placement_tests.cpp
+    tests/engine_sound_tests.cpp
+    tests/free_rev_tests.cpp
+    tests/drive_input_tests.cpp
+    tests/gear_hold_tests.cpp
+    tests/menu_tests.cpp
+    tests/lesson_tests.cpp
+    tests/runner_keys_tests.cpp
+    tests/runners_tests.cpp
+    tests/view_layer_tests.cpp
+    tests/wheel_tests.cpp
+    tests/device_tests.cpp
+    tests/hdr_tests.cpp
+    tests/stretch_tests.cpp)
+target_link_libraries(mt_tests PRIVATE mt_core)
+add_test(NAME mt_tests COMMAND mt_tests)

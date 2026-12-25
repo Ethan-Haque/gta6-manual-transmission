@@ -1,0 +1,3 @@
+LIBRARY gta6_mt
+EXPORTS
+    MtUnload

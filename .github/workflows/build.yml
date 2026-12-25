@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: cmake --install build --config Release --prefix dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gta6-manual-transmission
+          path: dist
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-22.04 # an old glibc, so that the library runs on most distributions
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j4
+      - run: ctest --test-dir build -j4 --output-on-failure
+      - run: cmake --install build --prefix dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gta6-manual-transmission-pengvin
+          path: dist
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gta6-manual-transmission
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: gta6-manual-transmission-pengvin
+          path: dist-pengvin
+      - run: cd dist && zip -r "../gta6-manual-transmission-$GITHUB_REF_NAME-windows.zip" .
+      - run: cd dist-pengvin && zip -r "../gta6-manual-transmission-$GITHUB_REF_NAME-pengvin-linux.zip" .
+      - run: gh release create "$GITHUB_REF_NAME" dist/gta6_mt.dll gta6-manual-transmission-"$GITHUB_REF_NAME"-*.zip --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -1,0 +1,122 @@
+#pragma once
+
+// Manual transmission state machine. Pure logic: no game or Windows calls, so it is unit tested.
+// Gears: -1 reverse, 0 neutral, 1..top forward. RPM values are fractions of redline (0..1).
+namespace trans {
+
+constexpr int kReverse = -1;
+constexpr int kNeutral = 0;
+constexpr int kMaxGears = 10;
+constexpr int kNoGear = -2; // nothing selected
+
+struct GearboxConfig {
+    int top_gear = 6;                    // used when the game does not report one
+    bool auto_clutch = false;            // a sequential box: no clutch pedal, and the engine never stalls
+    bool stalling = true;
+    float clutch_shift_threshold = 0.6f; // pedal travel needed to change gear
+    float stall_engagement = 0.75f;      // clutch engagement at which the engine is coupled to the wheels
+    float stall_rpm = 0.12f;             // wheel-coupled RPM below which the engine lugs
+    float stall_time = 0.4f;             // seconds of lugging before the engine stalls
+                                         // (both only while the engine is not simulated, see launch.hpp)
+    float launch_throttle = 0.06f;       // up to this throttle pulling away can stall
+    float reverse_max_speed = 4.5f;      // m/s; reverse is refused above this
+    float top_speed = 55.0f;             // m/s; starting estimate, raised as faster speeds are seen
+    float idle_rpm = 0.2f;
+    float shift_light_rpm = 0.9f;
+    float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
+    bool clutchless_shifts = false;      // without the pedal a gear goes in once the revs match it
+};
+
+struct DriverInput {
+    bool shift_up{};
+    bool shift_down{};
+    bool neutral{};
+    bool engine_start{};
+    int select{kNoGear};   // straight to this gear
+    float clutch_pedal{};  // 0 released (engaged) .. 1 fully pressed (disengaged)
+    float throttle{};      // 0..1
+};
+
+struct VehicleSnapshot {
+    float gear_rpm[kMaxGears + 1]{}; // 0..1 and above: engine speed the road asks for in each gear, 0 when unknown
+    bool free_revs{};      // out of gear only the pedal moves the revs, so the player can match them
+    float forward{}; // signed m/s, negative when rolling backwards
+    float speed{};         // m/s, magnitude
+    float game_rpm{-1.0f}; // 0..1 when the game's RPM field is known, otherwise negative
+    float wheel_rpm{-1.0f}; // 0..1: engine speed the wheels ask for in this gear, negative when unknown
+    bool engine_simulated{}; // launch.hpp decides when the engine stalls
+    bool engine_died{};      // and it has
+    int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
+};
+
+enum class Event { None, Shifted, ShiftRefused, TooFastForReverse, Stalled, Started, StartRefused,
+    OnTheGas,       // it does not come out of gear under load without the clutch
+    TooFastForGear, // the engine cannot turn that fast
+    Ground };       // the revs did not match in time: left in neutral
+
+struct GearboxOutput {
+    int gear{kNeutral};
+    int pending{kNeutral};  // a gear that goes in as soon as the revs match, kNeutral for none
+    float engagement{1.0f}; // clutch engagement to apply: 0 open .. 1 closed
+    float rpm{};            // for the HUD
+    bool engine_on{true};
+    bool shift_light{};
+    bool auto_shift{};      // the last shift was made without the pedal: match the revs for the player
+    Event event{Event::None};
+};
+
+// With auto_clutch: gas above this closes the clutch, and pulling away is helped from here on.
+constexpr float kAutoClutchThrottle = 0.03f;
+
+// Shifting without the pedal: up to this much gas a gear comes out, and the next one has so long to go in.
+constexpr float kClutchlessThrottle = 0.15f;
+constexpr float kClutchlessTime = 0.8f; // seconds
+
+class Gearbox {
+public:
+    explicit Gearbox(GearboxConfig config = {}) : config_(config) {}
+
+    // Called when the player takes the wheel. Always starts in neutral so an idle car
+    // does not stall the moment it is entered.
+    void reset(bool engine_running = true);
+    GearboxOutput update(float dt, const DriverInput& input, const VehicleSnapshot& vehicle);
+
+    // The game's engine was found off, or running after all.
+    void set_running(bool running) noexcept { stalled_ = !running; lug_timer_ = 0.0f; }
+
+    [[nodiscard]] int gear() const noexcept { return gear_; }
+    [[nodiscard]] bool stalled() const noexcept { return stalled_; }
+    [[nodiscard]] float learned_top_speed() const noexcept { return top_speed_; }
+    [[nodiscard]] int top_gear(const VehicleSnapshot& vehicle) const noexcept;
+    // RPM the wheels would force on the engine in this gear with the clutch fully closed.
+    [[nodiscard]] float wheel_rpm(float speed, int gear, int top_gear) const noexcept;
+
+    void set_config(const GearboxConfig& config) { config_ = config; }
+    [[nodiscard]] const GearboxConfig& config() const noexcept { return config_; }
+
+private:
+    Event try_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready);
+    // Shifts without the pedal: is this gear in the reach of the revs, and has it just gone in or been missed?
+    [[nodiscard]] Event try_clutchless(int target, const DriverInput& input, const VehicleSnapshot& vehicle);
+    Event update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready);
+    void forget_pending() noexcept { pending_ = missed_from_ = origin_ = kNeutral; }
+
+    GearboxConfig config_;
+    int gear_{kNeutral};
+    int pending_{kNeutral};     // the lever pushes against this gear, waiting for the revs
+    int origin_{kNeutral};      // the gear it came out of
+    int missed_from_{kNeutral}; // the same after a miss: the next up or down counts from here
+    float pending_time_{};
+    bool stalled_{};
+    float lug_timer_{};
+    float auto_clutch_timer_{};
+    bool auto_open_{};          // auto_clutch holds the clutch open: standing or crawling without gas
+    bool fresh_{};              // no update since reset
+    float since_clutch_{99.0f}; // seconds since the clutch was last pressed far enough to shift
+    bool auto_shift_{};
+    float top_speed_{-1.0f};
+};
+
+const char* gear_label(int gear); // "R", "N", "1".."10"
+
+} // namespace trans

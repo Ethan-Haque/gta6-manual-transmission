@@ -1,0 +1,78 @@
+#pragma once
+
+#include "config.hpp"
+#include "core/field_spec.hpp"
+#include "core/memory.hpp"
+#include "dev_state.hpp"
+#include "menu/lesson.hpp"
+#include "menu/menu.hpp"
+#include "re/scanner.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// Ties everything together. tick() runs on the game thread; the overlay thread reads the
+// published state.
+namespace mod {
+
+const char* field_name(Field field); // as in mt.ini
+
+// How well the revs of a shift matched.
+enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
+
+struct HudState {
+    bool visible{};          // the player is driving and manual mode is on
+    bool manual_enabled{};
+    bool drivetrain_mapped{}; // the gear field is known, so shifts reach the game
+    int gear{};
+    float rpm{};
+    float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
+    float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
+    float max_rpm{-1.0f};     // the top of the engine's range, negative when unknown
+    float engagement{1.0f};
+    float speed{};
+    bool stalled{};
+    bool shift_light{};
+    std::string message;     // short notice (stalled, shift refused, ...)
+    float message_age{99.0f};
+    Match match{Match::None}; // of the last shift
+    float match_age{99.0f};
+    menu::View menu;
+    bool status_card{};       // a mapping, test or recording is running
+    std::string hint;         // tip about the menu, empty for none
+    menu::Lesson::Tip lesson; // of the first drive, no lines when it does not run
+    std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
+};
+
+// Starting and stopping, in this order. When to call them differs: src/platform/<system>.
+void begin();                             // starts the log and loads the settings
+bool install(const memory::Image& image); // finds the game's functions and hooks them; the tick then runs
+void hand_back();                         // the next tick gives the car back to the game and is the last
+void without_menu(); // before install: nothing can draw the menu, so it must not open and take the buttons
+void save_pending();                      // writes what the menu changed a moment ago; not beside a running tick
+
+HudState hud_state();
+DebugState debug_state();
+Config config_copy();
+
+// Commands of the menu's developer pages. They run at the start of the next tick.
+void scan_start(ValueType type);
+void scan_filter(re::Filter filter, double a = 0.0, double b = 0.0);
+void scan_clear();
+void freeze(const FieldSpec& spec, double value);
+void unfreeze(const FieldSpec& spec);
+void assign_field(Field field, const FieldSpec& spec);
+void clear_field(Field field);
+void reload_config();
+// Auto-mapping: record while the player drives on the game's automatic box, then apply.
+void automap_start();
+void automap_stop();
+void automap_apply();
+// Diagnostics, written next to mt.ini: telemetry-<date>-<time>.csv (30 s of driving) and clutch-test.csv.
+void record_start();
+void engine_test_start();
+void rumble_test_start();
+void test_stop();
+
+} // namespace mod
