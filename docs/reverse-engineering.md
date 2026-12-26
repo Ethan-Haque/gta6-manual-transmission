@@ -369,6 +369,13 @@ The class numbers are those of GTA V as far as seen: 1 sedan, 2 SUV, 3 coupe, 6 
 20 commercial. 29 is new and was seen on ordinary cars (5000 to 6400 rpm). The gauge's Auto style uses them (`src/hud/look.hpp`),
 and guesses the age of ordinary cars from their number of gears.
 
+## Indicators
+
+A tap on D-pad left or right works them; holding the button opens a menu. `0x72108D977846C5D0` (vehicle, side; 1 left, 0 right) tells whether
+that indicator is switched on. It has no known name; ViceHook's list describes it from the game's code, and it has not been checked in the game
+yet. The log has every change (`Indicators: left on, right off.`). The hazard lights are a third light of their own, and no native that reads
+them is known.
+
 ## Menus
 
 No native for the pause menu is known in this build. While the pause menu is open the script update and

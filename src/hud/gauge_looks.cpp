@@ -83,6 +83,23 @@ void draw_handbrake(const Frame& f, ImVec2 c, ImU32 unlit = theme::kGrey) {
     text_centred(f, theme::fonts().label, c, mix(off, theme::kWhite, f.handbrake), "P");
 }
 
+// Green arrows, as far from the middle on both sides.
+void draw_indicators(const Frame& f, float x, float y, ImU32 unlit = theme::kGrey) {
+    constexpr ImU32 kGreen = IM_COL32(48, 208, 88, 255);
+    for (const float way : {-1.0f, 1.0f}) {
+        const float lit = way < 0.0f ? f.left : f.right;
+        const auto point = [&](float along, float up) { return at(f, way * (x + along), y + up); };
+        ImVec2 outline[]{point(8.0f, 0.0f), point(0.0f, -7.5f), point(0.0f, -3.2f), point(-7.0f, -3.2f),
+            point(-7.0f, 3.2f), point(0.0f, 3.2f), point(0.0f, 7.5f)};
+        if (way > 0.0f) std::reverse(outline, outline + 7); // mirrored they would run the other way round, which ImGui cannot fill
+        f.draw->AddPolyline(outline, 7, fade(unlit, 0.45f * (1.0f - lit)), ImDrawFlags_Closed, 1.3f * f.s);
+        if (lit <= 0.0f) continue;
+        const ImVec2 middle = point(0.0f, 0.0f);
+        f.draw->AddCircleFilled(middle, 11.5f * f.s, fade(kGreen, 0.16f * lit), 32);
+        f.draw->AddConcavePolyFilled(outline, 7, fade(kGreen, lit));
+    }
+}
+
 float number_step(float max_rpm) { return (max_rpm > 10000.0f ? 2000.0f : 1000.0f) / max_rpm; }
 
 struct Scale {
@@ -223,6 +240,7 @@ void modern(const Frame& f) {
     text_centred(f, fonts.speed, at(f, 0.0f, 51.0f), theme::kWhite, f.speed);
     draw_status(f, at(f, 0.0f, 75.0f), theme::kGrey);
     draw_handbrake(f, at(f, 0.0f, 97.0f));
+    draw_indicators(f, 46.0f, 80.0f);
 }
 
 // Sports cars: a big tachometer around the gear, which the needle circles.
@@ -244,6 +262,7 @@ void sport(const Frame& f) {
     text_centred(f, fonts.speed, at(f, 0.0f, 60.0f), theme::kWhite, f.speed);
     draw_status(f, at(f, 0.0f, 79.5f), theme::kGrey);
     draw_handbrake(f, at(f, 0.0f, 98.5f));
+    draw_indicators(f, 46.0f, 80.0f);
 }
 
 // Muscle cars: dark figures on a light face, a chrome ring and a thick needle.
@@ -260,6 +279,7 @@ void muscle(const Frame& f) {
     draw_ring(f, polar(f.c, (kRim - 2.0f) * f.s, angle(f.marker.at)), 1.0f);
     draw_below_hub(f, kFigures, kLabel);
     draw_handbrake(f, at(f, 0.0f, -40.0f), kFigures);
+    draw_indicators(f, 46.0f, 78.0f, kFigures);
     draw_clutch(f, 21.0f, kFigures);
     draw_needle(f, {IM_COL32(214, 40, 32, 255), -22.0f, 92.0f, 4.2f, 1.8f});
     draw_hub(f, 13.0f, IM_COL32(40, 40, 42, 255), IM_COL32(196, 198, 202, 255));
@@ -276,6 +296,7 @@ void classic(const Frame& f) {
     draw_way(f, kRim, 3.0f);
     draw_ring(f, polar(f.c, (kRim - 3.0f) * f.s, angle(f.marker.at)), 1.0f);
     draw_handbrake(f, at(f, 0.0f, -42.0f));
+    draw_indicators(f, 46.0f, 78.0f);
     draw_below_hub(f, theme::kCream, theme::kGrey);
     draw_clutch(f, 21.0f, theme::kCream);
     draw_needle(f, {theme::kNeedle, -20.0f, 93.0f, 3.2f, 0.9f});
@@ -321,6 +342,7 @@ void eighties(const Frame& f) {
     }
     draw_status(f, at(f, 0.0f, 90.0f), theme::kGrey);
     draw_handbrake(f, at(f, 83.0f, 83.0f));
+    draw_indicators(f, 85.0f, -86.0f);
     draw_clutch(f, 20.0f, kFigures);
     draw_needle(f, {IM_COL32(255, 112, 32, 255), -15.0f, 88.0f, 3.0f, 1.8f});
     draw_hub(f, 12.0f, IM_COL32(30, 30, 32, 255), IM_COL32(92, 93, 96, 255));
@@ -348,6 +370,7 @@ void nineties(const Frame& f) {
     text_centred(f, fonts.speed, at(f, 18.0f, 53.0f), fade(kTeal, 0.5f + 0.5f * f.power), f.speed);
     draw_status(f, at(f, 0.0f, 81.0f), theme::kGrey);
     draw_handbrake(f, at(f, 0.0f, 98.0f));
+    draw_indicators(f, 47.0f, 86.0f);
     draw_needle(f, {IM_COL32(255, 84, 44, 255), 8.0f, 78.0f, 3.0f, 1.3f});
     draw_hub(f, 16.0f, IM_COL32(12, 12, 13, 255), IM_COL32(58, 60, 64, 255));
     draw_clutch(f, 21.0f, kFigures);
@@ -374,6 +397,7 @@ void offroad(const Frame& f) {
     text_centred(f, fonts.speed, at(f, 0.0f, 37.0f), theme::kWhite, f.speed);
     draw_status(f, at(f, 0.0f, 70.0f), theme::kGrey);
     draw_handbrake(f, at(f, 0.0f, 92.0f));
+    draw_indicators(f, 46.0f, 80.0f);
 }
 
 // Trucks and tractors: hundreds of revs, with the range a diesel likes in green.
@@ -393,6 +417,7 @@ void truck(const Frame& f) {
     if (f.max_rpm >= 1000.0f) text_centred(f, fonts.label, at(f, 0.0f, -36.0f), fade(kFigures, 0.6f * f.power), "x100");
     draw_below_hub(f, kFigures, theme::kGrey);
     draw_handbrake(f, at(f, -44.0f, 79.0f));
+    draw_indicators(f, 66.0f, 66.0f);
     draw_clutch(f, 21.0f, kFigures);
     draw_needle(f, {theme::kWhite, -20.0f, 90.0f, 3.6f, 1.4f});
     draw_hub(f, 13.0f, IM_COL32(48, 56, 66, 255), IM_COL32(128, 138, 150, 255));
@@ -422,6 +447,7 @@ void bike(const Frame& f) {
     }
     text_centred(f, fonts.label, at(f, 17.0f, 65.0f), kInkOnDisplay, f.unit);
     draw_handbrake(f, at(f, 0.0f, 93.0f));
+    draw_indicators(f, 34.0f, 91.0f);
     draw_clutch(f, 17.0f, theme::kWhite);
     draw_needle(f, {IM_COL32(255, 74, 40, 255), -14.0f, 96.0f, 2.4f, 0.9f});
     draw_hub(f, 10.0f, IM_COL32(28, 28, 30, 255), IM_COL32(96, 98, 102, 255));
@@ -494,6 +520,7 @@ void race(const Frame& f) {
     text_centred(f, fonts.speed, at(f, 42.0f, 22.0f), theme::kWhite, f.speed, fonts.speed->FontSize * 1.2f);
     draw_status(f, at(f, 42.0f, 47.0f), theme::kGrey);
     draw_handbrake(f, at(f, 92.0f, 50.0f));
+    draw_indicators(f, 92.0f, -63.0f);
 
     // Clutch: a full line is engaged.
     f.draw->AddRectFilled(at(f, -kSide, 69.0f), at(f, kSide, 71.5f), fade(theme::kWhite, 0.10f), 1.2f * f.s);
@@ -519,6 +546,8 @@ void minimal(const Frame& f) {
     draw_gear(f, at(f, 0.0f, -8.0f), fade(f.live, f.power), 1.0f, true);
     text_centred(f, fonts.speed, at(f, 0.0f, 51.0f), theme::kWhite, f.speed, 0.0f, true);
     draw_status(f, at(f, 0.0f, 75.0f), theme::kWhite, true);
+    for (const float x : {-54.0f, 54.0f}) f.draw->AddCircleFilled(at(f, x, 80.0f), 13.0f * f.s, IM_COL32(0, 0, 0, 120), 32);
+    draw_indicators(f, 54.0f, 80.0f);
     if (f.lamp) f.draw->AddCircleFilled(at(f, 0.0f, 97.0f), 12.0f * f.s, IM_COL32(0, 0, 0, 120), 32);
     draw_handbrake(f, at(f, 0.0f, 97.0f));
 }

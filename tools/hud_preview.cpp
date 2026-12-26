@@ -133,6 +133,7 @@ std::vector<mod::HudState> hud_states() {
     list.push_back(hud(4, 0.68f, 31)); list.back().match_rpm = 0.7f; list.back().engagement = 0.5f;
     list.push_back(hud(5, 0.95f, 55)); list.back().shift_light = true;
     list.push_back(hud(1, 0.0f, 0)); list.back().stalled = true;
+    list.back().indicator_left = list.back().indicator_right = true;        // beside the widest text
     list.back().message = "STALLED  -  clutch in + start"; list.back().message_age = 0.5f;
     list.push_back(hud(0, 0.0f, 12)); list.back().drivetrain_mapped = false; list.back().max_rpm = -1;
     list.push_back(hud(-1, 0.4f, 2)); list.back().max_rpm = -1;             // maximum RPM unknown
@@ -144,8 +145,10 @@ std::vector<mod::HudState> hud_states() {
     list.push_back(hud(3, 0.5f, 27)); list.back().match = mod::Match::RevsLow; list.back().match_age = 0.1f;
     list.push_back(hud(3, 0.9f, 27)); list.back().match = mod::Match::RevsHigh; list.back().match_age = 0.1f;
     list.push_back(hud(0, 0.17f, 0)); list.back().handbrake = mod::HandbrakeLamp::On;
+    list.back().indicator_left = true;
     list.back().message = "Handbrake on"; list.back().message_age = 0.5f;
     list.push_back(hud(2, 0.5f, 14)); list.back().handbrake = mod::HandbrakeLamp::Off;
+    list.back().indicator_right = true;
     return list;
 }
 

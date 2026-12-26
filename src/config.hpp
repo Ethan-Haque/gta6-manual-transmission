@@ -96,6 +96,7 @@ struct NativeHashes {
     std::uint64_t player_dead = 0x98670C68D163C034;       // IS_PLAYER_DEAD(player index)
     std::uint64_t estimated_max_speed = 0x6EAD60F401AD0CBB; // GET_VEHICLE_ESTIMATED_MAX_SPEED(veh) m/s
     std::uint64_t vehicle_class = 0xB9A1D69F41F0839E;     // GET_VEHICLE_CLASS(veh) 0..29
+    std::uint64_t indicator_on = 0x72108D977846C5D0;      // (veh, side) -> bool: 1 left, 0 right; from ViceHook's list
     std::uint64_t entity_model = 0x6DEF2C9A2589560C;      // GET_ENTITY_MODEL(entity) -> u64
     // Named by VISE only; their arguments were read from the game's code.
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)

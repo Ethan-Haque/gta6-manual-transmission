@@ -420,6 +420,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "player_dead", n.player_dead);
     read_u64(doc, "natives", "estimated_max_speed", n.estimated_max_speed);
     read_u64(doc, "natives", "vehicle_class", n.vehicle_class);
+    read_u64(doc, "natives", "indicator_on", n.indicator_on);
     read_u64(doc, "natives", "entity_model", n.entity_model);
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
@@ -518,6 +519,7 @@ std::string game_sections(const Config& c) {
       << "player_dead = " << hex(n.player_dead) << "\n"
       << "estimated_max_speed = " << hex(n.estimated_max_speed) << "\n"
       << "vehicle_class = " << hex(n.vehicle_class) << "\n"
+      << "indicator_on = " << hex(n.indicator_on) << "\n"
       << "entity_model = " << hex(n.entity_model) << "\n"
       << "phone_active = " << hex(n.phone_active) << "\n"
       << "phone_task = " << hex(n.phone_task) << "\n"

@@ -104,6 +104,7 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK_EQ(back.natives.seat_ped_is_using, 0xDDD5FF1AB18934A8ull);
     CHECK_EQ(back.natives.estimated_max_speed, 0x6EAD60F401AD0CBBull);
     CHECK_EQ(back.natives.vehicle_class, 0xB9A1D69F41F0839Eull);
+    CHECK_EQ(back.natives.indicator_on, 0x72108D977846C5D0ull);
     CHECK(back.bindings.clutch == c.bindings.clutch);
     CHECK(back.enabled);
     CHECK(back.developer_tools);

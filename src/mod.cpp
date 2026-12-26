@@ -27,6 +27,7 @@
 #include "trans/pedals.hpp"
 #include "trans/rumble.hpp"
 #include "trans/slide.hpp"
+#include "input/dpad_hold.hpp"
 #include "input/input.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
@@ -97,6 +98,7 @@ std::string g_message;
 float g_message_age{99.0f};
 Match g_match{Match::None};
 float g_match_age{99.0f};
+input::DpadHold g_dpad;
 float g_money_shift_age{99.0f};
 std::vector<std::string> g_warnings;
 re::Automapper g_automap;
@@ -1062,14 +1064,27 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
     return tip;
 }
 
-// The game shows these for as long as it sees the button: left the car, up the people around, down the couple, right
+// The game shows these for as long as the button is held: left the car, up the people around, down the couple, right
 // the view. The phone has its buttons there the whole time it is out, and the D-pad only moves around in it.
 CornerMenu corner_menu() {
-    constexpr std::uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008;
+    using Dpad = input::DpadHold;
     if (g_phone) return CornerMenu::Phone;
-    const auto game = pad_hook::latest().passed;
-    return game & kUp ? CornerMenu::People : game & kDown ? CornerMenu::Couple : game & kRight ? CornerMenu::View
-        : game & kLeft ? CornerMenu::Car : CornerMenu::None;
+    const auto open = g_dpad.open();
+    return open & Dpad::kUp ? CornerMenu::People : open & Dpad::kDown ? CornerMenu::Couple : open & Dpad::kRight ? CornerMenu::View
+        : open & Dpad::kLeft ? CornerMenu::Car : CornerMenu::None;
+}
+
+// Asked of the game, as it may also switch them off by itself.
+void read_indicators(HudState& hud) {
+    const auto native = g_config.natives.indicator_on;
+    if (!hud.visible || !natives::available(native)) return;
+    hud.indicator_left = invoke<bool>(native, g_vehicle, true);
+    hud.indicator_right = invoke<bool>(native, g_vehicle, false);
+    static bool left = false, right = false;
+    if (left == hud.indicator_left && right == hud.indicator_right) return;
+    left = hud.indicator_left;
+    right = hud.indicator_right;
+    mtlog::writef("Indicators: left %s, right %s.", left ? "on" : "off", right ? "on" : "off");
 }
 
 // What the test driver works with. Its presses go through the controller hook and reach the gearbox like the player's.
@@ -1183,6 +1198,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
     hud.corner = corner_menu();
+    read_indicators(hud);
     hud.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
     hud.message = g_message;
     hud.message_age = g_message_age;
@@ -1245,6 +1261,7 @@ void tick() {
     const float dt = tick_seconds();
     g_message_age += dt;
     g_match_age += dt;
+    g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back

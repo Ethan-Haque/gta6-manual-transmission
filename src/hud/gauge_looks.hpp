@@ -36,6 +36,7 @@ struct Frame {
     float stalled{};     // 0..1
     bool lamp{};         // the handbrake is known
     float handbrake{};   // 0..1
+    float left{}, right{}; // how bright the indicators are, 0..1
 };
 
 void draw_look(GaugeLook look, const Frame& frame);

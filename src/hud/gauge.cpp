@@ -19,6 +19,8 @@ constexpr float kNoticeSeconds = 2.0f, kNoticeRise = 0.1f;
 constexpr float kIdle = 0.45f;       // how bright the gauge of a dead engine is
 constexpr float kWarmUp = 0.05f;     // of the engine's range before the shift point
 constexpr float kPulse = 3.0f;       // per second, at the shift point
+constexpr float kBlink = 1.6f;       // flashes of an indicator per second, about as many as a real one
+constexpr float kBlinkTurn = 0.06f;  // a bulb needs a moment
 constexpr float kUnknown = 1.0f;     // seconds to wait for a new vehicle's engine
 
 // The game's D-pad menus and the phone's buttons, measured from the bottom right corner, for a screen 1080 high.
@@ -101,6 +103,14 @@ void update_match(const mod::HudState& hud, Animation& a, float dt) {
     a.light = std::min(light, a.light + dt / kMatchRise);
 }
 
+void update_indicators(const mod::HudState& hud, Animation& a, bool fresh, float dt) {
+    // Starts lit, so that a press shows at once.
+    a.blink = !fresh && (hud.indicator_left || hud.indicator_right) ? std::fmod(a.blink + dt * kBlink, 1.0f) : 0.0f;
+    const bool lit = a.blink < 0.5f;
+    a.left = motion::ramp(fresh ? 0.0f : a.left, lit && hud.indicator_left, kBlinkTurn, dt);
+    a.right = motion::ramp(fresh ? 0.0f : a.right, lit && hud.indicator_right, kBlinkTurn, dt);
+}
+
 } // namespace
 
 Place place(const Config& config, float aside) {
@@ -151,6 +161,7 @@ void update(const mod::HudState& current, const Config& config, Animation& a, fl
         if (current.shift_light || a.pulse > 0.0f) a.pulse += dt * kPulse;
         if (a.pulse >= 1.0f) a.pulse = current.shift_light ? std::fmod(a.pulse, 1.0f) : 0.0f;
         update_match(current, a, dt);
+        update_indicators(current, a, fresh, dt);
         a.last = current;
     }
     // Gone at once when a menu opens, back a little slower.
@@ -190,6 +201,8 @@ bool paint(const Config& config, const Animation& a) {
     f.stalled = a.stalled;
     f.lamp = hud.handbrake != mod::HandbrakeLamp::None;
     f.handbrake = a.handbrake;
+    f.left = a.left;
+    f.right = a.right;
 
     const auto part = [&](float alpha, const auto& draw_it) {
         const int first = draw->VtxBuffer.Size;

@@ -19,6 +19,8 @@ struct Animation {
     float pulse{};         // 0..1, through one beat at the shift point
     float power{1.0f};     // brightness, lower with a dead engine
     float stalled{}, handbrake{};          // 0..1
+    float left{}, right{};                 // the indicators, 0..1
+    float blink{};                         // 0..1, through one flash of them
     float light{};                         // after a shift: how well the revs matched
     ImU32 match_color{};
     int gear_before{};                     // leaves while the new one comes in
