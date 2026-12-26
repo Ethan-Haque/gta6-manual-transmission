@@ -124,6 +124,24 @@ def game_window():
     return max(found)[1:]
 
 
+def picture_window():
+    """(window, process id) of what the game draws in: a runner may lay a larger, still window behind it for the black bars."""
+    backdrop, pid = game_window()
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def look(window, _):
+        owner, name = wintypes.DWORD(), ctypes.create_unicode_buffer(64)
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        user32.GetClassNameW(wintypes.HWND(window), name, 64)
+        if owner.value == pid and name.value == "sgaWindowClass" and user32.IsWindowVisible(window):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(look, 0)
+    return (found[0] if found else backdrop), pid
+
+
 def bring_to_front():
     window, _ = game_window()
     if user32.GetForegroundWindow() == window:

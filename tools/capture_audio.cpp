@@ -1,6 +1,6 @@
 // Records the sound of one program, and nothing else that plays, to a WAV file (16 bit stereo, 48 kHz).
 //   capture_audio <process id> <file.wav> <seconds>
-// Prints the time of the first sample in seconds since 1970, to line it up with a film.
+// A line with q ends it early. Prints the time of the first sample in seconds since 1970, to line it up with a film.
 #include <Windows.h>
 #include <audioclient.h>
 #include <audioclientactivationparams.h>
@@ -8,10 +8,13 @@
 #include <wrl/client.h>
 #include <wrl/implements.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <thread>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -19,6 +22,7 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr DWORD kRate = 48000, kFrame = 4;
+std::atomic<bool> g_stop{false};
 
 class Activated : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
                       Microsoft::WRL::FtmBase, IActivateAudioInterfaceCompletionHandler> {
@@ -107,8 +111,12 @@ int wmain(int argc, wchar_t** argv) {
     const double began = counter_seconds();
     std::printf("%.6f\n", began + offset);
     std::fflush(stdout);
+    std::thread([] {
+        for (int c; (c = std::getchar()) != EOF;)
+            if (c == 'q') { g_stop = true; return; }
+    }).detach();
     std::size_t end = 0;
-    while (counter_seconds() - began < seconds + 0.2) {
+    while (!g_stop && counter_seconds() - began < seconds + 0.2) {
         WaitForSingleObject(ready, 100);
         UINT32 waiting = 0;
         while (SUCCEEDED(capture->GetNextPacketSize(&waiting)) && waiting) {
@@ -129,9 +137,12 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
     client->Stop();
+    const auto recorded = static_cast<std::size_t>((counter_seconds() - began) * kRate) * kFrame;
+    if (recorded < sound.size()) sound.resize(recorded);
     if (!write_wav(argv[2], sound)) {
         std::fprintf(stderr, "Could not write the file.\n");
         return 1;
     }
-    return 0;
+    std::fflush(nullptr);
+    std::_Exit(0); // the thread may still wait for a line
 }
