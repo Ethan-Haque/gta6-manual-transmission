@@ -160,7 +160,7 @@ template<typename F> F detour(const char* name, F) { return reinterpret_cast<F>(
 // ---------- the host ----------
 
 bool g_keys[256]{};
-bool g_in_car = true, g_crash = false;
+bool g_in_car = true, g_crash = false, g_passenger = false;
 std::map<std::uint64_t, int> g_native_calls;
 
 void host_log(std::uintptr_t, pengvin_log_level_t, pengvin_utf8_t m) {
@@ -212,7 +212,8 @@ bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, st
     if (hash == kNatives.player_ped) out[0] = out[1] = 1;
     else if (hash == kNatives.entity_exists) out[0] = count == 2 && args[0] == args[1] && args[0] != 0;
     else if (hash == kNatives.vehicle_ped_is_in) out[0] = out[1] = g_in_car ? 2 : 0;
-    else if (hash == kNatives.ped_in_vehicle_seat) out[0] = out[1] = static_cast<std::int32_t>(args[2]) == -1 ? 1 : 0;
+    else if (hash == kNatives.ped_in_vehicle_seat) out[0] = out[1] = static_cast<std::int32_t>(args[2]) != -1 ? 0 : g_passenger ? 3 : 1;
+    else if (hash == kNatives.seat_ped_is_using) out[0] = g_passenger ? 1 : static_cast<std::uint32_t>(-1);
     else if (hash == kNatives.entity_speed && g_crash) *reinterpret_cast<volatile int*>(8) = 1;
     std::memcpy(results, out, cap * 8);
     return true;
@@ -478,6 +479,40 @@ void drive(const char* library) {
     g_callbacks.shutdown(0);
 }
 
+// In the back of a taxi: nobody has left its driver's seat before, and it is not the player who sits there.
+void passenger(const char* library) {
+    g_passenger = true;
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    pengvin_pad_t pad{};
+    pad.buttons = PENGVIN_PAD_B;
+    pad.left_trigger = 0.8f;
+    pad.right_trigger = 0.6f;
+    for (int i = 0; i < 5; ++i) {
+        const auto got = frame(pad);
+        CHECK(got.buttons == pad.buttons && got.left_trigger == pad.left_trigger && got.right_trigger == pad.right_trigger);
+    }
+    frames(60);
+    CHECK(held_gear() == -99); // the game's own
+    CHECK(physics(0.4f, 0.0f).throttle == 0.4f);
+
+    g_passenger = false; // over to the wheel
+    frames(20);
+    pad = {};
+    pad.buttons = PENGVIN_PAD_B;
+    frames(5, pad);
+    frames(60);
+    CHECK(held_gear() == 2);
+
+    g_passenger = true; // and back
+    frames(60);
+    CHECK(frame(pad).buttons == pad.buttons);
+    CHECK(held_gear() == -99);
+    CHECK(mod_log().find("the car is theirs") != std::string::npos);
+    g_callbacks.shutdown(0);
+}
+
 void keyboard(const char* library) {
     settings(4, kAutoClutch);
     CHECK(start(library));
@@ -576,6 +611,7 @@ int main(int argc, char** argv) {
     else if (name == "arguments") arguments(argv[1]);
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
+    else if (name == "passenger") passenger(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
     else return 2;

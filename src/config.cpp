@@ -395,6 +395,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "player_ped", n.player_ped);
     read_u64(doc, "natives", "vehicle_ped_is_in", n.vehicle_ped_is_in);
     read_u64(doc, "natives", "ped_in_vehicle_seat", n.ped_in_vehicle_seat);
+    read_u64(doc, "natives", "last_ped_in_vehicle_seat", n.last_ped_in_vehicle_seat);
+    read_u64(doc, "natives", "seat_ped_is_using", n.seat_ped_is_using);
     read_u64(doc, "natives", "entity_exists", n.entity_exists);
     read_u64(doc, "natives", "entity_speed", n.entity_speed);
     read_u64(doc, "natives", "set_engine_on", n.set_engine_on);
@@ -489,6 +491,8 @@ std::string game_sections(const Config& c) {
       << "player_ped = " << hex(n.player_ped) << "\n"
       << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
       << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
+      << "last_ped_in_vehicle_seat = " << hex(n.last_ped_in_vehicle_seat) << "\n"
+      << "seat_ped_is_using = " << hex(n.seat_ped_is_using) << "\n"
       << "entity_exists = " << hex(n.entity_exists) << "\n"
       << "entity_speed = " << hex(n.entity_speed) << "\n"
       << "set_engine_on = " << hex(n.set_engine_on) << "\n"

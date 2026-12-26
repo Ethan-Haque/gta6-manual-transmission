@@ -12,6 +12,7 @@
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
+#include "trans/at_wheel.hpp"
 #include "trans/car_feel.hpp"
 #include "trans/limited.hpp"
 #include "trans/parking.hpp"
@@ -255,12 +256,8 @@ bool handbrake_works() { return !limited() && !g_engine_dead && physics_hook::dr
 // The game's starter may turn the engine as well as ours.
 bool engine_starting() { return g_starter.cranking() || g_engine_watch.starting(); }
 
-// GET_PED_IN_VEHICLE_SEAT names who left the seat last, also while somebody else drives: nobody in a car that spawned with
-// its driver or empty, and the victim in a stolen one (logged).
-bool sits_in(Guid ped, Guid vehicle) {
-    const auto& n = g_config.natives;
-    return ped.valid() && invoke<bool>(n.entity_exists, ped) && invoke<Guid>(n.vehicle_ped_is_in, ped, false) == vehicle;
-}
+// Nobody if the driver's seat is empty.
+Guid driver_of(Guid vehicle) { return invoke<Guid>(g_config.natives.ped_in_vehicle_seat, vehicle, std::int32_t{-1}); }
 
 void park_left(const char* why) {
     set_game_handbrake(g_left.car, true);
@@ -301,9 +298,8 @@ void watch_parked(float dt, Guid ped) {
             g_brakes.forget(car.id);
             continue;
         }
-        // The seat can name the player, who has just left it, or the one the car was stolen from.
-        const auto who = invoke<Guid>(n.ped_in_vehicle_seat, car.id, std::int32_t{-1});
-        if (who == ped || !sits_in(who, car.id)) continue;
+        const auto who = driver_of(car.id);
+        if (!who.valid() || who == ped) continue;
         mtlog::write("Somebody is in a car that was left: its handbrake is theirs.");
         if (car.on) set_game_handbrake(car.id, false);
         g_brakes.forget(car.id);
@@ -389,6 +385,21 @@ void release_vehicle() {
         set_engine(g_vehicle, false, true, false);
     }
     g_engine_held_off = false;
+}
+
+// Somebody else has taken the wheel, the player is still in the car. It must not be stopped and parked once they get out.
+void hand_over() {
+    stop_tests("somebody else drives");
+    g_starter.stop();
+    restore_power();
+    wake_vehicle();
+    release_handbrake();
+    g_brake.release();
+    if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
+    g_engine_held_off = g_engine_dead = false;
+    g_drove = g_seated = false;
+    g_gearbox.reset(true);
+    mtlog::write("Somebody else has taken the wheel: the car is theirs.");
 }
 
 float tick_seconds() {
@@ -1245,21 +1256,24 @@ void tick() {
     if (g_phone) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
     if (g_phone) frame.driver.select = trans::kNoGear;
     if (g_phone) frame.handbrake = false;
-    // The seat does not tell who drives now, see sits_in(): the player does, unless the one it names is still in the car.
     // (Only whole GUIDs are compared: the low half is shared by every entity.)
     static bool was_driver = false;
     bool is_driver = false;
-    Guid last_driver{};
+    Guid driver{}, last_driver{}; // the last one is who left the seat last: nobody in a car that spawned with its driver
+    int own_seat = -1;
     if (vehicle.valid()) {
-        last_driver = invoke<Guid>(n.ped_in_vehicle_seat, vehicle, std::int32_t{-1});
-        is_driver = last_driver == ped || !sits_in(last_driver, vehicle);
+        driver = driver_of(vehicle);
+        last_driver = invoke<Guid>(n.last_ped_in_vehicle_seat, vehicle, std::int32_t{-1});
+        if (natives::available(n.seat_ped_is_using)) own_seat = invoke<std::int32_t>(n.seat_ped_is_using, ped);
+        is_driver = trans::at_wheel(driver, ped, Guid{}, own_seat);
     }
 
     const bool entered = !(vehicle == g_vehicle);
     if (entered) {
         if (vehicle.valid()) {
-            mtlog::writef("Entered vehicle %016llX:%016llX. Player %016llX:%016llX, last driver %016llX:%016llX -> driver: %s",
-                vehicle.high, vehicle.low, ped.high, ped.low, last_driver.high, last_driver.low, is_driver ? "yes" : "no");
+            mtlog::writef("Entered vehicle %016llX:%016llX. Player %016llX:%016llX in seat %d, at the wheel %016llX:%016llX, before %016llX:%016llX -> driver: %s",
+                vehicle.high, vehicle.low, ped.high, ped.low, own_seat, driver.high, driver.low, last_driver.high, last_driver.low,
+                is_driver ? "yes" : "no");
         }
         release_vehicle();
         g_vehicle = vehicle;
@@ -1286,8 +1300,10 @@ void tick() {
             notify("Auto-map stopped: vehicle changed");
         }
     }
-    if (!entered && vehicle.valid() && is_driver != was_driver) mtlog::writef("Driver: %s.", is_driver ? "yes" : "no");
+    if (!entered && vehicle.valid() && is_driver != was_driver)
+        mtlog::writef("Driver: %s. At the wheel %016llX:%016llX, player in seat %d.", is_driver ? "yes" : "no", driver.high, driver.low, own_seat);
     was_driver = is_driver;
+    if (g_seated && driver.valid() && !(driver == ped)) hand_over();
     if (is_driver && last_driver.valid() && !(last_driver == ped) && !g_taken) {
         g_taken = true;
         mtlog::write("Somebody else drove this car before.");

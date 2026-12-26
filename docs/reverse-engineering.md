@@ -267,10 +267,13 @@ that once, as the game does itself in places.
 
 In 1.0.2.1 auto-map found these in 80 s (gear score 0.80, 38 changes, top gear 6 seen).
 Gear and next gear are 4 bytes apart, so they may really be i32 fields; u8 writes to their
-low byte work the same. `GET_PED_IN_VEHICLE_SEAT` seems to return
-who left the seat last, not who sits in it: nobody while the player drives a fresh car, the player after getting out once, and
-the victim in a stolen car. So the mod takes the player for the driver unless the ped it names is still in that car
-(`GET_VEHICLE_PED_IS_IN`).
+low byte work the same.
+
+`0x011502588BA7C4E6` is `GET_LAST_PED_IN_VEHICLE_SEAT`, though some lists call it `GET_PED_IN_VEHICLE_SEAT`: it names who left the seat last,
+nobody in a car that spawned with its driver, the victim in a stolen one. The mod once took it for the driver, and let the player drive a taxi from
+the back seat. Who sits there now is `0x8F49AC9944BF22DD` (vehicle, seat; -1 is the driver's). `0xE5D157829F6B52FE` names the vehicle also while
+the player climbs in or out, when the seat is empty; `src/trans/at_wheel.hpp` decides then by the seat the player uses
+(`GET_SEAT_PED_IS_USING`, `0xDDD5FF1AB18934A8`). The names are from VISE's list.
 
 ## Controller
 

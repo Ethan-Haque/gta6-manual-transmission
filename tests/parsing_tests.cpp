@@ -99,6 +99,9 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(!back.drivetrain.clutch.has_value());
     CHECK_EQ(back.game.vehicle_resolver_rva, 0x1234u);
     CHECK_EQ(back.natives.set_engine_on, 0x3465D18749B305EBull);
+    CHECK_EQ(back.natives.ped_in_vehicle_seat, 0x8F49AC9944BF22DDull);
+    CHECK_EQ(back.natives.last_ped_in_vehicle_seat, 0x011502588BA7C4E6ull);
+    CHECK_EQ(back.natives.seat_ped_is_using, 0xDDD5FF1AB18934A8ull);
     CHECK_EQ(back.natives.estimated_max_speed, 0x6EAD60F401AD0CBBull);
     CHECK_EQ(back.natives.vehicle_class, 0xB9A1D69F41F0839Eull);
     CHECK(back.bindings.clutch == c.bindings.clutch);

@@ -74,8 +74,10 @@ struct GameAddresses {
 
 struct NativeHashes {
     std::uint64_t player_ped = 0x2DFE46C8D8A0DAA1;        // invoke<Ped>(hash, 0)
-    std::uint64_t vehicle_ped_is_in = 0xE5D157829F6B52FE; // GET_VEHICLE_PED_IS_IN(ped, false)
-    std::uint64_t ped_in_vehicle_seat = 0x011502588BA7C4E6; // GET_PED_IN_VEHICLE_SEAT(veh, -1)
+    std::uint64_t vehicle_ped_is_in = 0xE5D157829F6B52FE; // GET_VEHICLE_PED_IS_USING(ped, false): also while climbing in or out
+    std::uint64_t ped_in_vehicle_seat = 0x8F49AC9944BF22DD; // GET_PED_IN_VEHICLE_SEAT(veh, seat), -1 the driver's
+    std::uint64_t last_ped_in_vehicle_seat = 0x011502588BA7C4E6; // GET_LAST_PED_IN_VEHICLE_SEAT(veh, seat): who left it last
+    std::uint64_t seat_ped_is_using = 0xDDD5FF1AB18934A8; // GET_SEAT_PED_IS_USING(ped) -> i32
     std::uint64_t entity_exists = 0xD1F0E9882BD42914;
     std::uint64_t entity_speed = 0x5ACC207E04945AEF;      // GET_ENTITY_SPEED(entity) m/s
     std::uint64_t set_engine_on = 0x3465D18749B305EB;     // SET_VEHICLE_ENGINE_ON(veh, on, instantly, disableAutoStart)

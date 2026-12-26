@@ -134,6 +134,7 @@ src/trans/downshift.hpp    engine and clutch after a downshift, rev matching
 src/trans/tyres.hpp        how much of the clutch's torque the tyres take
 src/trans/slide.hpp        engine off the gas in a drift
 src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
+src/trans/at_wheel.hpp     whether the player or somebody else drives
 src/trans/parking.hpp      keeps a standing car still
 src/trans/limited.hpp      gears of vehicles whose engine is not known
 src/trans/car_feel.hpp     bigger engines are heavier

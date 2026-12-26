@@ -120,6 +120,7 @@ add_executable(mt_tests
     tests/starter_tests.cpp
     tests/parking_tests.cpp
     tests/handbrake_tests.cpp
+    tests/at_wheel_tests.cpp
     tests/placement_tests.cpp
     tests/engine_sound_tests.cpp
     tests/free_rev_tests.cpp
