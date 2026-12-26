@@ -127,6 +127,8 @@ struct Peek {
 };
 Peek peek(std::uintptr_t component) noexcept;
 Engine engine() noexcept;
+// The simulation of the car under control, 0 until its engine was stepped. For the test driver's dump.
+std::uintptr_t simulation() noexcept;
 [[nodiscard]] bool drive_input_installed() noexcept;
 
 } // namespace physics_hook

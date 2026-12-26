@@ -87,7 +87,7 @@ set(MT_SHARED_SOURCES
 # Drives the car by script and makes cars to test (docs/development.md). Not for players: the releases are built without.
 option(MT_TEST_DRIVER "Put the test driver into the mod" ON)
 if(MT_TEST_DRIVER)
-    list(APPEND MT_SHARED_SOURCES src/dev/session.cpp src/game/spawn.cpp)
+    list(APPEND MT_SHARED_SOURCES src/dev/session.cpp src/dev/memory_dump.cpp src/game/spawn.cpp)
 endif()
 
 set_source_files_properties(src/mod.cpp PROPERTIES COMPILE_DEFINITIONS "MT_VERSION=\"${PROJECT_VERSION}\"")
@@ -121,6 +121,7 @@ add_executable(mt_tests
     tests/car_feel_tests.cpp
     tests/character_tests.cpp
     tests/gear_set_tests.cpp
+    tests/redline_tests.cpp
     tests/starter_tests.cpp
     tests/parking_tests.cpp
     tests/handbrake_tests.cpp

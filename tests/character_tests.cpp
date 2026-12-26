@@ -19,6 +19,7 @@ TEST(the_catalogue_is_sorted_and_every_car_can_be_found) {
         if (i > 0) CHECK(list[i - 1].model < list[i].model); // also: none twice
         CHECK(find_car(list[i].model) == &list[i]);
         CHECK(list[i].kind != Kind::Electric);
+        CHECK(list[i].redline == 0 || (list[i].redline >= 3000 && list[i].redline <= 12000 && list[i].redline % 100 == 0));
         CHECK(list[i].gears == 0 || real_steps(list[i].kind, list[i].gears));
     }
     CHECK(!find_car(0));

@@ -261,6 +261,7 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
                 state->right_trigger = used.right;
                 state->left_x = used.stick;
                 state->left_y = 0.0f;
+                if (used.look != 0.0f) state->right_y = used.look;
             }
         }
         const auto pressed = input::to_xinput(state->buttons);

@@ -125,6 +125,10 @@ The mod knows about 185 of the game's cars and what they are modelled on; the ot
   goes in anyway.
 - **Real Gear Ratios** (`real_gears` in `[engine]`) gives cars the gears of a real manual gearbox, where the game often has seven or eight of an automatic. Top
   gear stays as long as the game's, and first stays near it.
+- **The redline** of the gauge and the shift light is that of the dial in the car's cabin, where the mod knows it: 5500 rpm in the '85 Futo, whose engine
+  reaches 7100. Where the dial turns red only beyond what the engine can reach, it is 99 % of that. The gears of such a car sit so that an upshift
+  at the redline stays in the engine's strong half. Elsewhere the redline is 90 % of what the engine can turn. Another `shift_light_rpm` in
+  `[gearbox]` counts for the gauge and light of all cars.
 - **Cars Feel Different** (`per_car_engine`) turns the rest off, so that all cars rev, grab and shift alike. Trucks need it on: with the flywheel of a car they
   stall easily. The sliders still count: each car does what they say in its own way.
 - Electric cars have one gear and are left as they are.

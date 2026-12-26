@@ -22,7 +22,7 @@ struct GearboxConfig {
     float reverse_max_speed = 4.5f;      // m/s; reverse is refused above this
     float top_speed = 55.0f;             // m/s; starting estimate, raised as faster speeds are seen
     float idle_rpm = 0.2f;
-    float shift_light_rpm = 0.9f;
+    float shift_light_rpm = 0.9f;        // in cars whose own redline is not known; another value counts in all, see redline.hpp
     float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
     bool clutchless_shifts = false;      // without the pedal a gear goes in once the revs match it
     bool lever_grind = false;            // the clutch let out before the lever is home: the gear does not go in
@@ -49,6 +49,7 @@ struct VehicleSnapshot {
     bool engine_died{};      // and it has
     bool no_engine{};      // nothing is known of the engine, see limited.hpp: it cannot stall
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
+    float redline{};       // 0..1: where the shift light of this car comes on, 0: at shift_light_rpm
     float lever_time{};    // seconds this car's lever takes from one gear to the next
 };
 

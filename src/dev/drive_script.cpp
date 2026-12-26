@@ -118,6 +118,7 @@ bool parse_action(std::string_view text, Step& step) {
     else if (what == "handbrake" && (value == "on" || value == "off")) step.handbrake = value == "on";
     else if (what == "steer" && value == "auto") step.steer_auto = true;
     else if (what == "steer") { step.steer = number(value, -1.0f, 1.0f); return step.steer.has_value(); }
+    else if (what == "look") { step.look = number(value, -1.0f, 1.0f); return step.look.has_value(); }
     else if (what == "brake") { step.brake = number(value, 0.0f, 1.0f); return step.brake.has_value(); }
     else if (what == "gear") { step.gear = gear(value); return step.gear.has_value(); }
     else if (what == "speed" && value == "path") step.gas = Gas::PathSpeed;

@@ -24,6 +24,7 @@ struct CarState {
 struct Controls {
     float gas{}, brake{};
     float steer{};          // -1 left .. 1 right
+    float look{};           // -1 down .. 1 up
     bool clutch{}, handbrake{};
     bool up{}, down{}, start{}; // held for a moment, as a finger does
 };

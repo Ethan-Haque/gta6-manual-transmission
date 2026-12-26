@@ -12,6 +12,7 @@ struct PadValues {
     std::uint32_t buttons{}; // GameInputGamepadButtons
     float left{}, right{};   // triggers
     float stick{};           // left one, sideways
+    float look{};            // right one, up and down; 0 leaves the real one alone
 };
 
 class VirtualPad {
@@ -23,6 +24,7 @@ public:
         left_.store(pad.left, std::memory_order_relaxed);
         right_.store(pad.right, std::memory_order_relaxed);
         stick_.store(pad.stick, std::memory_order_relaxed);
+        look_.store(pad.look, std::memory_order_relaxed);
         set_at_.store(now, std::memory_order_relaxed);
         if (!active_.exchange(true, std::memory_order_acq_rel)) touched_.store(false, std::memory_order_relaxed);
     }
@@ -40,14 +42,15 @@ public:
         const auto at = set_at_.load(std::memory_order_relaxed);
         if (now > at && now - at > kStaleMs) pad = {}; // the tick stands still: let go
         else pad = {buttons_.load(std::memory_order_relaxed), left_.load(std::memory_order_relaxed),
-            right_.load(std::memory_order_relaxed), stick_.load(std::memory_order_relaxed)};
+            right_.load(std::memory_order_relaxed), stick_.load(std::memory_order_relaxed),
+            look_.load(std::memory_order_relaxed)};
         return true;
     }
 
 private:
     std::atomic<bool> active_{}, touched_{};
     std::atomic<std::uint32_t> buttons_{};
-    std::atomic<float> left_{}, right_{}, stick_{};
+    std::atomic<float> left_{}, right_{}, stick_{}, look_{};
     std::atomic<std::uint64_t> set_at_{};
 };
 

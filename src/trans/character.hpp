@@ -47,6 +47,7 @@ struct CarCharacter {
     Kind kind{Kind::Economy};
     int gears{};  // 0: the game's own box
     bool known{}; // the model is in the catalogue
+    float redline{}; // rpm, 0 when it is not known
 };
 
 CarCharacter character_of(const CarFacts& facts);

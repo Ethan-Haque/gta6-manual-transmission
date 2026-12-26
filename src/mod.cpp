@@ -18,6 +18,7 @@
 #include "trans/gear_set.hpp"
 #include "trans/limited.hpp"
 #include "trans/parking.hpp"
+#include "trans/redline.hpp"
 #include "trans/handbrake.hpp"
 #include "trans/starter.hpp"
 #include "trans/clutch.hpp"
@@ -122,6 +123,7 @@ trans::CarFacts g_facts;
 trans::CarCharacter g_character;
 bool g_character_told{};    // in the log, for this car
 trans::GearSet g_gears;     // the real box in place of the game's, if any
+float g_redline{};          // of this car's own dial, as a share of its engine's range; 0 when it is not known
 int g_game_gears{};         // forward gears of the game's own box, 0 while unknown
 trans::Starter g_starter;
 trans::EngineWatch g_engine_watch;
@@ -888,8 +890,9 @@ void know_car(const physics_hook::Engine& engine) {
     g_facts.no_reverse = engine.reverse_index < 0;
     if (!g_character_told) g_character = trans::character_of(g_facts); // not again: its numbers change a little while it drives
     g_feel = g_config.per_car_engine ? trans::car_feel(g_character.kind, g_facts.peak_torque, g_facts.max_rpm) : trans::CarFeel{};
+    g_redline = trans::redline_share(g_character.redline, engine.max_rpm);
     g_gears = g_config.real_gears && g_config.hold_gear
-        ? trans::fit_gears(g_character.kind, g_character.gears, engine.game_first, engine.game_top) : trans::GearSet{};
+        ? trans::fit_gears(g_character.kind, g_character.gears, engine.game_first, engine.game_top, g_redline) : trans::GearSet{};
     if (g_gears.count > 0) g_last_forward_gear = std::min(g_last_forward_gear, g_gears.count);
     if (g_character_told) return;
     g_character_told = true;
@@ -903,6 +906,7 @@ void know_car(const physics_hook::Engine& engine) {
     }
     mtlog::writef("Its box: %d gears, %.2f to %.2f, in the game;%s.", engine.game_gears, engine.game_first, engine.game_top,
         g_gears.count > 0 ? gears.c_str() : " kept");
+    if (g_redline > 0.0f) mtlog::writef("Its redline: %.0f of %.0f rpm.", g_character.redline, engine.max_rpm);
 }
 
 std::string test_status() {
@@ -1069,7 +1073,7 @@ CornerMenu corner_menu() {
 }
 
 // What the test driver works with. Its presses go through the controller hook and reach the gearbox like the player's.
-void run_driver(float dt, float speed, bool in_world) {
+void run_driver(float dt, float speed, bool in_world, bool paused = false) {
     dev::Scene scene;
     scene.ped = invoke<Guid>(g_config.natives.player_ped, std::int32_t{0});
     scene.vehicle = g_vehicle;
@@ -1077,6 +1081,7 @@ void run_driver(float dt, float speed, bool in_world) {
     const auto engine = physics_hook::engine();
     scene.driving = g_manual_enabled && g_vehicle_object && g_drove && !limited() && !g_handed && !g_automap.active() && !g_probe_running;
     scene.in_world = in_world;
+    scene.paused = paused;
     scene.menu_open = g_menu.is_open();
     scene.phone = g_phone;
     scene.engine_runs = !g_gearbox.stalled() && engine.live && engine.rpm > 0.7f * engine.idle_rpm;
@@ -1178,6 +1183,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
     hud.corner = corner_menu();
+    hud.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
     hud.message = g_message;
     hud.message_age = g_message_age;
     hud.match = g_match;
@@ -1277,6 +1283,9 @@ void tick() {
     }
     if (paused) {
         g_driver.stop("the game is paused");
+        // Beside a sleeping electric car nothing is simulated, which looks like a pause: moving the car or making another ends it. Nothing is driven meanwhile.
+        if (g_config.developer_tools) run_driver(dt, 0.0f, false, !invoke<bool>(g_config.natives.screen_faded_out) &&
+            !invoke<bool>(g_config.natives.player_dead, std::int32_t{0}));
         g_rumble_time = -1.0f;
         update_rumble(nullptr, dt);
         g_message_age -= dt;
@@ -1351,6 +1360,7 @@ void tick() {
         g_character = {};
         g_character_told = false;
         g_gears = {};
+        g_redline = 0.0f;
         g_game_gears = 0;
         if (g_automap.active()) {
             g_automap.stop();
@@ -1411,6 +1421,7 @@ void tick() {
         const auto engine = physics_hook::engine();
         know_car(engine);
         state.lever_time = g_feel.lever;
+        state.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
         if (engine.live && engine.max_rpm > 0.0f) {
             state.game_rpm = engine.rpm / engine.max_rpm;
             if (g_gears.count > 0) state.game_top_gear = g_gears.count;
@@ -1482,7 +1493,7 @@ void tick() {
         // The real engine speed holds with the clutch open too: no need to estimate it.
         if (engine.live && out->engine_on) {
             out->rpm = std::clamp(state.game_rpm, 0.0f, 1.0f);
-            out->shift_light = out->gear > 0 && out->rpm >= g_config.gearbox.shift_light_rpm;
+            out->shift_light = out->gear > 0 && out->rpm >= state.redline;
         }
         g_last_engagement = out->engagement;
         g_pending = out->pending;

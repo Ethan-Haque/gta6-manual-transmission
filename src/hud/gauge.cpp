@@ -143,7 +143,7 @@ void update(const mod::HudState& current, const Config& config, Animation& a, fl
         a.power = motion::approach(a.power, idle ? kIdle : 1.0f, 14.0f, dt);
         a.stalled = motion::ramp(a.stalled, current.stalled, kStatusTurn, dt);
         a.handbrake = motion::ramp(a.handbrake, braked, kStatusTurn, dt);
-        const float shift_at = std::clamp(config.gearbox.shift_light_rpm, 0.0f, 1.0f);
+        const float shift_at = std::clamp(current.redline, 0.0f, 1.0f);
         const float near_shift = current.gear > 0 ? std::clamp((rpm - shift_at + kWarmUp) / kWarmUp, 0.0f, 1.0f) * 0.6f : 0.0f;
         a.warmth = motion::approach(a.warmth, current.shift_light ? 1.0f : idle ? 0.0f : near_shift, 22.0f, dt);
         a.shifting = motion::ramp(a.shifting, current.shift_light, 0.08f, dt);
@@ -169,7 +169,7 @@ bool paint(const Config& config, const Animation& a) {
     f.s = where.radius / kRadius;
     f.rpm = a.rpm;
     f.needle = a.needle.at;
-    f.redline = std::clamp(config.gearbox.shift_light_rpm, 0.0f, 1.0f);
+    f.redline = std::clamp(hud.redline, 0.0f, 1.0f);
     f.max_rpm = a.max_rpm;
     f.power = a.power;
     f.shift = a.shifting;

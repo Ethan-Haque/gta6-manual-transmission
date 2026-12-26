@@ -2,6 +2,7 @@
 
 #include "trans/character.hpp"
 #include "trans/gearbox.hpp"
+#include "trans/redline.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -43,8 +44,33 @@ inline const float* real_steps(Kind kind, int gears) {
 
 constexpr float kShortestFirst = 1.15f, kTallestFirst = 0.8f; // of the game's first gear
 
-// `first` and `top` are the ratios of the game's outer gears, final drive included.
-inline GearSet fit_gears(Kind kind, int gears, float first, float top) {
+// Engines of the game make about 95 % of their peak torque or more from here up (recorded, share of the most they can turn).
+constexpr float kStrongRevs = 0.5f;
+
+// Moves the gears between the outer two, so that an upshift at the redline does not fall out of the strong revs. What a wide gap gives up
+// goes to the others. If they are too far apart for that, all gaps become alike.
+inline void close_gaps(GearSet& set, float redline, int from) {
+    const float widest = std::log(redline / kStrongRevs);
+    float gap[kMaxGears + 1]{}, total = 0.0f;
+    for (int i = from; i < set.count; ++i) total += gap[i] = std::log(set.ratio[i] / set.ratio[i + 1]);
+    const int gaps = set.count - from;
+    if (gaps < 1 || !(widest > 0.0f)) return;
+    if (total >= widest * static_cast<float>(gaps)) {
+        for (int i = from; i < set.count; ++i) gap[i] = total / static_cast<float>(gaps);
+    } else {
+        for (int round = 0; round < gaps; ++round) { // making one wider can take it over the limit too
+            float full = 0.0f, rest = 0.0f;
+            for (int i = from; i < set.count; ++i) (gap[i] >= widest ? full : rest) += std::min(gap[i], widest);
+            if (!(rest > 0.0f)) break;
+            const float wider = (total - full) / rest;
+            for (int i = from; i < set.count; ++i) gap[i] = gap[i] >= widest ? widest : gap[i] * wider;
+        }
+    }
+    for (int i = set.count - 1; i > from; --i) set.ratio[i] = set.ratio[i + 1] * std::exp(gap[i]);
+}
+
+// `first` and `top` are the ratios of the game's outer gears, final drive included. `redline`: share of the engine's range, 0 when unknown.
+inline GearSet fit_gears(Kind kind, int gears, float first, float top, float redline = 0.0f) {
     const float* steps = real_steps(kind, gears);
     if (!steps || !std::isfinite(first) || !std::isfinite(top) || !(top > 0.0f) || !(first > 1.2f * top)) return {};
     const float spread = first / top;
@@ -53,6 +79,8 @@ inline GearSet fit_gears(Kind kind, int gears, float first, float top) {
     GearSet set;
     set.count = gears;
     for (int i = 0; i < gears; ++i) set.ratio[i + 1] = top * std::pow(steps[i], stretch);
+    // Nobody takes a crawler to the redline.
+    close_gaps(set, redline > kStrongRevs && redline <= 1.0f ? redline : kUsualRedline, steps[0] > 6.0f ? 2 : 1);
     return set;
 }
 

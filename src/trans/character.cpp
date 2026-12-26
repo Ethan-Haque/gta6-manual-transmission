@@ -66,7 +66,7 @@ CarCharacter character_of(const CarFacts& facts) {
     const Kind kind = facts.max_rpm > 0.0f && facts.max_rpm < kDieselRpm ? Kind::Truck : entry ? entry->kind : by_numbers(facts);
     // A diesel in a pickup keeps the pickup's box only if it has one of its own.
     const int gears = entry && entry->gears > 0 && kind == entry->kind ? entry->gears : character(kind).gears;
-    return {kind, gears, entry != nullptr};
+    return {kind, gears, entry != nullptr, entry ? static_cast<float>(entry->redline) : 0.0f};
 }
 
 } // namespace trans

@@ -232,6 +232,43 @@ The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is 
 The clutch can carry a torque proportional to its smoothed engagement (`0x5199BB0`), which beats the
 engine from about half engagement.
 
+## The dials in the cabin
+
+The tachometer in the cabin shows the engine's real revs: 3489 and 5612 rpm in the '85 Futo, 6334 in the Growler, all where the dial has them. While the
+mod leaves the engine of a standing car at idle (see [Standing still](#standing-still)), so does the needle, whatever the gauge shows.
+
+Its red has nothing to do with the most the engine can turn:
+
+| Car | Red from | Engine's maximum |
+|---|---|---|
+| '85 Futo | 5500 | 7100 |
+| Growler | 6000 | 8000 |
+| Banshee | 6000 | 5700 |
+| '07 Buffalo | 7500 | 5750 |
+
+No place in memory fits even three of these: searched were the vehicle object, all its components, the vehicle simulation, and what those point at (one
+pointer away, two for the simulation, the object and component 16), as rpm, hundreds and thousands of rpm, rad/s and a share of the maximum
+(`tools/drive/find_redline.py`). So it is most likely only painted on the dial. The '85 Emperor has no tachometer.
+
+Of the 185 models in `src/trans/car_catalog.cpp`, 124 have a known red, and in 41 the engine reaches it. In the other 83 it begins at or beyond the
+engine's maximum. The rest have no red or no tachometer, are electric, are bikes or trucks, or hide it behind the wheel.
+
+Cars share dials, and the same dial has its red in the same place. Where the wheel hides the start, the value comes from another car with that dial:
+
+| Dial | Red from |
+|---|---|
+| Digital, yellow gear digit and "RACE" | 6500 |
+| White numbers to 7, thin outer arc | 5500 |
+| Red 6 and 7 with a red arc | 6000 |
+| Red 7 and 8 with a red arc | 7000 |
+| White 7 and 8 with a short red arc | 7500 |
+| Hundreds of rpm, 0 to 70, thin red line | 6200 |
+| Hundreds of rpm, 0 to 80, red block | 7000 |
+| Red 5 and 6, to 6 | 5000 |
+| Blue wedge at the bottom of the range | 6500 (red marks from 5000, solid red from 6500) |
+
+Beside a parked electric car with nothing else near, nothing is simulated, which looks like a pause (`src/game/pause_gate.hpp`).
+
 ## Pulling away and idle
 
 Below idle road speed the engine step holds the engine at idle whatever the clutch takes from it. In first,

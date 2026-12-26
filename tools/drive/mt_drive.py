@@ -6,6 +6,7 @@
   go <place> | go <x> <y> <z> <heading>   takes the car there, however far (heading in radians, 0 north, to the left)
   spawn <car>                           makes a car and puts the player into it, at the place "straight" (go there first)
   cars [<class or name>]                the cars it can make
+  dump <name>                           copies the car's data to drive/<name>.dump, for find_redline.py
   near                                  lists the cars around the player in mt.log
   clear                                 puts the cars that spawn made behind the start
   seat <high> <low>                     puts the player into a car, by its GUID in mt.log
@@ -182,13 +183,17 @@ def model_of(name):
     raise Trouble(f"No car is called {name}. 'cars' lists them.")
 
 
-def clear(away=False):
-    """Puts the cars this tool made behind the start, or far away, except the one the player sits in."""
+def clear(away=False, done=None):
+    """Puts the cars this tool made behind the start, or far away, except the one the player sits in. `done`: a set of those that are dealt with."""
     # The log begins anew when it has grown large and the mod is loaded again; the cars are still there.
     logs = [DATA / "mt.old.log", DATA / "mt.log"]
     log = "".join(path.read_text(encoding="utf-8", errors="replace") for path in logs if path.exists())
     for car in dict.fromkeys(re.findall(r"Test driver: made ([0-9A-F]{16}:[0-9A-F]{16})", log)):
+        if done is not None and car in done:
+            continue
         status = ask("aside " + car.replace(":", " ") + (" away" if away else ""))
+        if done is not None and status["message"] in ("gone", "moved away"):
+            done.add(car)
         if status["message"] != "gone":
             print(f"{car}: {status['message'] or status['state']}")
 
@@ -409,7 +414,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
-    for name in ("try", "mark", "path"):
+    for name in ("try", "mark", "path", "dump"):
         commands.add_parser(name).add_argument("name")
     commands.add_parser("near")
     commands.add_parser("clear")

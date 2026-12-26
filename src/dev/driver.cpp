@@ -49,6 +49,7 @@ void Driver::enter() {
     held_.start = s.start;
     tap_ = s.up || s.down || s.start ? kTap : 0.0f;
     shift_wait_ = 0.0f;
+    if (s.look) held_.look = *s.look;
     if (s.brake) held_.brake = *s.brake;
     if (s.clutch) held_.clutch = *s.clutch;
     if (s.handbrake) held_.handbrake = *s.handbrake;

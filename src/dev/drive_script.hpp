@@ -35,6 +35,7 @@ struct Step {
     std::optional<bool> clutch;     // true: pressed
     std::optional<bool> handbrake;
     std::optional<float> steer;     // fixed, -1 left .. 1 right
+    std::optional<float> look;      // the camera, -1 down .. 1 up
     bool steer_auto{};              // back to the heading or path
     bool up{}, down{}, start{};
     std::optional<int> gear;        // shifts until it is in, -1 for reverse

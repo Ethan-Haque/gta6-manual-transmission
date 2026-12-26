@@ -22,6 +22,7 @@
 //   <id> spawn <model>  makes a car of this 64-bit model hash at the place "straight" and puts the player into it. The car
 //                       the player came in is set aside.
 //   <id> aside <high> <low>   puts a car that `spawn` made behind the start, out of the lane
+//   <id> dump <name>         copies the car's data and what it points at to drive/<name>.dump
 //   <id> near                what stands around the player, in the log
 //   <id> seat <high> <low>  puts the player into the car with this GUID, as the log names it
 //   <id> try <what>   calls one of the natives that move a car, to see whether it works
@@ -34,6 +35,7 @@ struct Scene {
     std::uintptr_t object{};
     bool driving{};         // the manual gearbox works this car
     bool in_world{};        // not paused, faded out or dead
+    bool paused{};          // it looks paused, but is neither of the others: a sleeping electric car does that too
     bool menu_open{};
     bool phone{};
     bool engine_runs{};
@@ -81,9 +83,10 @@ public:
     [[nodiscard]] bool busy() const noexcept { return phase_ != Phase::Idle; }
     // A script works the controller, with this device's settings.
     [[nodiscard]] bool driving() const noexcept { return phase_ == Phase::Settling || phase_ == Phase::Driving; }
-    // To a far place, or just put back to the start: then the car's physics may stand still for a moment, too.
+    // To a far place, just put back to the start, or waiting for a car to be made: then the car's physics may stand still, too.
     [[nodiscard]] bool travelling() const {
-        return phase_ == Phase::Loading || phase_ == Phase::Arriving || (phase_ == Phase::Settling && time_ < 1.0f);
+        return phase_ == Phase::Loading || phase_ == Phase::Arriving || phase_ == Phase::Ordering || phase_ == Phase::Appearing ||
+            (phase_ == Phase::Settling && time_ < 1.0f);
     }
     [[nodiscard]] bool keyboard() const noexcept { return script_.keyboard; }
 

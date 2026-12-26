@@ -264,7 +264,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     out.rpm = std::clamp(rpm, 0.0f, 1.0f);
     out.auto_shift = auto_shift_;
     out.engine_on = !stalled_;
-    out.shift_light = gear_ > 0 && out.rpm >= config_.shift_light_rpm;
+    out.shift_light = gear_ > 0 && out.rpm >= (vehicle.redline > 0.0f ? vehicle.redline : config_.shift_light_rpm);
     return out;
 }
 

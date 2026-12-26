@@ -152,6 +152,7 @@ std::atomic<float> g_brake_used{}, g_throttle_used{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
 std::atomic<std::uintptr_t> g_seen{};
+std::atomic<std::uintptr_t> g_simulation{}, g_simulation_gearbox{}; // the vehicle simulation, and the gearbox it had
 std::atomic<std::uint64_t> g_seen_tick{};
 
 // The game keeps its clutch target between steps and does not always decide it anew. It gets its
@@ -366,6 +367,8 @@ void MT_GAMECALL step_engine_hook(std::uintptr_t step, float throttle, float bra
     if (grip > 1.0f) field(gearbox, kClutchSmooth) = grip;
     if (engine && ours) {
         note_wheels(step, vehicle);
+        g_simulation.store(vehicle, std::memory_order_relaxed);
+        g_simulation_gearbox.store(gearbox, std::memory_order_release);
         if (g_free_roll.load(std::memory_order_relaxed) && !g_hold.load(std::memory_order_relaxed) &&
             !g_parked.load(std::memory_order_relaxed) &&
             g_limit.load(std::memory_order_relaxed) < 0.05f && brake <= 0.0f && handbrake <= 0.0f)
@@ -840,6 +843,11 @@ Peek peek(std::uintptr_t component) noexcept {
     memory::read(component + kGearboxOffset + kClutchSmooth, p.clutch);
     memory::read(component + kGearboxOffset + kLastThrottle, p.throttle);
     return p;
+}
+
+std::uintptr_t simulation() noexcept {
+    const auto gearbox = g_gearbox.load(std::memory_order_acquire);
+    return gearbox && g_simulation_gearbox.load(std::memory_order_acquire) == gearbox ? g_simulation.load(std::memory_order_relaxed) : 0;
 }
 
 Engine engine() noexcept {

@@ -1,0 +1,11 @@
+; holds the revs in first gear, to compare the dial in the cabin with the engine (standing, the game's engine is left at idle)
+name hold-revs
+place straight
+hold heading
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step idle:   gas 0                                                            max 1.2
+step pull:   brake 0, gas 0.6, clutch out          until wheel > 48% and time > 0.8 max 12
+step half:   revs 50%                                                         max 2
+step climb:  gas 0.8                               until wheel > 78%          max 12
+step high:   revs 80%                                                         max 2
+step stop:   gas 0, clutch in, brake 0.7           until speed < 0.3          max 20

@@ -93,7 +93,7 @@ step to2:   gas 0, clutch in, up until gear = 2 max 1
 
 | Part | Words |
 |---|---|
-| Actions | `gas 0..1`, `gas match` (revs as the road asks for), `gas match 88%` (missed on purpose), `revs 3000` or `revs 45%`, `speed <m/s>`, `speed path`, `brake 0..1`, `clutch in`/`out`, `up`, `down`, `gear R`/`N`/`1`.., `start`, `handbrake on`/`off`, `steer -1..1`, `steer auto` |
+| Actions | `gas 0..1`, `gas match` (revs as the road asks for), `gas match 88%` (missed on purpose), `revs 3000` or `revs 45%`, `speed <m/s>`, `speed path`, `brake 0..1`, `clutch in`/`out`, `up`, `down`, `gear R`/`N`/`1`.., `start`, `handbrake on`/`off`, `steer -1..1`, `steer auto`, `look -1..1` (camera, down to up) |
 | Conditions | `time`, `rpm`, `wheel` (revs the road asks for), `speed`, `gear`, `stalled`, `clutch` (pedal 0..1), `done` (of the path), with `>`, `<` or `=`, joined by `and` |
 
 What a step does not mention stays as it was. A step whose condition is not met within `max` seconds ends the run as failed.
@@ -104,8 +104,15 @@ how long the clutch slips, the lowest revs as a share of idle, the hardest pull 
 the gas, and the surge after an upshift. The sets are in `SETS`, the figures in `TABLE`. `mt_drive.py measure <label>` works them out again from
 kept recordings after a change to `analyze.py`.
 
+The game makes about 100 cars this way, then refuses more (`the game refused the car`): they stay until it is started anew.
+
 High-end cars (`TRACKED`) come last and briefly: their trackers call the police about 35 s after they were made, and only the player can lose
 them. With a wanted level nothing is driven.
+
+**Redlines.** In first person, `tools/drive/find_redline.py look <car>,...` puts pictures of the dials of each car into `out/redline/look/`, with the engine's
+maximum in `engines.json`. For dials that sit too low for it, the script `look-lower` tilts the camera further. The red is read by eye and goes into the last column of `src/trans/car_catalog.cpp`; it may be more than the engine reaches.
+`collect` and `search` look for such a number in the car's memory instead (`mt_drive.py dump <name>`); there was none, see
+[the dials](reverse-engineering.md#the-dials-in-the-cabin).
 
 `tools/drive/film.py` films such a drive, only the game's window and the game's sound, and cuts the takes by the names of the steps. It needs
 `cmake --build build --config Release --target capture_audio`.
@@ -141,6 +148,7 @@ src/trans/character.*      the kinds of cars, and which one a car is
 src/trans/car_catalog.*    the kinds of the known models
 src/trans/car_feel.hpp     what that makes of the player's settings
 src/trans/gear_set.hpp     the gears of real boxes, fitted to the game's cars
+src/trans/redline.hpp      where the red of a car's dial begins
 src/trans/rumble.hpp       what the controller's motors tell
 
 src/game/natives.*         native calls by hash + per-frame game-thread hook
@@ -175,6 +183,7 @@ src/hud/theme.*            shared colours, fonts and ImGui style
 src/dev/drive_script.*     the test driver's scripts (pure)
 src/dev/driver.*           drives a car through one (pure)
 src/dev/session.*          connects it to the game: requests, places, recording
+src/dev/memory_dump.*      copies a car's data to a file, to search it from outside
 
 src/re/*                   value scanner and auto-mapper used to find fields (pure)
 src/core/platform.hpp      what differs between Windows and Linux: clock, files, fonts

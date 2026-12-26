@@ -36,6 +36,7 @@ struct HudState {
     float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
     float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
     float max_rpm{-1.0f};     // the top of the engine's range, negative when unknown
+    float redline{0.9f};      // 0..1: where the red begins and the shift light comes on
     bool no_reverse{};        // a bike; only known together with max_rpm
     std::uint64_t vehicle{};  // changes with the vehicle
     int forward_gears{};      // 0 when unknown

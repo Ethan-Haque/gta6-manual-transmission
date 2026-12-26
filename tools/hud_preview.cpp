@@ -128,7 +128,7 @@ constexpr GaugeLook kLooks[]{GaugeLook::Modern, GaugeLook::Sport, GaugeLook::Mus
 std::vector<mod::HudState> hud_states() {
     std::vector<mod::HudState> list;
     list.push_back(hud(0, 0.17f, 0));                                       // neutral, idling
-    list.push_back(hud(3, 0.62f, 24));                                      // mid-range
+    list.push_back(hud(3, 0.62f, 24)); list.back().redline = 0.75f;         // mid-range, in a car whose dial turns red early
     list.push_back(hud(2, 0.35f, 18)); list.back().match_rpm = 0.7f; list.back().engagement = 0.1f;
     list.push_back(hud(4, 0.68f, 31)); list.back().match_rpm = 0.7f; list.back().engagement = 0.5f;
     list.push_back(hud(5, 0.95f, 55)); list.back().shift_light = true;

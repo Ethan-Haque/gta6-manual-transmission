@@ -1,5 +1,7 @@
 #include "dev/session.hpp"
 
+#include "dev/memory_dump.hpp"
+
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "core/platform.hpp"
@@ -232,13 +234,16 @@ void Session::read_request(const Scene& scene, const Config& config) {
         if (!read_place("straight", goal_)) return answer("failed", "the place straight is not known");
         std::string how;
         first >> how;
-        if (how == "away") { // out of the way for good: the game takes away cars that nobody is near
+        if (how == "away") { // out of the way; it stays there until the game is started anew, 4 km away too
             const Vec3 far = parking(goal_.position, goal_.forward, 7.5f, 400.0f);
             invoke<void>(config.natives.set_dynamic, car, true);
             invoke<void>(kSetCoords, car, far, false, false, false, 0.0f);
             return answer("finished", "moved away");
         }
         answer(set_aside(car, config) ? "finished" : "failed", "");
+    } else if (command == "dump" && valid_name(name)) {
+        const auto bytes = dump_car(scene.object, config.game, folder() / (name + ".dump"));
+        answer(bytes ? "finished" : "failed", bytes ? std::to_string(bytes / 1024) + " KB" : "no car, or the file could not be written");
     } else if (command == "near") {
         const auto at = invoke<Vec3>(config.natives.entity_coords, scene.ped, true);
         natives::Guid last;
@@ -340,7 +345,7 @@ bool Session::read_place(const std::string& name, Place& place) {
 }
 
 void Session::go(const Place& place, const Scene& scene, const Config& config) {
-    if (!scene.object || !scene.in_world) return answer("failed", "no car, or the game is paused");
+    if (!scene.object || !(scene.in_world || scene.paused)) return answer("failed", "no car, or the game is loading");
     for (const auto hash : {kFreeze, kSetFocus, kClearFocus, kStartLoading, kStopLoading, kSceneLoaded, kAskGround, kGroundLoaded, kSwitching,
              kSetCoords, kSetHeading, kOnGround, kSetFixed})
         if (!natives::available(hash)) return answer("failed", "this build cannot move the car");
@@ -364,7 +369,7 @@ void Session::go(const Place& place, const Scene& scene, const Config& config) {
 void Session::spawn(const std::string& model, const Scene& scene, const Config& config) {
     for (const auto hash : {kAskModel, kModelLoaded, kDropModel, kIsVehicle, kModelOf, kClosest, kIntoVehicle, kSetCoords})
         if (!natives::available(hash)) return answer("failed", "this build cannot make a car");
-    if (!scene.in_world) return answer("failed", "the game is paused");
+    if (!scene.in_world && !scene.paused) return answer("failed", "the game is loading");
     std::istringstream in(model);
     std::uint64_t hash{};
     if (!(in >> std::hex >> hash) || !invoke<bool>(kIsVehicle, hash)) return answer("failed", "no vehicle has this model");
@@ -446,7 +451,7 @@ bool Session::set_aside(const natives::Guid& car, const Config& config) {
 
 void Session::await_car(float dt, const Scene& scene, const Config& config) {
     time_ += dt;
-    if (!scene.in_world) return end("stopped", "the game is paused");
+    if (!scene.in_world && !scene.paused) return end("stopped", "the game is loading");
     if (phase_ == Phase::Ordering) {
         if (!invoke<bool>(kModelLoaded, model_)) {
             if (time_ > 15.0f) end("failed", "the model did not load");
@@ -583,7 +588,7 @@ void Session::work_pad(const Controls& c, const Config& config) {
     if (c.down) buttons |= keys::pad_buttons(b.shift_down);
     if (c.start) buttons |= keys::pad_buttons(b.engine_start);
     if (c.handbrake) buttons |= keys::pad_buttons(b.handbrake);
-    pad_hook::set_virtual({input::to_gameinput(buttons), c.brake, c.gas, c.steer});
+    pad_hook::set_virtual({input::to_gameinput(buttons), c.brake, c.gas, c.steer, c.look});
 }
 
 void Session::settle(float dt, const Scene& scene, const Config& config) {
