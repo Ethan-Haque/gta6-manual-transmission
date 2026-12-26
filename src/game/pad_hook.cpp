@@ -152,8 +152,8 @@ void hook_rumble(void* device, SetRumbleStateFn set) {
     }
 }
 
-// Sends what the motors should do now.
-bool send_rumble() noexcept {
+// Sends what the motors should do now. Or only hooks the game's own rumble, which needs the device too.
+bool send_rumble(bool only_hook = false) noexcept {
     const auto get_reading = method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
     if (!get_reading) return false;
     bool sent = false;
@@ -166,11 +166,13 @@ bool send_rumble() noexcept {
         if (!device) return;
         if (const auto set = method<SetRumbleStateFn>(device, kSetRumbleStateSlot)) {
             hook_rumble(device, set);
-            // Never through the table once it is hooked: our own hook would take this for the game's rumble.
-            const auto use = g_rumble_slot ? g_rumble_original.load(std::memory_order_acquire) : set;
-            const RumbleParams params = mixed_rumble();
-            use(device, &params);
-            sent = true;
+            if (!only_hook) {
+                // Never through the table once it is hooked: our own hook would take this for the game's rumble.
+                const auto use = g_rumble_slot ? g_rumble_original.load(std::memory_order_acquire) : set;
+                const RumbleParams params = mixed_rumble();
+                use(device, &params);
+                sent = true;
+            }
         }
         if (const auto release = method<ReleaseFn>(device, kReleaseSlot)) release(device);
     });
@@ -397,6 +399,12 @@ bool set_rumble(float low, float high) noexcept {
     // Silent before and still: nothing to send. Otherwise once more, so that the motors stop.
     if (!g_rumbling.exchange(on, std::memory_order_acq_rel) && !on) return true;
     return send_rumble();
+}
+
+Motors game_rumble() noexcept { return {g_game_low.load(std::memory_order_relaxed), g_game_high.load(std::memory_order_relaxed)}; }
+
+void watch_game_rumble() noexcept {
+    if (!g_rumble_slot && !g_rumble_failed) send_rumble(true);
 }
 
 float player_throttle() noexcept { return g_router.player_throttle(); }

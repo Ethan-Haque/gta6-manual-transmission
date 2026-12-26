@@ -25,10 +25,6 @@ struct Character {
     // The lever.
     float lever;             // seconds from one gear to the next
     float thunk, click;      // what the controller tells of a gear that goes in: weight, and how crisp it is
-    // The engine, in the controller.
-    float shake;             // at idle
-    float lope;              // how uneven that is, 0..1
-    float buzz;              // near the limiter
     int gears;               // forward gears of the real one, 0: as many as in the game
 };
 

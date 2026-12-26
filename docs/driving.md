@@ -174,9 +174,10 @@ An engine that does not start after several tries is given back to the game, ped
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and `rev_fall_time` in `[engine]` set how fast. The engine
   sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the game's own sound.
-- The controller rumbles where the clutch bites, when the engine struggles below idle, and for a stall, a missed downshift, a refused gear and
-  a money shift. A gear that goes in is a soft click or thunk, an old V8 shakes at idle, and a fast engine buzzes near its limit. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. The game's
-  own rumble goes on.
+- The game's own rumble stays as it is, so sitting and cruising feel as without the mod. The mod only adds what the game knows nothing of: a light
+  buzz where the clutch bites and a shake when the engine struggles below idle, both only while the game's own rumble is still, and short hits
+  for a stall, a missed downshift, a refused gear and a money shift. A gear that goes in is a soft click or thunk, and a matched downshift stays
+  silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. On PengVIn the mod cannot tell when the game rumbles.
 
 ## Controls in detail
 

@@ -37,6 +37,10 @@ RawPad latest() noexcept;
 // The game's own rumble goes on: the stronger one wins. Refresh it: it ends after half a second without a call.
 // False if it is not possible.
 bool set_rumble(float low, float high) noexcept;
+// What the game itself asks of the motors, without ours. Known from the first watch_game_rumble() on, and never on PengVIn.
+struct Motors { float low{}, high{}; };
+[[nodiscard]] Motors game_rumble() noexcept;
+void watch_game_rumble() noexcept; // while the player drives; cheap once it works
 
 // Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.
 void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept;

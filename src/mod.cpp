@@ -118,6 +118,7 @@ float g_csv_time{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
+trans::Rumble g_motors; // what the mod asked for last, for the recorder
 dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
@@ -680,7 +681,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high";
     g_csv << '\n';
     return true;
 }
@@ -736,6 +737,8 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     const auto digits_of_clock = g_csv.precision(14); // milliseconds, to find a frame of a film
     g_csv << ',' << std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     g_csv.precision(digits_of_clock);
+    const auto game_motors = pad_hook::game_rumble();
+    g_csv << ',' << game_motors.low << ',' << game_motors.high << ',' << g_motors.low << ',' << g_motors.high;
     g_csv << '\n';
 }
 
@@ -781,11 +784,13 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     if (g_rumble_time >= 0.0f) { // the test
         g_rumble_time += dt;
         if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
-        pad_hook::set_rumble(0.8f, 0.8f);
+        g_motors = {0.8f, 0.8f};
+        pad_hook::set_rumble(g_motors.low, g_motors.high);
         return;
     }
     if (!out) {
         g_rumble.reset();
+        g_motors = {};
         pad_hook::set_rumble(0.0f, 0.0f);
         return;
     }
@@ -798,14 +803,12 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.idle_rpm = engine.idle_rpm;
     in.max_rpm = engine.max_rpm;
     in.in_gear = out->gear != trans::kNeutral && !g_config.gearbox.auto_clutch;
-    if (g_config.per_car_engine && !g_config.keyboard_active) { // a controller that lies on the table must not hum
-        const auto& c = trans::character(g_character.kind);
-        in.shake = c.shake;
-        in.lope = c.lope;
-        in.buzz = c.buzz;
-    }
-    const auto motors = g_rumble.update(in, g_config.rumble, dt);
-    pad_hook::set_rumble(motors.low, motors.high);
+    in.slipping = engine.slipping;
+    pad_hook::watch_game_rumble();
+    const auto game = pad_hook::game_rumble();
+    in.game_rumbling = std::max(game.low, game.high) > 0.01f;
+    g_motors = g_rumble.update(in, g_config.rumble, dt);
+    pad_hook::set_rumble(g_motors.low, g_motors.high);
 }
 
 // Ends a test or recording and undoes everything it applied. `reason` is null when it finished.

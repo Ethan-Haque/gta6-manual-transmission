@@ -140,6 +140,10 @@ bool set_rumble(float low, float high) noexcept {
     return send_rumble(low, high);
 }
 
+// The game's own calls are not seen here.
+Motors game_rumble() noexcept { return {}; }
+void watch_game_rumble() noexcept {}
+
 void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept {
     g_router.set_routing(active, context, hidden);
     pengvin::claim_driving_keys(active ? hidden.own_keys : pengvin::KeySet{});
