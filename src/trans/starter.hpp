@@ -44,29 +44,33 @@ private:
 // can fail. Then the gearbox has to know, or the start key would do nothing.
 class EngineWatch {
 public:
-    // The player gets in. Into a car they did not leave themselves, the game starts the engine as part of climbing in.
-    void enter(bool game_starts_it) {
+    // The player gets in. A parked car starts as they sit down, by the game's doing or ours; one they stalled does not.
+    void enter(bool starts_itself) {
         *this = EngineWatch{};
-        if (game_starts_it) wait_ = kEntryWait;
+        may_start_ = starts_itself;
+        if (starts_itself) wait_ = kEntryWait;
     }
-    // `thinks_running`: what the gearbox believes.
-    void update(float rpm, float idle_rpm, bool thinks_running, bool cranking, float dt) {
+    // `thinks_running`: what the gearbox believes. `seated`: at the wheel, not still climbing in or already out, when the
+    // engine may well stand.
+    void update(float rpm, float idle_rpm, bool thinks_running, bool cranking, float dt, bool seated = true) {
         const bool known = idle_rpm > 0.0f;
         running_ = known && rpm >= kRuns * idle_rpm;
         stopped_ = known && rpm < kStands * idle_rpm && thinks_running && !cranking; // false for NaN
         turning_ = known && rpm >= kStands * idle_rpm && !running_ && !thinks_running;
-        time_ = stopped_ ? time_ + dt : 0.0f;
+        time_ = stopped_ && seated ? time_ + dt : 0.0f;
         if (running_) {
             ran_ = true;
             wait_ = kWait;
         }
         starting_ = known && !ran_ && thinks_running && !hopeless_ && since_ < wait_;
-        since_ += dt;
+        if (seated) since_ += dt;
     }
     void give_up() { hopeless_ = true; } // it was tried: do not go on by itself
     [[nodiscard]] bool running() const noexcept { return running_; }
     [[nodiscard]] bool stopped() const noexcept { return stopped_; }        // at this moment, though it should run
     [[nodiscard]] bool off() const noexcept { return stopped_ && !hopeless_ && time_ >= wait_; } // the game did not start it either
+    // The game has had its chance: start it for the player.
+    [[nodiscard]] bool wants_start() const noexcept { return may_start_ && stopped_ && !ran_ && !hopeless_ && time_ >= kSettled; }
     [[nodiscard]] bool waiting() const noexcept { return stopped_ && !hopeless_; }
     // The game's own starter may be at work: as with ours, there is nothing to stall yet.
     [[nodiscard]] bool starting() const noexcept { return starting_; }
@@ -76,7 +80,8 @@ private:
     static constexpr float kRuns = 0.8f, kStands = 0.1f; // of idle
     static constexpr float kWait = 1.0f;                 // seconds until an engine that stands counts as off
     static constexpr float kEntryWait = 3.5f;            // the game has taken 3.1 from the first sign of getting in (logged)
-    bool running_{}, stopped_{}, turning_{}, starting_{}, ran_{}, hopeless_{};
+    static constexpr float kSettled = 0.5f;              // seconds in the seat
+    bool running_{}, stopped_{}, turning_{}, starting_{}, ran_{}, hopeless_{}, may_start_{};
     float time_{}, since_{}, wait_{kWait};
 };
 

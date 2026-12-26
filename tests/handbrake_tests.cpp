@@ -189,3 +189,13 @@ TEST(a_car_taken_from_someone_has_no_handbrake_on) {
     brake.enter(true);
     CHECK(brake.find(0.0f, 800.0f, true) == trans::Handbrake::Change::None && brake.on());
 }
+
+TEST(a_car_left_stalled_is_remembered) {
+    trans::HandbrakeMemory<int> memory;
+    memory.remember(1, true, true, true);
+    memory.remember(2, true);
+    memory.remember(3, true, false, true); // also one the mod does not work
+    CHECK(memory.left_stalled(1) && !memory.left_stalled(2) && memory.left_stalled(3) && !memory.left_stalled(4));
+    memory.take(1);
+    CHECK(!memory.left_stalled(1));
+}

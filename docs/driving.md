@@ -72,6 +72,7 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   or high revs still light them up, if the engine is strong enough.
 - `stall_lurch` sets how hard the car jumps when it stalls.
 - To restart, press the start key with the clutch in or in neutral. You always start in neutral when you get in a car.
+- A parked car starts by itself as you sit down, in neutral or with the clutch in. One that you left stalled waits for the start key.
 - Already rolling, the car keeps rolling at idle without gas. With Launch Assist off (Hardcore) that takes a flat road or a gentle slope: up a
   steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch.
 - Braking to a stop in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its

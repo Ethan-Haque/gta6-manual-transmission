@@ -113,11 +113,12 @@ public:
         Id id{};
         bool on{};
         bool ours{}; // set by the mod's handbrake; otherwise only by the game's, and off again when the player gets in
+        bool stalled{}; // its engine was dead
     };
-    void remember(const Id& id, bool on, bool ours = true) {
+    void remember(const Id& id, bool on, bool ours = true, bool stalled = false) {
         forget(id);
         if (cars_.size() >= kCars) cars_.erase(cars_.begin());
-        cars_.push_back({id, on, ours});
+        cars_.push_back({id, on, ours, stalled});
     }
     void forget(const Id& id) {
         std::erase_if(cars_, [&](const Car& car) { return car.id == id; });
@@ -125,6 +126,10 @@ public:
     [[nodiscard]] std::optional<bool> find(const Id& id) const {
         for (const auto& car : cars_) if (car.id == id) return car.on;
         return std::nullopt;
+    }
+    [[nodiscard]] bool left_stalled(const Id& id) const {
+        for (const auto& car : cars_) if (car.id == id) return car.stalled;
+        return false;
     }
     // The player gets in. Nothing for a car that the mod's handbrake did not work.
     std::optional<bool> take(const Id& id) {

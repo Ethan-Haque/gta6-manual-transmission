@@ -97,7 +97,41 @@ TEST(an_engine_the_game_leaves_off_is_off_in_the_end) {
     CHECK(watch.off() && !watch.starting());
     watch.update(300.0f, 800.0f, false, false, 0.1f); // started late after all: the car must stay awake for it
     CHECK(watch.turning() && !watch.starting());
-    watch.enter(false); // left by the player: the game does not start it
+    watch.enter(false); // left stalled by the player: nobody starts it
     for (int i = 0; i < 12; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
     CHECK(watch.off());
+}
+
+TEST(a_parked_car_starts_once_the_player_sits) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 80; ++i) { // a long climb in
+        watch.update(0.0f, 800.0f, true, false, 0.1f, false);
+        CHECK(!watch.wants_start() && !watch.off() && watch.starting());
+    }
+    for (int i = 0; i < 4; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.wants_start()); // the game may do it
+    for (int i = 0; i < 2; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.wants_start() && !watch.off());
+    watch.update(0.0f, 800.0f, true, true, 0.1f); // the starter turns
+    CHECK(!watch.wants_start());
+    watch.give_up();
+    for (int i = 0; i < 20; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.wants_start());
+}
+
+TEST(a_car_left_stalled_or_running_is_not_started) {
+    trans::EngineWatch watch;
+    watch.enter(false);
+    for (int i = 0; i < 20; ++i) {
+        watch.update(0.0f, 800.0f, true, false, 0.1f);
+        CHECK(!watch.wants_start());
+    }
+    CHECK(watch.off());
+    watch.enter(true);
+    watch.update(800.0f, 800.0f, true, false, 0.1f);
+    for (int i = 0; i < 20; ++i) { // the game switches it off while the player climbs out
+        watch.update(0.0f, 800.0f, true, false, 0.1f, false);
+        CHECK(!watch.wants_start() && !watch.off());
+    }
 }

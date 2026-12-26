@@ -121,6 +121,7 @@ trans::EngineWatch g_engine_watch;
 trans::Handbrake g_brake;
 trans::HandbrakeMemory<Guid> g_brakes; // of the cars left; those that are on also have the game's handbrake
 bool g_seated{};            // the player has sat at this car's wheel
+bool g_found_stalled{};     // the player left it stalled, and it has not run since
 bool g_taken{};             // somebody else drove this car before the player
 trans::RestHold g_rest;
 bool g_rest_now{};
@@ -261,7 +262,7 @@ Guid driver_of(Guid vehicle) { return invoke<Guid>(g_config.natives.ped_in_vehic
 
 void park_left(const char* why) {
     set_game_handbrake(g_left.car, true);
-    g_brakes.remember(g_left.car, true, g_left.ours);
+    g_brakes.remember(g_left.car, true, g_left.ours, g_left.engine_dead);
     mtlog::writef("Handbrake on: %s.", why);
 }
 
@@ -273,11 +274,11 @@ void leave_vehicle() {
     if (stalls) set_engine(g_vehicle, false, true, false);
     const float speed = invoke<float>(g_config.natives.entity_speed, g_vehicle);
     mtlog::writef("Left the car in gear %d at %.1f m/s%s.", g_gearbox.gear(), speed, stalls ? ": engine off" : "");
-    g_left = {g_vehicle, handbrake_works(), stalls || g_engine_held_off,
+    g_left = {g_vehicle, handbrake_works(), stalls || g_engine_held_off || g_found_stalled,
         g_no_reverse && g_gearbox.gear() == trans::kReverse ? trans::kNeutral : g_gearbox.gear(), g_last_forward_gear, 0.0f};
     if (!g_left.ours) return; // see watch_parked()
     if (g_brake.leave(speed)) park_left("got out");
-    else g_brakes.remember(g_vehicle, false);
+    else g_brakes.remember(g_vehicle, false, true, g_left.engine_dead);
 }
 
 // The player sits in a car: the one that was left is on its own from now on.
@@ -1278,7 +1279,7 @@ void tick() {
         release_vehicle();
         g_vehicle = vehicle;
         g_drove = false;
-        g_seated = g_taken = false;
+        g_seated = g_taken = g_found_stalled = false;
         g_brake.enter(std::nullopt);
         if (vehicle.valid()) leave_alone(vehicle);
         g_scanner.clear();
@@ -1311,7 +1312,8 @@ void tick() {
     watch_parked(dt, ped);
     if (is_driver && !g_seated) {
         g_seated = true;
-        g_engine_watch.enter(!(last_driver == ped));
+        g_found_stalled = g_brakes.left_stalled(vehicle);
+        g_engine_watch.enter(!g_found_stalled);
         const auto left = g_brakes.take(vehicle);
         g_brake.enter(left);
         g_handbrake_on = left == std::optional(true); // the game still has it on, until route_input() knows better
@@ -1379,8 +1381,8 @@ void tick() {
                 break;
             default: break;
             }
-            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), dt);
-            if (g_engine_watch.running()) g_engine_dead = false;
+            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), dt, driver == ped);
+            if (g_engine_watch.running()) g_engine_dead = g_found_stalled = false;
             if (g_engine_watch.off() || (g_engine_watch.stopped() && frame.driver.engine_start)) {
                 g_gearbox.set_running(false);
                 notify("ENGINE OFF  -  clutch in + start");
@@ -1388,6 +1390,13 @@ void tick() {
             } else if (g_gearbox.stalled() && !g_engine_held_off && g_engine_watch.running()) {
                 g_gearbox.set_running(true);
                 mtlog::write("The game has started the engine.");
+            } else if (const auto& box = g_config.gearbox; g_engine_watch.wants_start() && (box.auto_clutch || !box.stalling ||
+                g_gearbox.gear() == trans::kNeutral || frame.driver.clutch_pedal >= box.clutch_shift_threshold)) {
+                // In gear with the clutch out it would jump and stall.
+                set_engine(g_vehicle, true, false, false);
+                g_starter.begin();
+                notify("Starting...");
+                mtlog::writef("Starting the parked car's engine: gear %d, clutch %.2f.", g_gearbox.gear(), frame.driver.clutch_pedal);
             }
             // While the starter turns it there is nothing to stall yet.
             state.engine_simulated = engine.simulated || engine.own_stall || engine_starting();
