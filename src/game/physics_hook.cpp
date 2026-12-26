@@ -138,6 +138,7 @@ std::atomic<bool> g_free_roll{}, g_hold{}, g_parked{}, g_pulled{}, g_reverse{}, 
 std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
 std::atomic<bool> g_keys{};
 std::atomic<std::uintptr_t> g_vehicle{};
+std::atomic<std::uintptr_t> g_watched{}; // see watch_inputs()
 std::atomic<float> g_brake{};
 std::atomic<std::uint64_t> g_limit_tick{};
 
@@ -259,13 +260,15 @@ void MT_GAMECALL update_gear_hook(std::uintptr_t gearbox, float throttle, float 
 bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto ours = g_vehicle.load(std::memory_order_acquire);
-    const bool change = ours && mover && input &&
-        (*reinterpret_cast<const std::uintptr_t*>(mover + kStepEntity) & ~std::uintptr_t{15}) == ours &&
+    const auto watched = g_watched.load(std::memory_order_acquire);
+    const auto stepped_vehicle = (ours || watched) && mover && input ? *reinterpret_cast<const std::uintptr_t*>(mover + kStepEntity) & ~std::uintptr_t{15} : 0;
+    if (stepped_vehicle && (stepped_vehicle == ours || stepped_vehicle == watched))
+        for (int i = 0; i < kInputValues; ++i)
+            g_inputs[i].store(field(input, kInputThrottle + 4u * static_cast<unsigned>(i)), std::memory_order_relaxed);
+    const bool change = ours && stepped_vehicle == ours &&
         platform::now_ms() - g_limit_tick.load(std::memory_order_acquire) < kStaleMs;
     if (change) {
         const trans::DriveInput original{field(input, kInputThrottle), field(input, kInputBrake), field(input, kInputHandbrake)};
-        for (int i = 0; i < kInputValues; ++i)
-            g_inputs[i].store(field(input, kInputThrottle + 4u * static_cast<unsigned>(i)), std::memory_order_relaxed);
         const auto used = trans::apply_intent(original, {g_free_roll.load(std::memory_order_relaxed),
             g_reverse.load(std::memory_order_relaxed), g_brake.load(std::memory_order_relaxed),
             g_pedals_known.load(std::memory_order_relaxed), g_player_throttle.load(std::memory_order_relaxed),
@@ -835,6 +838,16 @@ void set_control(const Control& control) noexcept {
 }
 
 void keep_control() noexcept { g_limit_tick.store(platform::now_ms(), std::memory_order_release); }
+
+void watch_inputs(std::uintptr_t vehicle) noexcept {
+    if (g_watched.exchange(vehicle, std::memory_order_acq_rel) == vehicle) return;
+    for (auto& value : g_inputs) value.store(0.0f, std::memory_order_relaxed); // the last car's
+}
+
+GameInputs game_inputs() noexcept {
+    const auto at = [](std::uintptr_t offset) { return g_inputs[(offset - kInputThrottle) / 4].load(std::memory_order_relaxed); };
+    return {at(kInputThrottle), at(kInputBrake), at(kInputHandbrake)};
+}
 
 Peek peek(std::uintptr_t component) noexcept {
     Peek p;

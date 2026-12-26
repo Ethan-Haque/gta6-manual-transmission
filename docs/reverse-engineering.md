@@ -383,6 +383,15 @@ the pad reads go on, but no vehicle's clutch step (`0x519D530`) runs, so that is
 (`src/game/pause_gate.hpp`). In a frame hitch the scripts stand still too. The clutch step runs only while
 some vehicle is simulated: on foot with no traffic near, the world looks paused.
 
+In a mod shop the physics goes on, and the mod's pedals go around the game's lock of the car: it could be driven about in the shop. Seen on three
+visits: driving in and out, neither `IS_GAMEPLAY_CAM_RENDERING` nor `IS_CINEMATIC_CAM_RENDERING` is true. In its menu the ordinary camera is back, and
+the game's own drive input has no throttle, no brake and a fixed handbrake (0.54 in a supercar), whatever is pressed. It holds a car on a slope in much
+the same way, so `src/game/control_gate.hpp` only counts it inside a building (`GET_INTERIOR_FROM_ENTITY`, 0 outside). The slow shot of a crash is
+the cinematic camera with slow time, down to 0.19 of `GET_FRAME_TIME` over the real time. The log has every change (`Control: ...`).
+
+Of no use for this: `0xBF3072E0CFFAE89E`, called `IS_PLAYER_CONTROL_ON` in VISE's list, only tells whether some object exists, and says no while driving
+too. `_IS_ENTITY_FROZEN`, `_GET_IS_VEHICLE_SCRIPT_CONTROLLED` and `_IS_IN_SCRIPTED_ACTION` stay false in the shop.
+
 ## Natives and the loading screen
 
 Every native takes one global lock (`+0xAAD44E0`, taken by `0x4B40`, freed by `0x4D9DAB0`) and frees it at

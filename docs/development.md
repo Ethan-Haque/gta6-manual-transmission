@@ -151,6 +151,7 @@ src/trans/gear_set.hpp     the gears of real boxes, fitted to the game's cars
 src/trans/redline.hpp      where the red of a car's dial begins
 src/trans/rumble.hpp       what the controller's motors tell
 
+src/game/control_gate.hpp  whether the game has the controls, and how slow time is (pure)
 src/game/natives.*         native calls by hash + per-frame game-thread hook
 src/game/hooks.hpp         puts hooks into the game's code and takes them out, all at once
 src/game/hook_switch.hpp   when to do that as manual mode goes on and off (pure)

@@ -40,7 +40,8 @@ Adapted, for the test driver only: the request and the pattern of the game's veh
 Adapted: the list of car models (`tools/drive/cars.txt`), whose names and hashes are also in `src/trans/car_catalog.cpp`.
 
 Used as a reference: the natives in `src/dev/session.cpp`, the hash and signature of `GET_ENTITY_COORDS`, the hashes and signatures of `IS_SCREEN_FADED_OUT` and
-`IS_PLAYER_DEAD`, and the hashes and names of `GET_ENTITY_MODEL`, `SET_ENTITY_DYNAMIC` and the three phone natives, in `src/config.hpp`.
+`IS_PLAYER_DEAD`, and the hashes and names of `GET_ENTITY_MODEL`, `SET_ENTITY_DYNAMIC`, the three phone natives and those for
+`src/game/control_gate.hpp`, in `src/config.hpp`.
 
 ```
 MIT License

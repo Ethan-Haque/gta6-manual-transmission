@@ -425,6 +425,11 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
     read_u64(doc, "natives", "phone_state", n.phone_state);
+    read_u64(doc, "natives", "interior", n.interior);
+    read_u64(doc, "natives", "gameplay_cam", n.gameplay_cam);
+    read_u64(doc, "natives", "cinematic_cam", n.cinematic_cam);
+    read_u64(doc, "natives", "frame_time", n.frame_time);
+    read_u64(doc, "natives", "script_time_scale", n.script_time_scale);
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
     if (const auto style = doc.get("hud", "style")) {
@@ -524,6 +529,11 @@ std::string game_sections(const Config& c) {
       << "phone_active = " << hex(n.phone_active) << "\n"
       << "phone_task = " << hex(n.phone_task) << "\n"
       << "phone_state = " << hex(n.phone_state) << "\n"
+      << "interior = " << hex(n.interior) << "\n"
+      << "gameplay_cam = " << hex(n.gameplay_cam) << "\n"
+      << "cinematic_cam = " << hex(n.cinematic_cam) << "\n"
+      << "frame_time = " << hex(n.frame_time) << "\n"
+      << "script_time_scale = " << hex(n.script_time_scale) << "\n"
       << "\n";
     return o.str();
 }

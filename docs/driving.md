@@ -45,7 +45,9 @@ it in every vehicle.
 The green arrows flash while an indicator is on; tap D-pad left or right for them. They keep their own beat, not that of the car's lamps.
 
 The gauge and menu are part of the game's own picture. In the pause menu, the map, loading screens and fades they disappear, and all buttons
-go back to the game.
+go back to the game. The same goes for whenever the game takes the controls while you sit in the car, as in a mod shop or a scene, and for the
+slow-motion shot of a crash. After a crash you drive on in the gear you were in, or in neutral if the car
+stands; after the rest the car is in neutral.
 
 ## Presets
 

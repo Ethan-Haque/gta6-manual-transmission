@@ -120,6 +120,11 @@ void set_control(const Control& control) noexcept;
 // Instead of set_control while the game is paused: the car resumes with the clutch as it was.
 void keep_control() noexcept;
 
+// The drive inputs the game itself makes for a vehicle, also while the mod leaves it alone. Every tick; 0 for none.
+void watch_inputs(std::uintptr_t vehicle) noexcept;
+struct GameInputs { float throttle{}, brake{}, handbrake{}; };
+[[nodiscard]] GameInputs game_inputs() noexcept; // at its last step
+
 // The gearbox of a car that is not under control, for the log.
 struct Peek {
     int gear{};

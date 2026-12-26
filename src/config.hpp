@@ -102,6 +102,12 @@ struct NativeHashes {
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
     std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
     std::uint64_t phone_state = 0xA0567FFC02A30D36;       // _GET_MOBILE_PHONE_STATE_FOR_PED(ped)
+    // From VISE's list, for game/control_gate.hpp.
+    std::uint64_t interior = 0xA89B909E4BE89767;          // GET_INTERIOR_FROM_ENTITY(entity) -> i32, 0 outside
+    std::uint64_t gameplay_cam = 0xB7CB1BED799F158E;      // IS_GAMEPLAY_CAM_RENDERING()
+    std::uint64_t cinematic_cam = 0xCE552407408387F8;     // IS_CINEMATIC_CAM_RENDERING()
+    std::uint64_t frame_time = 0xEB31C3C7A18DFDD6;        // GET_FRAME_TIME() -> f32, in game time
+    std::uint64_t script_time_scale = 0xAC6FA54338A21472; // _GET_SCRIPT_TIME_SCALE() -> f32
 };
 
 // What the controller's buttons are called on the screen. Auto: as on the one that is connected.
