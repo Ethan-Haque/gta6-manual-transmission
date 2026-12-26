@@ -114,8 +114,9 @@ void Driver::work_gears(float dt, const CarState& car) {
     if (tap_ <= 0.0f) held_.up = held_.down = held_.start = false;
     const auto& s = script_.steps[step_];
     shift_wait_ -= dt;
-    if (!s.gear || car.gear == *s.gear || shift_wait_ > 0.0f) return;
-    (car.gear < *s.gear ? held_.up : held_.down) = true;
+    const int now = car.gear == 0 ? car.going_in : car.gear;
+    if (!s.gear || now == *s.gear || shift_wait_ > 0.0f) return;
+    (now < *s.gear ? held_.up : held_.down) = true;
     tap_ = kTap;
     shift_wait_ = kShiftAgain;
 }

@@ -175,8 +175,13 @@ Page feel_page(const Config& config) {
         [](Config& c) -> float& { return c.rev_fall_time; }, 0.3f, 3.0f, 0.1f, "%.1f s"));
     items.push_back(slider("Coasting Sound", "How loud the engine stays when you coast in gear.",
         [](Config& c) -> float& { return c.coast_sound; }, 0.0f, 1.0f, 0.05f, "%.2f"));
-    items.push_back(toggle("Engine Varies by Car", "On: bigger engines are a little heavier and slower to rev, small ones lighter. Off: all the same.",
+    items.push_back(toggle("Cars Feel Different", "On: engine, clutch and gear lever are like the real car's. Off: the same in every car.",
         [](Config& c) -> bool& { return c.per_car_engine; }));
+    items.push_back(toggle("Real Gear Ratios", "On: the gears of a real manual gearbox. Off: the game's, often made for an automatic.",
+        [](Config& c) -> bool& { return c.real_gears; }));
+    items.push_back(toggle("Rushed Shifts Grind", "On: let the clutch out too early and the gear waits until the revs match. Off: it goes in anyway.",
+        [](Config& c) -> bool& { return c.gearbox.lever_grind; }));
+    items.back().dim = [](const Config& c) { return !c.enabled || c.gearbox.auto_clutch || !c.per_car_engine; };
     Item reset{"Reset to Defaults", "Puts the settings below the presets back. The other device keeps its own clutch and downshift settings."};
     reset.select_only = true;
     reset.change = [](Config& c, int) {
@@ -192,6 +197,8 @@ Page feel_page(const Config& config) {
         c.rev_fall_time = d.rev_fall_time;
         c.coast_sound = d.coast_sound;
         c.per_car_engine = d.per_car_engine;
+        c.real_gears = d.real_gears;
+        c.gearbox.lever_grind = d.gearbox.lever_grind;
     };
     items.push_back(std::move(reset));
     return page;

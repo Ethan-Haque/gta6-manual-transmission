@@ -14,6 +14,9 @@ struct RumbleInput {
     float idle_rpm{};
     float max_rpm{};
     bool in_gear{};
+    float shake{}; // the engine at idle, how uneven it is, and near the limiter: see Character
+    float lope{};
+    float buzz{};
 };
 
 struct Rumble {
@@ -25,7 +28,12 @@ class RumbleMixer {
 public:
     void stall() { hit({0.8f, 0.2f}, 0.3f); }
     void grind(bool missed) { hit({0.15f, missed ? 0.8f : 0.5f}, missed ? 0.3f : 0.15f); } // or only refused
+    void rushed() { hit({0.05f, 0.25f}, 0.12f); } // the gear has not gone in: told, not punished
     void money_shift() { hit({1.0f, 0.8f}, 0.45f); }
+    // A gear goes in: how heavy the lever is, and how crisp. Meant to stay below everything that tells of a mistake.
+    void gear_in(float thunk, float click) {
+        if (thunk > 0.0f || click > 0.0f) hit({std::min(thunk, 0.2f), std::min(click, 0.2f)}, 0.05f);
+    }
     // A downshift with revs this far off, of the maximum engine speed; `clean` is still a match and stays silent.
     void missed_match(float miss, float clean) {
         const float over = std::fabs(miss) - clean;
@@ -45,6 +53,7 @@ public:
             // Below idle the engine shakes, harder the closer it is to dying.
             out.low = 0.6f * std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f);
         }
+        add_engine(in, dt, out);
         if (left_ > 0.0f) {
             const float now = left_ / length_; // fades out
             out.low = std::max(out.low, pulse_.low * now);
@@ -60,6 +69,26 @@ public:
 private:
     static constexpr float kHolds = 0.03f; // of the maximum engine speed: a clutch that no longer slips
 
+    // The engine itself. A slipping clutch drowns it out: where that bites matters more.
+    void add_engine(const RumbleInput& in, float dt, Rumble& out) {
+        const float sum = in.engagement + in.bite + in.rpm + in.wheel_rpm + in.shake + in.lope + in.buzz + dt;
+        if (!std::isfinite(sum) || !(in.rpm > 0.0f) || !(in.idle_rpm > 0.0f) || !(in.max_rpm > in.idle_rpm)) return;
+        phase_ = std::fmod(phase_ + std::clamp(dt, 0.0f, 0.1f) * kLopeRate * std::clamp(in.rpm / in.idle_rpm, 0.5f, 2.0f), 1000.0f);
+        const bool bites = in.in_gear && in.engagement > in.bite;
+        const float slip = bites ? std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm : 0.0f;
+        const float quiet = 1.0f - std::clamp((slip - kHolds) / 0.06f, 0.0f, 1.0f);
+        // Two beats that never meet: an uneven idle has no steady rhythm.
+        const float beat = 0.5f + 0.25f * (std::sin(kTurn * phase_) + std::sin(kTurn * 1.62f * phase_));
+        const float idling = std::clamp((1.7f * in.idle_rpm - in.rpm) / (0.6f * in.idle_rpm), 0.0f, 1.0f);
+        const float high = std::clamp((in.rpm / in.max_rpm - kBuzzFrom) / (1.0f - kBuzzFrom), 0.0f, 1.0f);
+        out.low = std::max(out.low, in.shake * (1.0f - in.lope * beat) * idling * quiet);
+        out.high = std::max(out.high, in.buzz * high * high * quiet);
+    }
+
+    static constexpr float kLopeRate = 2.2f; // beats a second at idle
+    static constexpr float kTurn = 6.2832f;
+    static constexpr float kBuzzFrom = 0.7f; // of the maximum engine speed
+
     // The stronger one wins: a stall right after a money shift does not cut it short.
     void hit(Rumble pulse, float seconds) {
         const float now = left_ > 0.0f ? std::max(pulse_.low, pulse_.high) * left_ / length_ : 0.0f;
@@ -70,6 +99,7 @@ private:
 
     Rumble pulse_{};
     float left_{}, length_{1.0f};
+    float phase_{};
 };
 
 } // namespace trans

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/memory.hpp"
+#include "trans/gear_set.hpp"
 #include "trans/gearbox.hpp"
 
 #include <cstdint>
@@ -38,7 +39,9 @@ struct Engine {
     float torque{};
     float peak_torque{};   // Nm, of this car now
     int clutch_type{};
-    int top_gear{};        // forward gears in this car's box, 0 when unknown
+    int top_gear{};        // forward gears in this car's box, 0 when unknown; ours when it has a gear set
+    int game_gears{};      // the same in the game's own box
+    float game_first{}, game_top{}; // ratios of its outer gears, final drive included
     int reverse_index{};   // of reverse in it, -1 for none, as on bikes: see trans::gear_index
     float brake{};         // brake the simulation gets
     float sim_throttle{};  // and throttle, negative in reverse
@@ -110,6 +113,7 @@ struct Control {
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input
     bool hold_reverse{};        // hold reverse, whatever pedal the game sees
     int hold_gear{};            // forward gear to hold instead of shifting automatically, 0 for none
+    trans::GearSet gears{};     // with hold_gear: ratios to use in place of the game's
 };
 // Every tick. Expires after half a second without a refresh.
 void set_control(const Control& control) noexcept;

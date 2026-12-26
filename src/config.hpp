@@ -96,6 +96,7 @@ struct NativeHashes {
     std::uint64_t player_dead = 0x98670C68D163C034;       // IS_PLAYER_DEAD(player index)
     std::uint64_t estimated_max_speed = 0x6EAD60F401AD0CBB; // GET_VEHICLE_ESTIMATED_MAX_SPEED(veh) m/s
     std::uint64_t vehicle_class = 0xB9A1D69F41F0839E;     // GET_VEHICLE_CLASS(veh) 0..29
+    std::uint64_t entity_model = 0x6DEF2C9A2589560C;      // GET_ENTITY_MODEL(entity) -> u64
     // Named by VISE only; their arguments were read from the game's code.
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
     std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
@@ -124,7 +125,7 @@ struct HudConfig {
 
 // The settings the keyboard and the controller each have for themselves.
 struct Feel {
-    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{};
+    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{}, lever_grind{};
     float clutch_button_time{}, clutch_sync_time{}, stall_lurch{}, engine_inertia{}, flywheel{}, downshift_time{};
 
     bool operator==(const Feel&) const = default;
@@ -153,7 +154,8 @@ struct Config {
     bool launch_assist = true; // [engine] with gas, the clutch slips as softly as the engine needs
     float rev_rise_time = 0.5f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
     float rev_fall_time = 0.9f; // [engine] and back to idle
-    bool per_car_engine = true; // [engine] scale engine_inertia and the rev times to the size of the car's engine
+    bool per_car_engine = true; // [engine] every car has its own engine, clutch and lever, see trans/character.hpp
+    bool real_gears = true;     // [engine] the gears of a real manual box instead of the game's
     float coast_sound = 0.5f;  // [engine] load the engine sound hears off the throttle, 0..1
     bool hold_gear = true;     // [engine] leave out the game's automatic shifts
     bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills
@@ -185,7 +187,7 @@ void set_feel(Config& config, bool keyboard, const Feel& feel);
 struct FeelPreset {
     const char* name;
     float clutch_sync_time, stall_lurch, engine_inertia, flywheel, downshift_time;
-    bool launch_assist, clutchless_shifts;
+    bool launch_assist, clutchless_shifts, lever_grind;
 
     [[nodiscard]] bool matches(const Feel& feel) const;
     void apply(Feel& feel) const;

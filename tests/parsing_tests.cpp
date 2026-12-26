@@ -319,10 +319,14 @@ TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
 TEST(clutchless_setting_round_trips) {
     auto config = default_config();
     config.gearbox.clutchless_shifts = !config.gearbox.clutchless_shifts;
-    config.per_car_engine = false;
+    config.per_car_engine = config.real_gears = false;
+    config.gearbox.lever_grind = true;
     const auto saved = parse_config(serialize_config(config));
     CHECK_EQ(saved.gearbox.clutchless_shifts, config.gearbox.clutchless_shifts);
     CHECK(!saved.per_car_engine);
+    CHECK(!saved.real_gears);
+    CHECK(saved.gearbox.lever_grind);
+    CHECK(!feel_of(saved, true).lever_grind); // the keyboard's own
 }
 
 TEST(rumble_setting_round_trips) {
@@ -340,6 +344,11 @@ TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {
     CHECK_NEAR(feel_of(c, true).clutch_button_time, 0.15f, 1e-6f); // no part of a preset
     CHECK_NEAR(feel_of(c, false).engine_inertia, feel_of(c, true).engine_inertia, 1e-6f);
     CHECK(feel_presets()[1].matches(feel_of(parse_config(serialize_config(c)), false)));
+
+    // Hardcore as it was before the lever took time: it gets that too, unless the player has turned it off.
+    const std::string last = "clutchless_shifts = true\n[engine]\nclutch_sync_time = 0.1\nflywheel = 3.5\ndownshift_time = 0.55\nengine_inertia = 0.3\nstall_lurch = 2\nlaunch_assist = false\n";
+    CHECK(feel_presets()[1].matches(feel_of(parse_config("[gearbox]\n" + last), false)));
+    CHECK(!feel_of(parse_config("[gearbox]\nlever_grind = false\n" + last), false).lever_grind);
 
     const auto own = parse_config(std::string("[gearbox]\nclutchless_shifts = false\n[engine]\n") + hardcore); // changed by the player
     CHECK_NEAR(own.engine_inertia, 0.2f, 1e-6f);

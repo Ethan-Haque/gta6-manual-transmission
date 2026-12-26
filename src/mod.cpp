@@ -13,7 +13,9 @@
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
 #include "trans/at_wheel.hpp"
+#include "trans/car_catalog.hpp"
 #include "trans/car_feel.hpp"
+#include "trans/gear_set.hpp"
 #include "trans/limited.hpp"
 #include "trans/parking.hpp"
 #include "trans/handbrake.hpp"
@@ -116,6 +118,11 @@ trans::RumbleMixer g_rumble;
 dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
+trans::CarFacts g_facts;
+trans::CarCharacter g_character;
+bool g_character_told{};    // in the log, for this car
+trans::GearSet g_gears;     // the real box in place of the game's, if any
+int g_game_gears{};         // forward gears of the game's own box, 0 while unknown
 trans::Starter g_starter;
 trans::EngineWatch g_engine_watch;
 trans::Handbrake g_brake;
@@ -596,8 +603,9 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     const auto engine = physics_hook::engine();
     if (engine.live) g_no_reverse = engine.reverse_index < 0;
     const int reverse = engine.live ? engine.reverse_index : g_no_reverse ? -1 : 0;
+    // The game looks its gear up in a table, which may be shorter than the box of ours.
     const int game_gear = out.gear == trans::kReverse ? d.reverse_gear_value
-        : trans::gear_index(out.gear == trans::kNeutral ? g_last_forward_gear : out.gear, reverse);
+        : trans::gear_index(trans::game_gear(out.gear == trans::kNeutral ? g_last_forward_gear : out.gear, g_game_gears), reverse);
     // Writing both current and next gear each frame stops the automatic box from shifting.
     if (!limited() && !(g_no_reverse && out.gear == trans::kReverse)) {
         if (d.gear) drivetrain::write(g_vehicle_object, *d.gear, game_gear);
@@ -607,6 +615,12 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     apply_drive_cut(out.engagement);
 
     switch (out.event) {
+    case trans::Event::Shifted:
+        if (out.gear != trans::kNeutral && g_config.per_car_engine) {
+            const auto& c = trans::character(g_character.kind);
+            g_rumble.gear_in(c.thunk, c.click);
+        }
+        break;
     case trans::Event::Stalled:
         g_rumble.stall();
         g_starter.stop();
@@ -628,6 +642,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     case trans::Event::OnTheGas: notify("Clutch, or lift off the gas!"); break;
     case trans::Event::TooFastForGear: notify("Too fast for that gear"); break;
     case trans::Event::Ground: g_rumble.grind(true); notify("Missed it: revs did not match"); break;
+    case trans::Event::Rushed: g_rumble.rushed(); notify("Too quick: match the revs, or press the clutch again"); break;
     case trans::Event::StartRefused: notify("Clutch in or neutral to start"); break;
     default: break;
     }
@@ -731,6 +746,9 @@ void look_at_vehicle() {
     const int type = natives::available(n.vehicle_class) ? invoke<std::int32_t>(n.vehicle_class, g_vehicle) : -1;
     const int reverse = number(0xF4);
     g_vehicle_class = type;
+    g_facts = {};
+    g_facts.vehicle_class = type;
+    g_facts.model = natives::available(n.entity_model) ? invoke<std::uint64_t>(n.entity_model, g_vehicle) : 0;
     g_limited_gears = trans::limited_gears(count, reverse);
     g_limited_speed = trans::limited_top_speed(estimate, g_config.gearbox.top_speed);
     mtlog::writef("Vehicle: class %d, top speed %.1f m/s, %d gears in all, reverse at %d.", type, estimate, count, reverse);
@@ -776,6 +794,12 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.idle_rpm = engine.idle_rpm;
     in.max_rpm = engine.max_rpm;
     in.in_gear = out->gear != trans::kNeutral && !g_config.gearbox.auto_clutch;
+    if (g_config.per_car_engine && !g_config.keyboard_active) { // a controller that lies on the table must not hum
+        const auto& c = trans::character(g_character.kind);
+        in.shake = c.shake;
+        in.lope = c.lope;
+        in.buzz = c.buzz;
+    }
     const auto motors = g_rumble.update(in, g_config.rumble, dt);
     pad_hook::set_rumble(motors.low, motors.high);
 }
@@ -852,6 +876,33 @@ void see_engine(const physics_hook::Engine& engine) {
     if (g_engine_seen || !engine.live) return;
     g_engine_seen = true;
     mtlog::writef("Clutch hook is live on this car: %s.", engine_status(engine).c_str());
+}
+
+// What this car is like, once the game has told enough about it.
+void know_car(const physics_hook::Engine& engine) {
+    if (!engine.live || engine.game_gears <= 0) return;
+    g_game_gears = engine.game_gears;
+    g_facts.max_rpm = engine.max_rpm;
+    g_facts.peak_torque = g_peak_torque.update(engine.peak_torque);
+    g_facts.gears = engine.game_gears;
+    g_facts.no_reverse = engine.reverse_index < 0;
+    if (!g_character_told) g_character = trans::character_of(g_facts); // not again: its numbers change a little while it drives
+    g_feel = g_config.per_car_engine ? trans::car_feel(g_character.kind, g_facts.peak_torque, g_facts.max_rpm) : trans::CarFeel{};
+    g_gears = g_config.real_gears && g_config.hold_gear
+        ? trans::fit_gears(g_character.kind, g_character.gears, engine.game_first, engine.game_top) : trans::GearSet{};
+    if (g_gears.count > 0) g_last_forward_gear = std::min(g_last_forward_gear, g_gears.count);
+    if (g_character_told) return;
+    g_character_told = true;
+    mtlog::writef("Model %016llX is a %s%s: engine x%.2f, revs x%.2f up and x%.2f down, lever %.2f s.", static_cast<unsigned long long>(g_facts.model),
+        trans::character(g_character.kind).name, g_character.known ? "" : " by its numbers", g_feel.inertia, g_feel.rev_time, g_feel.fall_time, g_feel.lever);
+    std::string gears;
+    char text[16];
+    for (int i = 1; i <= g_gears.count; ++i) {
+        std::snprintf(text, sizeof(text), " %.2f", g_gears.ratio[i]);
+        gears += text;
+    }
+    mtlog::writef("Its box: %d gears, %.2f to %.2f, in the game;%s.", engine.game_gears, engine.game_first, engine.game_top,
+        g_gears.count > 0 ? gears.c_str() : " kept");
 }
 
 std::string test_status() {
@@ -1042,6 +1093,7 @@ void run_driver(float dt, float speed, bool in_world) {
     car.max_rpm = engine.max_rpm;
     car.engagement = g_last_engagement;
     car.gear = g_gearbox.gear();
+    car.going_in = g_pending;
     car.stalled = g_gearbox.stalled();
     g_driver.tick(dt, scene, g_config);
 }
@@ -1132,7 +1184,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.match_age = g_match_age;
     hud.drive_cut = debug.drive_cut;
     if (out) {
-        hud.gear = out->gear;
+        hud.gear = out->lever ? out->pending : out->gear; // not through N on the way
         hud.rpm = out->rpm;
         hud.engagement = out->engagement;
         hud.stalled = !out->engine_on;
@@ -1142,7 +1194,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
         if (engine.live) hud.engine_rpm = engine.rpm;
         if (engine.live) hud.max_rpm = engine.max_rpm;
         hud.no_reverse = g_no_reverse;
-        if (engine.live) hud.forward_gears = engine.top_gear;
+        if (engine.live) hud.forward_gears = engine.game_gears;
         if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
             !g_config.gearbox.auto_clutch)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
@@ -1295,6 +1347,11 @@ void tick() {
         g_limited_time = 0.0f;
         physics_hook::set_control({}); // or the last car's engine would pass for this one's
         g_peak_torque.reset();
+        g_feel = {};
+        g_character = {};
+        g_character_told = false;
+        g_gears = {};
+        g_game_gears = 0;
         if (g_automap.active()) {
             g_automap.stop();
             g_automap_result = {};
@@ -1352,11 +1409,12 @@ void tick() {
         state.speed = speed;
         state.forward = invoke<natives::Vec3>(n.speed_vector, vehicle, true).y;
         const auto engine = physics_hook::engine();
-        g_feel = g_config.per_car_engine && engine.live
-            ? trans::car_feel(g_peak_torque.update(engine.peak_torque), engine.max_rpm) : trans::CarFeel{};
+        know_car(engine);
+        state.lever_time = g_feel.lever;
         if (engine.live && engine.max_rpm > 0.0f) {
             state.game_rpm = engine.rpm / engine.max_rpm;
-            if (!d.top_gear && engine.top_gear > 0) state.game_top_gear = engine.top_gear;
+            if (g_gears.count > 0) state.game_top_gear = g_gears.count;
+            else if (!d.top_gear && engine.game_gears > 0) state.game_top_gear = engine.game_gears;
             state.wheel_rpm = engine.wheel_rpm / engine.max_rpm;
             switch (g_starter.update(engine.rpm, engine.idle_rpm, dt)) {
             case trans::Starter::Result::Again:
@@ -1416,7 +1474,7 @@ void tick() {
             if (const auto rpm = drivetrain::read(g_vehicle_object, *d.rpm))
                 state.game_rpm = static_cast<float>(*rpm) * d.rpm_scale;
         }
-        if (d.top_gear) {
+        if (d.top_gear && g_gears.count == 0) {
             if (const auto top = drivetrain::read(g_vehicle_object, *d.top_gear)) state.game_top_gear = static_cast<int>(*top);
         }
         out = g_gearbox.update(dt, frame.driver, state);
@@ -1462,7 +1520,7 @@ void tick() {
             control.slip_clutch = false;
         }
         control.clutch_bite = g_config.clutch_bite;
-        control.clutch_sync_time = g_config.clutch_sync_time;
+        control.clutch_sync_time = g_config.clutch_sync_time * g_feel.grab;
         const bool pedal = !g_config.gearbox.auto_clutch;
         control.stalling = pedal && g_config.gearbox.stalling;
         control.launch_assist = !pedal || g_config.launch_assist;
@@ -1471,8 +1529,8 @@ void tick() {
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
-        control.flywheel = g_config.flywheel;
-        control.downshift_time = g_config.downshift_time;
+        control.flywheel = g_config.flywheel * g_feel.kick;
+        control.downshift_time = g_config.downshift_time * g_feel.drag;
         control.slide = g_slide_now;
         control.drift_momentum = g_config.drift_momentum;
         control.forward = forward;
@@ -1495,6 +1553,7 @@ void tick() {
         if (g_config.hold_gear) {
             control.hold_reverse = out->gear == trans::kReverse;
             if (!control.hold_reverse) control.hold_gear = g_last_forward_gear;
+            control.gears = g_gears;
         }
         // The engine would push a vehicle without reverse forwards. With the clutch open only the game moves it back.
         if (g_no_reverse && out->gear == trans::kReverse) control.engagement = 0.0f;
@@ -1503,6 +1562,7 @@ void tick() {
             control.free_roll = control.hold = g_rest_now = false;
             control.hold_reverse = false;
             control.hold_gear = 0;
+            control.gears = {};
         }
     }
     if (g_handed) control.component = entity::component(g_vehicle_object, kDrivetrainComponent); // only to see whether it is stepped

@@ -137,7 +137,10 @@ src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
 src/trans/at_wheel.hpp     whether the player or somebody else drives
 src/trans/parking.hpp      keeps a standing car still
 src/trans/limited.hpp      gears of vehicles whose engine is not known
-src/trans/car_feel.hpp     bigger engines are heavier
+src/trans/character.*      the kinds of cars, and which one a car is
+src/trans/car_catalog.*    the kinds of the known models
+src/trans/car_feel.hpp     what that makes of the player's settings
+src/trans/gear_set.hpp     the gears of real boxes, fitted to the game's cars
 src/trans/rumble.hpp       what the controller's motors tell
 
 src/game/natives.*         native calls by hash + per-frame game-thread hook

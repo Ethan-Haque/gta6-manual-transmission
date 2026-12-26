@@ -1,0 +1,59 @@
+#pragma once
+
+#include "trans/character.hpp"
+#include "trans/gearbox.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+// The gears of a real manual box, fitted to a car of the game. Pure logic, unit tested.
+//
+// The game gives most cars the many gears of an automatic. A real box has its own steps between them: a close one keeps a small engine in
+// its best revs, and an old pickup has a crawler first and long gaps. The steps are taken from real boxes. Top gear stays the game's, so
+// the car is about as fast as before, and first gear stays near the game's, so it still pulls away.
+namespace trans {
+
+struct GearSet {
+    int count{};                  // 0: the game's own gears
+    float ratio[kMaxGears + 1]{}; // final drive included, from 1
+
+    bool operator==(const GearSet&) const = default;
+};
+
+// Every gear against the top one, first to top. Null for a number of gears no real box is known for.
+inline const float* real_steps(Kind kind, int gears) {
+    static constexpr float kThree[]{2.60f, 1.55f, 1.0f};                      // column shift
+    static constexpr float kFourClose[]{2.20f, 1.64f, 1.27f, 1.0f};           // Muncie M21
+    static constexpr float kFourMuscle[]{2.52f, 1.88f, 1.46f, 1.0f};          // Muncie M20
+    static constexpr float kFour[]{3.50f, 2.10f, 1.40f, 1.0f};
+    static constexpr float kFourTruck[]{6.55f, 3.58f, 1.70f, 1.0f};           // SM465, with a crawler
+    static constexpr float kFiveClose[]{4.17f, 2.35f, 1.61f, 1.16f, 1.0f};    // Toyota T50
+    static constexpr float kFive[]{4.32f, 2.33f, 1.60f, 1.18f, 1.0f};
+    static constexpr float kSixClose[]{4.14f, 2.87f, 2.07f, 1.57f, 1.24f, 1.0f};
+    static constexpr float kSix[]{4.50f, 2.70f, 1.90f, 1.47f, 1.20f, 1.0f};
+    static constexpr float kSixMuscle[]{4.40f, 2.95f, 2.10f, 1.58f, 1.23f, 1.0f};
+    switch (gears) {
+    case 3: return kThree;
+    case 4: return kind == Kind::OldPickup ? kFourTruck : kind == Kind::Sixties ? kFourClose : kind == Kind::OldMuscle ? kFourMuscle : kFour;
+    case 5: return kind == Kind::Economy || kind == Kind::OldSedan || kind == Kind::OldPickup ? kFive : kFiveClose;
+    case 6: return kind == Kind::Supercar ? kSixClose : kind == Kind::ModernMuscle ? kSixMuscle : kSix;
+    default: return nullptr;
+    }
+}
+
+constexpr float kShortestFirst = 1.15f, kTallestFirst = 0.8f; // of the game's first gear
+
+// `first` and `top` are the ratios of the game's outer gears, final drive included.
+inline GearSet fit_gears(Kind kind, int gears, float first, float top) {
+    const float* steps = real_steps(kind, gears);
+    if (!steps || !std::isfinite(first) || !std::isfinite(top) || !(top > 0.0f) || !(first > 1.2f * top)) return {};
+    const float spread = first / top;
+    const float wanted = std::max(1.2f, std::clamp(steps[0], kTallestFirst * spread, kShortestFirst * spread));
+    const float stretch = std::log(wanted) / std::log(steps[0]); // the same shape, wider or closer
+    GearSet set;
+    set.count = gears;
+    for (int i = 0; i < gears; ++i) set.ratio[i + 1] = top * std::pow(steps[i], stretch);
+    return set;
+}
+
+} // namespace trans

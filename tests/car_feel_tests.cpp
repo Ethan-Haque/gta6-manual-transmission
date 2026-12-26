@@ -6,27 +6,52 @@
 
 using namespace trans;
 
-TEST(reference_car_keeps_the_settings) {
-    const auto f = car_feel(kReferenceTorque, kReferenceRpm);
-    CHECK_NEAR(f.inertia, 1.0f, 1e-5f);
-    CHECK_NEAR(f.rev_time, 1.0f, 1e-5f);
+namespace {
+// As recorded in the game.
+CarFeel bike() { return car_feel(Kind::Superbike, 55.0f, 13750.0f); }
+CarFeel tempesta() { return car_feel(Kind::Supercar, 475.0f, 8500.0f); }
+CarFeel futo() { return car_feel(Kind::LightClassic, 147.0f, 7100.0f); }
+CarFeel gauntlet() { return car_feel(Kind::OldMuscle, 457.0f, 5250.0f); }
+CarFeel emperor() { return car_feel(Kind::OldSedan, 268.0f, 4800.0f); }
+CarFeel hauler() { return car_feel(Kind::Truck, 1868.0f, 2200.0f); }
+} // namespace
+
+TEST(revs_climb_quickest_on_a_bike_and_slowest_in_a_truck) {
+    CHECK(bike().rev_time < tempesta().rev_time);
+    CHECK(tempesta().rev_time < futo().rev_time);
+    CHECK(futo().rev_time < gauntlet().rev_time);
+    CHECK(gauntlet().rev_time < emperor().rev_time);
+    CHECK(emperor().rev_time < hauler().rev_time);
+    CHECK_NEAR(0.5f * bike().rev_time, 0.18f, 0.03f); // seconds, with the default setting
+    CHECK_NEAR(0.9f * hauler().fall_time, 1.9f, 0.1f);
 }
 
-TEST(bigger_engines_are_heavier_and_lazier_but_only_a_little) {
-    const auto small = car_feel(230.0f, 6500.0f), big = car_feel(507.0f, 7100.0f), truck = car_feel(1850.0f, 2200.0f);
-    CHECK(small.inertia > 0.75f && small.inertia < 1.0f);
-    CHECK(big.inertia > 1.0f && big.inertia < 1.25f);
+TEST(only_trucks_have_a_trucks_flywheel) {
+    for (int i = 0; i < kKinds; ++i) {
+        const auto kind = static_cast<Kind>(i);
+        if (kind == Kind::Truck) continue;
+        for (const float torque : {20.0f, 400.0f, 1200.0f})
+            for (const float rpm : {4000.0f, 7000.0f, 14000.0f}) CHECK(0.3f * car_feel(kind, torque, rpm).inertia < 1.0f);
+    }
+    CHECK(hauler().inertia > 10.0f && hauler().inertia <= 15.0f);
+}
+
+TEST(a_bigger_engine_of_the_same_kind_is_a_little_lazier) {
+    const auto small = car_feel(Kind::Sports, 250.0f, 7500.0f), big = car_feel(Kind::Sports, 700.0f, 6500.0f);
     CHECK(small.rev_time < big.rev_time);
-    CHECK(truck.inertia > 10.0f && truck.inertia <= 15.0f && truck.rev_time <= 1.5f);
-    CHECK(truck.inertia > big.inertia && truck.rev_time > big.rev_time);
+    CHECK(small.inertia < big.inertia);
+    CHECK(big.rev_time / small.rev_time < 1.4f);
 }
 
 TEST(car_feel_survives_bad_numbers) {
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    for (const auto& f : {car_feel(nan, 7000.0f), car_feel(400.0f, nan), car_feel(0.0f, 7000.0f), car_feel(400.0f, 0.0f)}) {
-        CHECK_NEAR(f.inertia, 1.0f, 1e-6f);
-        CHECK_NEAR(f.rev_time, 1.0f, 1e-6f);
-    }
+    for (int i = 0; i < kKinds; ++i)
+        for (const auto& f : {car_feel(static_cast<Kind>(i), nan, 7000.0f), car_feel(static_cast<Kind>(i), 400.0f, nan),
+                 car_feel(static_cast<Kind>(i), 0.0f, 0.0f)})
+            CHECK(f.inertia > 0.0f && f.inertia < 20.0f && f.rev_time > 0.0f && f.rev_time < 3.0f && f.fall_time > 0.0f && f.fall_time < 3.0f);
+    const auto electric = car_feel(Kind::Electric, 500.0f, 6500.0f);
+    CHECK_NEAR(electric.inertia, 1.0f, 1e-6f);
+    CHECK_NEAR(electric.lever, 0.0f, 1e-6f);
 }
 
 TEST(peak_torque_keeps_the_highest_until_the_next_car) {
@@ -37,13 +62,4 @@ TEST(peak_torque_keeps_the_highest_until_the_next_car) {
     CHECK_NEAR(peak.update(364.0f), 507.0f, 1e-3f);
     peak.reset();
     CHECK_NEAR(peak.update(230.0f), 230.0f, 1e-3f);
-}
-
-TEST(only_a_trucks_revs_fall_slowly) {
-    CHECK_NEAR(0.9f * car_feel(1850.0f, 2200.0f).fall_time, 1.9f, 0.1f); // seconds, with the default setting
-    for (const float max : {5800.0f, 6500.0f, 7100.0f}) {
-        const auto car = car_feel(400.0f, max);
-        CHECK_NEAR(car.fall_time, car.rev_time, 1e-6f);
-    }
-    CHECK_NEAR(CarFeel{}.fall_time, 1.0f, 1e-6f);
 }

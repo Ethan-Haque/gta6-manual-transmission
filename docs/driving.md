@@ -7,6 +7,7 @@ How the manual gearbox behaves, and what you can change. The basics are in the [
 - [Automatic clutch](#automatic-clutch)
 - [Pulling away and stalling](#pulling-away-and-stalling)
 - [Shifting](#shifting)
+- [Every car is different](#every-car-is-different)
 - [Rolling, hills and drifts](#rolling-hills-and-drifts)
 - [Handbrake](#handbrake)
 - [Vehicles without engine data](#vehicles-without-engine-data)
@@ -51,8 +52,8 @@ The keyboard and the controller each have their own driving settings, and the la
 device you use it with; both presets are always shown. In `mt.ini` the keyboard's are in `[keyboard]`.
 
 **Driving Feel > Controller Preset** and **Keyboard Preset** set how much is done for you: Easy (the default) or Hardcore. The car is
-the same in both. Easy slips the clutch for you as you pull away and smooths out a missed downshift; Hardcore does neither, and turns clutchless
-shifts on. Anything you change yourself makes it Custom.
+the same in both. Easy slips the clutch for you as you pull away and smooths out a missed downshift; Hardcore does neither, turns clutchless
+shifts on, and lets a rushed shift grind. Anything you change yourself makes it Custom.
 
 Older versions also made the engine lighter and the stall harder on Hardcore. If you had one of the two presets, `mt.ini` gets the new one by
 itself; settings of your own stay.
@@ -100,6 +101,34 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
   counts from the gear you came from. **Clutchless Shifts** in the menu (`clutchless_shifts` in `[gearbox]`) turns this on; it is off by default.
 - With the phone out all buttons are the phone's, and the gear stays as it is.
 
+## Every car is different
+
+The mod knows about 185 of the game's cars and what they are modelled on; the others get a character from their engine, gears and class. It decides:
+
+| | Revs | Gear lever | Gears |
+|---|---|---|---|
+| Superbikes | almost instant | very quick | the game's |
+| Supercars | very quick, sharp clutch | quick | 6, close |
+| Sports cars | quick | quick, precise | 6 |
+| Light classics, such as the '85 Futo | quick, a light flywheel | crisp | 5, close |
+| Sports cars of the sixties | middling, a little lumpy | notchy | 4, close |
+| Modern muscle cars | strong and heavy | heavy | 6 |
+| Old muscle cars | lazy, a lumpy idle | long throws | 4 |
+| Everyday cars | ordinary, a soft clutch | light | 5 |
+| Old sedans | lazy | vague and slow | 4 |
+| SUVs and big modern cars | smooth and heavy | middling | 6 |
+| Old pickups and vans | slow | slow and heavy | 4, a very short first |
+| Trucks | slow to rise and to fall | the slowest | the game's |
+
+- **The lever takes time**, from 0.02 s on a superbike to 0.12 s in a truck: an ordinary tap of the clutch is long enough. Let go much too early in a
+  slow one and it grinds, and the gear waits: it slips in by itself once the revs match, or when you press the clutch again. **Rushed Shifts Grind** (`lever_grind` in `[gearbox]`) is off on Easy: the gear
+  goes in anyway.
+- **Real Gear Ratios** (`real_gears` in `[engine]`) gives cars the gears of a real manual gearbox, where the game often has seven or eight of an automatic. Top
+  gear stays as long as the game's, and first stays near it.
+- **Cars Feel Different** (`per_car_engine`) turns the rest off, so that all cars rev, grab and shift alike. Trucks need it on: with the flywheel of a car they
+  stall easily. The sliders still count: each car does what they say in its own way.
+- Electric cars have one gear and are left as they are.
+
 ## Rolling, hills and drifts
 
 - In neutral or with the clutch in, the car rolls down a slope, but stands still on flat ground and gentle slopes (less than 5 %).
@@ -134,14 +163,13 @@ An engine that does not start after several tries is given back to the game, ped
 
 ## Engine, sound and rumble
 
-- Bigger engines are a little heavier and rev more slowly, small ones the other way round. `per_car_engine = false` in `[engine]` makes all cars
-  alike. Trucks need it on: with the flywheel of a car they stall easily. With gas a truck's clutch always slips a little, even with Launch
+- How an engine revs and how heavy it is depends on the [car](#every-car-is-different). With gas a truck's clutch always slips a little, even with Launch
   Assist off, or its first gear would spin the tyres.
 - In neutral or with the clutch in, only your pedal moves the revs: `rev_rise_time` and `rev_fall_time` in `[engine]` set how fast. The engine
   sound follows them exactly.
 - Coasting in gear, the engine sound keeps some load, so it is louder: `coast_sound`, 0 for the game's own sound.
 - The controller rumbles where the clutch bites, when the engine struggles below idle, and for a stall, a missed downshift, a refused gear and
-  a money shift. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. The game's
+  a money shift. A gear that goes in is a soft click or thunk, an old V8 shakes at idle, and a fast engine buzzes near its limit. A matched downshift stays silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. The game's
   own rumble goes on.
 
 ## Controls in detail

@@ -79,7 +79,7 @@ float drop_the_suv(float lurch, float dt, float& top) {
     constexpr float idle = 850.0f, peak = 840.0f, radius = 0.395f, ratio = 23.119f, mass = 2200.0f, grip = 12.5f;
     LaunchEngine launch;
     LaunchConfig config;
-    config.inertia = 0.2f * car_feel(peak, 6400.0f).inertia;
+    config.inertia = 0.2f * car_feel(Kind::Luxury, peak, 6400.0f).inertia;
     config.assist = false;
     config.lurch = lurch;
     float speed = 0.0f, rpm = idle;
@@ -108,7 +108,7 @@ TEST(spinning_wheels_end_the_lurch_with_gas) {
     for (const float dt : kRates) {
         LaunchEngine launch;
         LaunchConfig config;
-        config.inertia = 0.2f * car_feel(840.0f, 6400.0f).inertia;
+        config.inertia = 0.2f * car_feel(Kind::Luxury, 840.0f, 6400.0f).inertia;
         config.assist = false;
         config.lurch = 3.5f;
         LaunchOutput out{};
@@ -381,7 +381,7 @@ float truck_launch(float inertia, float ratio, float gas, float share, float dt)
 } // namespace
 
 TEST(a_truck_pulls_away_on_gas_and_still_stalls_without) {
-    const float hardcore = 0.2f * car_feel(1850.0f, 2200.0f).inertia, easy = 0.4f * car_feel(1850.0f, 2200.0f).inertia;
+    const float hardcore = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia, easy = 0.4f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
     for (const float dt : kRates) {
         for (const float inertia : {hardcore, easy}) {
             for (const float ratio : {13.81f, 22.0f}) { // first and reverse
@@ -441,7 +441,7 @@ TEST(spinning_wheels_do_not_eat_a_heavy_flywheel) {
 
 // Recorded on Hardcore: at a third of the gas the clutch pushed 2.5 times as hard as the game's can, and the tyres span.
 TEST(a_truck_on_light_gas_pulls_away_without_spinning) {
-    const float inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+    const float inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
     for (const float dt : kRates) {
         for (const float gas : {0.2f, 0.35f, 0.7f, 1.0f}) {
             LaunchEngine launch;
@@ -473,7 +473,7 @@ TEST(a_truck_survives_short_lifts_but_not_no_gas) {
         for (const bool blips : {true, false}) {
             LaunchEngine launch;
             LaunchConfig config;
-            config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+            config.inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
             config.assist = false;
             config.lurch = 3.5f;
             float rpm = 900.0f, speed = 0.0f, most = 0.0f;
@@ -678,7 +678,7 @@ TEST(idling_along_on_the_flat_or_a_gentle_slope_goes_on) {
         Hill semi;
         semi.dt = dt;
         semi.idle = 650.0f; semi.max = 2200.0f; semi.peak = 1850.0f; semi.radius = 0.6f; semi.mass = 13000.0f; semi.ratio = 13.81f; semi.drag = 50.0f;
-        semi.config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+        semi.config.inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
         semi.pull_away();
         CHECK(semi.idle_along(30.0f) < 0.0f);
         std::printf("    others: %.0f of 850, semi %.0f of 650 rpm\n", reference.wheels(), semi.wheels());

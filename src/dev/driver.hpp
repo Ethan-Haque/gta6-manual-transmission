@@ -17,6 +17,7 @@ struct CarState {
     float rpm{}, wheel_rpm{}, max_rpm{}; // engine, and what the road asks for in the selected gear
     float engagement{};     // clutch, 1 closed
     int gear{};
+    int going_in{}; // a gear on its way in while `gear` is neutral, 0 for none
     bool stalled{};
 };
 

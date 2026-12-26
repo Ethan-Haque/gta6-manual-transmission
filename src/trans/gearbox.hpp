@@ -25,6 +25,7 @@ struct GearboxConfig {
     float shift_light_rpm = 0.9f;
     float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
     bool clutchless_shifts = false;      // without the pedal a gear goes in once the revs match it
+    bool lever_grind = false;            // the clutch let out before the lever is home: the gear does not go in
 };
 
 struct DriverInput {
@@ -48,16 +49,19 @@ struct VehicleSnapshot {
     bool engine_died{};      // and it has
     bool no_engine{};      // nothing is known of the engine, see limited.hpp: it cannot stall
     int game_top_gear{-1}; // from the game's handling data when known, otherwise negative
+    float lever_time{};    // seconds this car's lever takes from one gear to the next
 };
 
 enum class Event { None, Shifted, ShiftRefused, TooFastForReverse, Stalled, Started, StartRefused,
     OnTheGas,       // it does not come out of gear under load without the clutch
     TooFastForGear, // the engine cannot turn that fast
-    Ground };       // the revs did not match in time: left in neutral
+    Ground,         // the revs did not match in time: left in neutral
+    Rushed };       // the clutch came out before the lever was home: the gear waits for matching revs, or the clutch
 
 struct GearboxOutput {
     int gear{kNeutral};
-    int pending{kNeutral};  // a gear that goes in as soon as the revs match, kNeutral for none
+    int pending{kNeutral};  // a gear on its way in, kNeutral for none
+    bool lever{};           // with the clutch: it goes in by itself, whatever the revs
     float engagement{1.0f}; // clutch engagement to apply: 0 open .. 1 closed
     float rpm{};            // for the HUD
     bool engine_on{true};
@@ -72,6 +76,8 @@ constexpr float kAutoClutchThrottle = 0.03f;
 // Shifting without the pedal: up to this much gas a gear comes out, and the next one has so long to go in.
 constexpr float kClutchlessThrottle = 0.15f;
 constexpr float kClutchlessTime = 0.8f; // seconds
+constexpr float kClutchlessLever = 0.5f; // of the lever's time: the load is off it, and the revs may not be missed on the way
+constexpr float kLeverGrace = 0.08f;     // seconds the clutch may come out before the lever is home
 
 class Gearbox {
 public:
@@ -100,7 +106,15 @@ private:
     // Shifts without the pedal: is this gear in the reach of the revs, and has it just gone in or been missed?
     [[nodiscard]] Event try_clutchless(int target, const DriverInput& input, const VehicleSnapshot& vehicle);
     Event update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready);
-    void forget_pending() noexcept { pending_ = missed_from_ = origin_ = kNeutral; }
+    // Starts the lever on its way, out of whatever gear it is in.
+    void move_lever(int target, float seconds, bool with_clutch) noexcept;
+    void forget_pending() noexcept {
+        pending_ = missed_from_ = origin_ = kNeutral;
+        lever_ = rushed_ = false;
+        gap_known_ = false;
+    }
+    // The engine turns as this gear asks, or went past that since the last update.
+    [[nodiscard]] bool revs_meet(const VehicleSnapshot& vehicle) noexcept;
 
     GearboxConfig config_;
     int gear_{kNeutral};
@@ -108,6 +122,12 @@ private:
     int origin_{kNeutral};      // the gear it came out of
     int missed_from_{kNeutral}; // the same after a miss: the next up or down counts from here
     float pending_time_{};
+    bool lever_{};              // it was started with the clutch: only the lever's own time counts
+    bool rushed_{};             // it was let go too early: it leans on the gear for as long as it takes
+    float gap_{};               // engine speed above what the gear asks for, at the last update
+    bool gap_known_{};
+    float lever_left_{};        // seconds until the lever is home
+    float lever_grace_{};       // seconds the clutch may be out by then
     bool stalled_{};
     float lug_timer_{};
     float auto_clutch_timer_{};

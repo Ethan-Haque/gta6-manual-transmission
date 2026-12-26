@@ -70,3 +70,37 @@ TEST(rumble_follows_the_setting_and_survives_bad_numbers) {
     m.stall();
     CHECK(silent(m.update({}, nan, kDt)));
 }
+
+TEST(rumble_tells_what_goes_in_softer_than_what_goes_wrong) {
+    const auto calm = driving(1.0f, 3000.0f, 3000.0f);
+    RumbleMixer gear, grind;
+    gear.gear_in(1.0f, 1.0f); // more than any car has
+    grind.grind(false);
+    CHECK(gear.update(calm, 1.0f, kDt).high < grind.update(calm, 1.0f, kDt).high);
+    for (int i = 0; i < 6; ++i) gear.update(calm, 1.0f, kDt);
+    CHECK(silent(gear.update(calm, 1.0f, kDt))); // short
+}
+
+TEST(rumble_shakes_at_idle_unevenly_and_buzzes_near_the_limiter) {
+    RumbleMixer m;
+    auto car = driving(0.0f, 800.0f, 0.0f);
+    car.shake = 0.2f;
+    car.lope = 0.6f;
+    car.buzz = 0.3f;
+    float least = 1.0f, most = 0.0f;
+    for (int i = 0; i < 180; ++i) {
+        const float now = m.update(car, 1.0f, kDt).low;
+        least = std::min(least, now);
+        most = std::max(most, now);
+    }
+    CHECK(most <= 0.2f && most > 1.5f * least && least > 0.0f);
+    car.rpm = 3000.0f;
+    CHECK(silent(m.update(car, 1.0f, kDt)));
+    car.rpm = 6900.0f;
+    CHECK(m.update(car, 1.0f, kDt).high > 0.2f);
+    auto slipping = driving(0.5f, 6900.0f, 1000.0f), plain = slipping;
+    slipping.shake = slipping.buzz = 0.3f;
+    CHECK_NEAR(m.update(slipping, 1.0f, kDt).high, m.update(plain, 1.0f, kDt).high, 1e-6f); // only the clutch
+    car.rpm = 0.0f;
+    CHECK(silent(m.update(car, 1.0f, kDt)));
+}

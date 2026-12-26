@@ -587,11 +587,11 @@ TEST(presets_change_the_feel_and_nothing_else) {
     CHECK(m.view(c).rows[0].value == "Easy"); // the defaults
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Hardcore");
-    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts);
+    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts && c.gearbox.lever_grind);
     CHECK(c.flywheel > 3.0f * Config{}.flywheel);
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Easy");
-    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts);
+    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts && !c.gearbox.lever_grind);
     c.flywheel = 4.0f;
     CHECK(m.view(c).rows[0].value == "Custom");
     tap(m, c, key(&Input::left));

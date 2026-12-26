@@ -21,3 +21,10 @@ TEST(a_bike_without_reverse_starts_at_gear_0) {
     CHECK_EQ(trans::forward_gears(4, -99), 0); // not known
     CHECK_EQ(trans::forward_gears(1, 0), 0);
 }
+
+TEST(the_game_is_never_told_of_a_gear_it_does_not_have) {
+    CHECK_EQ(trans::game_gear(4, 3), 3);
+    CHECK_EQ(trans::game_gear(3, 3), 3);
+    CHECK_EQ(trans::game_gear(1, 3), 1);
+    CHECK_EQ(trans::game_gear(4, 0), 4); // not known: as it is
+}

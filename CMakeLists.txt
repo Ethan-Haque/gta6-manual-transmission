@@ -50,6 +50,8 @@ add_library(mt_core STATIC
     src/core/pattern.cpp
     src/core/field_spec.cpp
     src/trans/gearbox.cpp
+    src/trans/character.cpp
+    src/trans/car_catalog.cpp
     src/trans/pedals.cpp
     src/input/keys.cpp
     src/input/pad_router.cpp
@@ -117,6 +119,8 @@ add_executable(mt_tests
     tests/tyres_tests.cpp
     tests/rumble_tests.cpp
     tests/car_feel_tests.cpp
+    tests/character_tests.cpp
+    tests/gear_set_tests.cpp
     tests/starter_tests.cpp
     tests/parking_tests.cpp
     tests/handbrake_tests.cpp

@@ -21,6 +21,7 @@ constexpr float kRpm = 9.5493f;
 struct Strip {
     float idle, max, peak, radius, mass, grip; // grip in m/s2
     float ratio;
+    Kind kind{Kind::Luxury};
     float car{}, wheel{}; // m/s
     float rpm{};
 
@@ -43,7 +44,7 @@ struct Strip {
 };
 
 Strip suv(float ratio) { return {850.0f, 6400.0f, 1092.0f, 0.395f, 2200.0f, 19.0f, ratio}; }
-Strip sedan(float ratio) { return {1200.0f, 4800.0f, 268.0f, 0.33f, 1600.0f, 5.9f, ratio}; }
+Strip sedan(float ratio) { return {1200.0f, 4800.0f, 268.0f, 0.33f, 1600.0f, 5.9f, ratio, Kind::OldSedan}; }
 constexpr float kFrames[]{1.0f / 60.0f, 1.0f / 140.0f};
 } // namespace
 
@@ -100,7 +101,7 @@ struct Pull { float slipped{-1.0f}, spun{}, lowest{1e9f}, hardest{}; bool died{}
 Pull pull_away(Strip car, float gas, float revs, bool assist, float dt) {
     LaunchEngine launch;
     LaunchConfig config;
-    config.inertia = 0.3f * car_feel(car.peak, car.max).inertia;
+    config.inertia = 0.3f * car_feel(car.kind, car.peak, car.max).inertia;
     config.assist = assist;
     config.lurch = 2.0f;
     car.rpm = revs;
@@ -139,6 +140,28 @@ TEST(half_gas_slips_the_clutch_until_the_car_has_got_going) {
     }
 }
 
+// The lightest flywheels, in their real gears: easy to bog, but never dead with a foot on the gas.
+TEST(every_kind_of_car_pulls_away_on_a_quarter_of_the_gas) {
+    const Strip fleet[]{
+        {1000.0f, 13750.0f, 55.0f, 0.32f, 270.0f, 13.0f, 17.56f, Kind::Superbike},
+        {1200.0f, 9000.0f, 40.0f, 0.32f, 210.0f, 10.0f, 18.0f, Kind::DirtBike},
+        {900.0f, 6000.0f, 110.0f, 0.32f, 380.0f, 10.0f, 11.0f, Kind::Cruiser},
+        {850.0f, 8500.0f, 475.0f, 0.348f, 1500.0f, 19.5f, 0.8f * 19.91f, Kind::Supercar},
+        {800.0f, 7100.0f, 147.0f, 0.297f, 1050.0f, 9.0f, 0.8f * 15.02f, Kind::LightClassic},
+        {750.0f, 5250.0f, 457.0f, 0.363f, 1700.0f, 7.5f, 8.22f, Kind::OldMuscle},
+        {1200.0f, 4800.0f, 268.0f, 0.318f, 1600.0f, 5.9f, 0.8f * 13.73f, Kind::OldSedan},
+        {800.0f, 6900.0f, 405.0f, 0.48f, 2600.0f, 13.0f, 0.8f * 28.89f, Kind::Luxury}};
+    for (const float dt : kFrames)
+        for (const auto& car : fleet)
+            for (const bool assist : {true, false})
+                for (const float gas : {0.25f, 0.5f, 0.8f}) {
+                    const auto p = pull_away(car, gas, car.idle, assist, dt);
+                    if (dt > 0.01f) std::printf("    %-18s assist %d, gas %.2f: slipped %.2f s, lowest %.0f of %.0f rpm%s\n", character(car.kind).name, assist, gas,
+                        p.slipped, p.lowest, car.idle, p.died ? ", died" : "");
+                    CHECK(!p.died);
+                }
+}
+
 TEST(full_gas_still_spins_the_tyres_of_a_strong_car) {
     for (const float dt : kFrames) {
         const auto p = pull_away(suv(23.1f), 1.0f, 5000.0f, true, dt);
@@ -151,7 +174,7 @@ TEST(full_gas_still_spins_the_tyres_of_a_strong_car) {
 TEST(a_bike_whose_clutch_is_dropped_without_gas_stalls_too) {
     for (const float dt : kFrames) {
         for (const bool assist : {true, false}) {
-            const auto p = pull_away({1000.0f, 13750.0f, 90.0f, 0.32f, 270.0f, 13.0f, 17.0f}, 0.0f, 1000.0f, assist, dt);
+            const auto p = pull_away({1000.0f, 13750.0f, 90.0f, 0.32f, 270.0f, 13.0f, 17.0f, Kind::Superbike}, 0.0f, 1000.0f, assist, dt);
             CHECK(p.died);
             CHECK(p.hardest > 1.0f); // with a jolt
         }

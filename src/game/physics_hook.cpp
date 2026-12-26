@@ -132,6 +132,8 @@ std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1
 std::atomic<std::uint32_t> g_vehicle_handle{};
 std::atomic<int> g_hold_gear{};
 std::atomic<bool> g_hold_reverse{};
+std::atomic<int> g_own_gears{}; // forward gears of the box that replaces the game's, 0 for none
+std::atomic<float> g_own_ratios[trans::kMaxGears + 1]{};
 std::atomic<bool> g_free_roll{}, g_hold{}, g_parked{}, g_pulled{}, g_reverse{}, g_pedals_known{};
 std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
 std::atomic<bool> g_keys{};
@@ -143,7 +145,9 @@ std::atomic<std::uint64_t> g_limit_tick{};
 std::atomic<float> g_rpm{}, g_idle{}, g_max{}, g_wheel{}, g_clutch{}, g_game_clutch{};
 std::atomic<float> g_engine_throttle{}, g_engine_torque{};
 std::atomic<float> g_peak_torque{};
-std::atomic<int> g_type{}, g_top_gear{}, g_reverse_index{};
+std::atomic<int> g_type{}, g_top_gear{}, g_reverse_index{}, g_game_gears{};
+std::atomic<float> g_game_first{}, g_game_top{};
+std::atomic<std::uintptr_t> g_foreign_ratio{}; // gearbox whose ratio is ours, not one of the game's
 std::atomic<float> g_brake_used{}, g_throttle_used{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
@@ -199,20 +203,43 @@ bool controlled(std::uintptr_t gearbox) {
 // some vehicles, a crane for one, never get there.
 bool stepped(std::uintptr_t gearbox) { return controlled(gearbox) && g_seen.load(std::memory_order_relaxed) == gearbox; }
 
+// The ratio of a forward gear, final drive included: ours, or the game's. 0 when there is none.
+float ratio_of(std::uintptr_t gearbox, int gear) {
+    if (const int own = g_own_gears.load(std::memory_order_acquire); own > 0)
+        return gear >= 1 && gear <= own ? g_own_ratios[gear].load(std::memory_order_relaxed) : 0.0f;
+    const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
+    const int reverse = integer(gearbox, kReverseGear), index = trans::gear_index(gear, reverse);
+    return ratios && reverse >= -1 && gear >= 1 && index < integer(gearbox, kGearCount) ? ratios[index] * field(gearbox, kFinalDrive) : 0.0f;
+}
+
+// The game goes on with a gear of its own: it must not keep a ratio that no gear of it has.
+void give_ratio_back(std::uintptr_t gearbox) {
+    if (!gearbox || g_foreign_ratio.load(std::memory_order_relaxed) != gearbox) return;
+    g_foreign_ratio.store(0, std::memory_order_relaxed);
+    const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
+    const int gear = integer(gearbox, kGear);
+    if (ratios && gear >= 0 && gear < integer(gearbox, kGearCount) && field(gearbox, kRatio) > 0.0f && ratios[gear] > 0.0f)
+        field(gearbox, kRatio) = ratios[gear] * field(gearbox, kFinalDrive);
+}
+
 // Selects the held gear the way the game's own shift does. False when the game must do it: the
 // car changes between forward and reverse (the game passes through a zero ratio there, which it divides by unless it does it itself).
 bool hold_gear(std::uintptr_t gearbox, float throttle) {
     const int reverse = integer(gearbox, kReverseGear);
     const bool backwards = g_hold_reverse.load(std::memory_order_relaxed);
     const int wanted = g_hold_gear.load(std::memory_order_relaxed);
-    const int gear = backwards ? reverse : trans::gear_index(wanted, reverse);
+    const bool own = !backwards && g_own_gears.load(std::memory_order_acquire) > 0;
+    const int known = own ? trans::game_gear(wanted, trans::forward_gears(integer(gearbox, kGearCount), reverse)) : wanted;
+    const int gear = backwards ? reverse : trans::gear_index(known, reverse);
     const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
     if (!ratios || reverse < -1 || gear < 0 || gear >= integer(gearbox, kGearCount) || (!backwards && wanted <= 0)) return false;
-    const float ratio = ratios[gear] * field(gearbox, kFinalDrive);
+    const float ratio = own ? ratio_of(gearbox, wanted) : ratios[gear] * field(gearbox, kFinalDrive);
     if (backwards ? !(ratio < 0.0f) : !(ratio > 0.0f)) return false;
     integer(gearbox, kGear) = gear;
     integer(gearbox, kNextGear) = gear;
     field(gearbox, kRatio) = trans::next_ratio(field(gearbox, kRatio), ratio);
+    if (own) g_foreign_ratio.store(gearbox, std::memory_order_relaxed);
+    else if (g_foreign_ratio.load(std::memory_order_relaxed) == gearbox) g_foreign_ratio.store(0, std::memory_order_relaxed);
     field(gearbox, kLastThrottle) = throttle;
     field(gearbox, kUpshiftTimer) = field(gearbox, kDownshiftTimer) = field(gearbox, kShiftTimer) = 0.0f;
     return true;
@@ -221,8 +248,10 @@ bool hold_gear(std::uintptr_t gearbox, float throttle) {
 void MT_GAMECALL update_gear_hook(std::uintptr_t gearbox, float throttle, float idle_speed, float max_speed, float engine_speed,
                       std::uint32_t flag, float a, float b, float c, float d, float e, float f, float dt, float g) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
-    if (!stepped(gearbox) || !hold_gear(gearbox, throttle))
+    if (!stepped(gearbox) || !hold_gear(gearbox, throttle)) {
+        give_ratio_back(gearbox);
         g_gear_original(gearbox, throttle, idle_speed, max_speed, engine_speed, flag, a, b, c, d, e, f, dt, g);
+    }
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
@@ -468,11 +497,8 @@ float road_rpm(float ratio) {
 
 // The same in every forward gear, for shifts still to come.
 void note_gears(std::uintptr_t gearbox) {
-    const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
-    const int reverse = integer(gearbox, kReverseGear), count = integer(gearbox, kGearCount);
     for (int gear = 1; gear <= trans::kMaxGears; ++gear) {
-        const int index = trans::gear_index(gear, reverse);
-        const float rpm = ratios && reverse >= -1 && index < count ? road_rpm(ratios[index] * field(gearbox, kFinalDrive)) : 0.0f;
+        const float rpm = road_rpm(ratio_of(gearbox, gear));
         g_gear_rpm[gear].store(std::isfinite(rpm) ? rpm : 0.0f, std::memory_order_relaxed);
     }
 }
@@ -497,7 +523,10 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         const float limit = g_limit.load(std::memory_order_relaxed);
         const bool direct = g_direct.load(std::memory_order_relaxed);
         const int reverse = integer(gearbox, kReverseGear);
-        const int gear = integer(gearbox, kGear) - reverse; // 1 is first, 0 reverse
+        int gear = integer(gearbox, kGear) - reverse; // 1 is first, 0 reverse
+        // The game may know fewer gears than we have: several of ours would be one to it.
+        const int own_gears = g_hold_reverse.load(std::memory_order_relaxed) ? 0 : g_own_gears.load(std::memory_order_acquire);
+        if (own_gears > 0 && gear > 0) gear = g_hold_gear.load(std::memory_order_relaxed);
         if (g_slip_gearbox != gearbox || g_slip_gear != gear) { // another gear: the speeds differ again
             g_slip.release();
             g_launch.release();
@@ -630,7 +659,15 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         g_clutch.store(used.smooth, std::memory_order_relaxed);
         g_peak_torque.store(field(gearbox, kPeakTorque), std::memory_order_relaxed);
         g_type.store(*reinterpret_cast<const int*>(gearbox + kClutchType), std::memory_order_relaxed);
-        g_top_gear.store(trans::forward_gears(integer(gearbox, kGearCount), reverse), std::memory_order_relaxed);
+        const int game_gears = trans::forward_gears(integer(gearbox, kGearCount), reverse);
+        const int own = g_own_gears.load(std::memory_order_acquire);
+        g_top_gear.store(own > 0 ? own : game_gears, std::memory_order_relaxed);
+        const auto* ratios = *reinterpret_cast<const float* const*>(gearbox + kRatios);
+        const bool boxed = ratios && game_gears > 0;
+        const float final_drive = field(gearbox, kFinalDrive);
+        g_game_gears.store(game_gears, std::memory_order_relaxed);
+        g_game_first.store(boxed ? ratios[trans::gear_index(1, reverse)] * final_drive : 0.0f, std::memory_order_relaxed);
+        g_game_top.store(boxed ? ratios[trans::gear_index(game_gears, reverse)] * final_drive : 0.0f, std::memory_order_relaxed);
         g_reverse_index.store(reverse, std::memory_order_relaxed);
         g_steps.fetch_add(1, std::memory_order_relaxed);
         g_seen.store(gearbox, std::memory_order_relaxed);
@@ -771,6 +808,11 @@ void set_control(const Control& control) noexcept {
     g_vehicle_handle.store(handle, std::memory_order_relaxed);
     g_hold_reverse.store(control.hold_reverse, std::memory_order_relaxed);
     g_hold_gear.store(control.hold_gear, std::memory_order_relaxed);
+    const bool fits = control.hold_reverse || (control.hold_gear > 0 && control.hold_gear <= control.gears.count);
+    const int own = control.component && fits ? control.gears.count : 0;
+    if (own == 0) g_own_gears.store(0, std::memory_order_release);
+    for (int i = 1; i <= own; ++i) g_own_ratios[i].store(control.gears.ratio[i], std::memory_order_relaxed);
+    if (own > 0) g_own_gears.store(own, std::memory_order_release);
     g_free_roll.store(control.free_roll, std::memory_order_relaxed);
     g_hold.store(control.hold, std::memory_order_relaxed);
     g_parked.store(control.parked, std::memory_order_relaxed);
@@ -829,6 +871,9 @@ Engine engine() noexcept {
     e.torque = g_engine_torque.load(std::memory_order_relaxed);
     e.peak_torque = g_peak_torque.load(std::memory_order_relaxed);
     e.top_gear = g_top_gear.load(std::memory_order_relaxed);
+    e.game_gears = g_game_gears.load(std::memory_order_relaxed);
+    e.game_first = g_game_first.load(std::memory_order_relaxed);
+    e.game_top = g_game_top.load(std::memory_order_relaxed);
     e.reverse_index = g_reverse_index.load(std::memory_order_relaxed);
     for (int i = 0; i < kInputValues; ++i) e.inputs[i] = g_inputs[i].load(std::memory_order_relaxed);
     e.brake = g_brake_used.load(std::memory_order_relaxed);
