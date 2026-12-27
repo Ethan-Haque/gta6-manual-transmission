@@ -43,6 +43,7 @@ struct Engine {
     int game_gears{};      // the same in the game's own box
     float game_first{}, game_top{}; // ratios of its outer gears, final drive included
     int reverse_index{};   // of reverse in it, -1 for none, as on bikes: see trans::gear_index
+    float engine_brake{};  // torque that the mod's engine braking puts on the wheels, Nm, 0 or negative
     float brake{};         // brake the simulation gets
     float sim_throttle{};  // and throttle, negative in reverse
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
@@ -100,6 +101,7 @@ struct Control {
     float drift_momentum{};     // how long the revs last off the gas while it does, 0: as the game
     float forward{};            // road speed along the car, m/s
     float coast_sound{};        // load the engine sound hears off the throttle, 0 for the game's own
+    float engine_brake{};       // Nm the engine drags with at maximum revs, on top of the game's, see trans::EngineBrake
     bool pedals_known{};        // the player's own pedals follow
     float player_throttle{};
     float player_brake{};

@@ -140,6 +140,7 @@ src/trans/launch.hpp       engine and clutch while pulling away, stalling
 src/trans/downshift.hpp    engine and clutch after a downshift, rev matching
 src/trans/tyres.hpp        how much of the clutch's torque the tyres take
 src/trans/slide.hpp        engine off the gas in a drift
+src/trans/engine_brake.hpp engine off the gas everywhere else
 src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
 src/trans/at_wheel.hpp     whether the player or somebody else drives
 src/trans/parking.hpp      keeps a standing car still

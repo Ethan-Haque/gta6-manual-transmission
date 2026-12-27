@@ -8,6 +8,7 @@
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
+#include "trans/engine_brake.hpp"
 #include "trans/engine_sound.hpp"
 #include "trans/free_rev.hpp"
 #include "trans/gear_hold.hpp"
@@ -75,7 +76,8 @@ constexpr std::uintptr_t kStepSettings = 0x08, kWheelCount = 0x64, kWheelList = 
     kStateNextSpeed = 0x14, kStateSpeed = 0x18; // what the next step starts from, and the one before it
 // The torques that can stop a wheel are in another list, whose entries are found by an index per wheel.
 constexpr std::uintptr_t kTorqueCount = 0x6C4, kTorqueList = 0x6D0, kTorqueSize = 0x70, kTorqueIndex = 0x1320,
-    kTorqueBrake = 0x38, kTorqueHandbrake = 0x3C, kTorqueDrag = 0x40;
+    kTorqueShare = 0x08, kTorqueDrive = 0x2C, kTorqueBrake = 0x38, kTorqueHandbrake = 0x3C, kTorqueDrag = 0x40;
+constexpr int kMostTorques = 22; // where the next list begins
 constexpr std::uintptr_t kClutchType = 0x50, kClutchRaw = 0x54, kClutchSmooth = 0x58, kClutchTarget = 0x60,
     kPeakTorque = 0x68, kClutchSlipping = 0x6C;
 constexpr std::uintptr_t kRatios = 0x28, kFinalDrive = 0x78, kRatio = 0x84, kUpshiftTimer = 0xA0,
@@ -126,7 +128,7 @@ std::atomic<std::uintptr_t> g_gearbox{};
 std::atomic<float> g_limit{1.0f};
 std::atomic<bool> g_direct{}, g_slip_wanted{};
 std::atomic<float> g_bite{}, g_sync_time{}, g_coast_sound{}, g_rev_rise{0.5f}, g_rev_fall{0.9f}, g_flywheel{1.0f}, g_downshift_time{0.4f};
-std::atomic<float> g_slide{}, g_drift_momentum{}, g_forward{};
+std::atomic<float> g_slide{}, g_drift_momentum{}, g_forward{}, g_engine_brake{};
 std::atomic<bool> g_stalling{}, g_launch_assist{}, g_rolling_against{};
 std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1.0f};
 std::atomic<std::uint32_t> g_vehicle_handle{};
@@ -149,6 +151,7 @@ std::atomic<float> g_peak_torque{};
 std::atomic<int> g_type{}, g_top_gear{}, g_reverse_index{}, g_game_gears{};
 std::atomic<float> g_game_first{}, g_game_top{};
 std::atomic<std::uintptr_t> g_foreign_ratio{}; // gearbox whose ratio is ours, not one of the game's
+std::atomic<float> g_engine_brake_used{}; // torque it puts on the wheels, Nm
 std::atomic<float> g_brake_used{}, g_throttle_used{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
@@ -181,6 +184,7 @@ std::atomic<bool> g_shift_up{};
 std::atomic<float> g_gear_rpm[trans::kMaxGears + 1]{};
 trans::SlideEngine g_slide_engine; // only touched by the step of the player's own car
 std::atomic<bool> g_slide_hold{}, g_slipping{};
+trans::EngineBrake g_engine_braking; // only touched by the step of the player's own car
 trans::FreeRev g_free_rev;      // only touched by the step of the player's own car
 // Standing with the clutch open the game's engine is left at idle: from half its range up it keeps the car awake in the
 // physics, and awake it creeps. The real revs go on here, for everything that reads them.
@@ -288,10 +292,60 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
     return result;
 }
 
+std::atomic<float> g_wheels[kWheels][6]{}, g_drive[3]{};
+
+// Engine speed the driven wheels really ask for, negative against the selected gear. The step's own value comes
+// from the car's speed off the gas, which stays low while they spin.
+float driven_rpm(std::uintptr_t gearbox) {
+    float speed = 0.0f, share = 0.0f;
+    for (const auto& wheel : g_wheels) {
+        const float driven = wheel[0].load(std::memory_order_relaxed);
+        if (!(driven > 0.0f)) continue;
+        speed += driven * wheel[1].load(std::memory_order_relaxed);
+        share += driven;
+    }
+    const float rpm = share > 0.0f ? speed / share * field(gearbox, kRatio) * kRpmPerRadian : 0.0f;
+    return std::isfinite(rpm) ? rpm : 0.0f;
+}
+
+// Engine speed the road asks for with this ratio, whatever the wheels do.
+float road_rpm(float ratio) {
+    for (const auto& wheel : g_wheels) {
+        const float radius = wheel[2].load(std::memory_order_relaxed);
+        if (wheel[0].load(std::memory_order_relaxed) > 0.0f && radius > 0.1f)
+            return std::fabs(g_forward.load(std::memory_order_relaxed) / radius * ratio) * kRpmPerRadian;
+    }
+    return 0.0f;
+}
+
+// Has the engine hold the driven wheels back off the gas. The drivetrain step has just given each wheel its share of the clutch's torque, times the
+// ratio without its sign: the integrator, which runs after the brakes, puts that on. After the engine step it would be too late.
+void brake_with_engine(std::uintptr_t vehicle, std::uintptr_t gearbox, float dt) {
+    const auto engine = *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleEngine);
+    if (!engine) return;
+    const float ratio = field(gearbox, kRatio);
+    const bool coupled = *reinterpret_cast<const std::uint8_t*>(engine + kEngineOn) && field(gearbox, kClutchSmooth) >= 0.99f &&
+        g_limit.load(std::memory_order_relaxed) >= 0.99f && g_pedals_known.load(std::memory_order_relaxed) &&
+        !g_simulated.load(std::memory_order_relaxed) && !g_own_revs.load(std::memory_order_relaxed) && !g_open.load(std::memory_order_relaxed);
+    const float torque = g_engine_braking.update({coupled, g_engine_brake.load(std::memory_order_relaxed),
+        g_player_throttle.load(std::memory_order_relaxed), field(engine, kEngineSpeed) * kRpmPerRadian, field(engine, kEngineIdle) * kRpmPerRadian,
+        field(engine, kEngineMax) * kRpmPerRadian, driven_rpm(gearbox), road_rpm(ratio), g_slide.load(std::memory_order_relaxed), dt}) * std::fabs(ratio);
+    const int count = integer(vehicle, kTorqueCount);
+    const bool acts = torque < 0.0f && std::isfinite(torque) && count > 0 && count <= kMostTorques;
+    g_engine_brake_used.store(acts ? torque : 0.0f, std::memory_order_relaxed);
+    if (!acts) return;
+    for (int i = 0; i < count; ++i) {
+        const auto entry = vehicle + kTorqueList + kTorqueSize * static_cast<unsigned>(i);
+        if (const float share = field(entry, kTorqueShare); share > 0.0f) field(entry, kTorqueDrive) += torque * share;
+    }
+}
+
 void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float brake, float a, float b, float c, float handbrake,
                         float d, float e, std::int32_t special, std::uint32_t g, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
+    if (vehicle)
+        if (const auto gearbox = *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox); stepped(gearbox)) brake_with_engine(vehicle, gearbox, dt);
     // Only while nothing drives the wheels: in gear the car keeps the game's rolling drag.
     if (vehicle && stepped(*reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox)) &&
         g_free_roll.load(std::memory_order_relaxed) && g_limit.load(std::memory_order_relaxed) < 0.5f && special == 0) {
@@ -301,8 +355,6 @@ void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float b
     g_brake_original(step, throttle, brake, a, b, c, handbrake, d, e, special, g, dt);
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
-
-std::atomic<float> g_wheels[kWheels][6]{}, g_drive[3]{};
 
 // Only reads, for recordings.
 void note_wheels(std::uintptr_t step, std::uintptr_t vehicle) {
@@ -475,30 +527,6 @@ void MT_GAMECALL sound_state_hook(std::uintptr_t sound, std::uintptr_t state) {
         }
     }
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
-}
-
-// Engine speed the driven wheels really ask for, negative against the selected gear. The step's own value comes
-// from the car's speed off the gas, which stays low while they spin.
-float driven_rpm(std::uintptr_t gearbox) {
-    float speed = 0.0f, share = 0.0f;
-    for (const auto& wheel : g_wheels) {
-        const float driven = wheel[0].load(std::memory_order_relaxed);
-        if (!(driven > 0.0f)) continue;
-        speed += driven * wheel[1].load(std::memory_order_relaxed);
-        share += driven;
-    }
-    const float rpm = share > 0.0f ? speed / share * field(gearbox, kRatio) * kRpmPerRadian : 0.0f;
-    return std::isfinite(rpm) ? rpm : 0.0f;
-}
-
-// Engine speed the road asks for with this ratio, whatever the wheels do.
-float road_rpm(float ratio) {
-    for (const auto& wheel : g_wheels) {
-        const float radius = wheel[2].load(std::memory_order_relaxed);
-        if (wheel[0].load(std::memory_order_relaxed) > 0.0f && radius > 0.1f)
-            return std::fabs(g_forward.load(std::memory_order_relaxed) / radius * ratio) * kRpmPerRadian;
-    }
-    return 0.0f;
 }
 
 // The same in every forward gear, for shifts still to come.
@@ -805,6 +833,7 @@ void set_control(const Control& control) noexcept {
     g_stall_lurch.store(control.stall_lurch, std::memory_order_relaxed);
     g_rolling_against.store(control.rolling_against, std::memory_order_relaxed);
     g_coast_sound.store(control.coast_sound, std::memory_order_relaxed);
+    g_engine_brake.store(control.engine_brake, std::memory_order_relaxed);
     g_rev_rise.store(control.rev_rise_time, std::memory_order_relaxed);
     g_rev_fall.store(control.rev_fall_time, std::memory_order_relaxed);
     g_flywheel.store(control.flywheel, std::memory_order_relaxed);
@@ -897,6 +926,7 @@ Engine engine() noexcept {
     e.game_top = g_game_top.load(std::memory_order_relaxed);
     e.reverse_index = g_reverse_index.load(std::memory_order_relaxed);
     for (int i = 0; i < kInputValues; ++i) e.inputs[i] = g_inputs[i].load(std::memory_order_relaxed);
+    e.engine_brake = g_engine_brake_used.load(std::memory_order_relaxed);
     e.brake = g_brake_used.load(std::memory_order_relaxed);
     e.sim_throttle = g_throttle_used.load(std::memory_order_relaxed);
     e.clutch_type = g_type.load(std::memory_order_relaxed);

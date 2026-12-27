@@ -233,6 +233,16 @@ The engine is a separate object, at vehicle simulation `+0x2A0` (the gearbox is 
 | `+0x3C` | torque |
 | `+0x70`, `+0x74` | maximum and idle speed, rad/s |
 
+Off the gas its torque is -0.0042 Nm per rpm, in every gear (recorded in one supercar with 575 Nm: -33 Nm at 8000 rpm). With the clutch closed the
+torque for the wheels, the first float of the vehicle simulation, is exactly that times the ratio (without its sign).
+
+Changing that float after the engine step does nothing: the car slowed as if it was not there (recorded, 1300 Nm). A step runs in this order, in
+both solvers (`0x5190AC6` and `0x26FA7A` on): drivetrain (`0x519B420`, with the clutch step inside), brakes (`0x5192470`), wheel integrator
+(`0x4EC7420`), engine (`0x5198890`). The drivetrain already hands the torque out: each entry of the wheels' torque list gets `+0x2C` += torque x its
+share (`+0x08`), and the integrator gives it the sign of the ratio. So the mod adds its engine braking there, in the brake hook
+(`brake_with_engine` in `src/game/physics_hook.cpp`; `engine_brake` in recordings). Recorded there, the car
+slows as its mass of about 1.7 t asks for: 2.9 m/s2 in first at 13 m/s, 1.2 before.
+
 The clutch can carry a torque proportional to its smoothed engagement (`0x5199BB0`), which beats the
 engine from about half engagement.
 

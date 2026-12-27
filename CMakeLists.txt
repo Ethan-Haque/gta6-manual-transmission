@@ -128,6 +128,7 @@ add_executable(mt_tests
     tests/at_wheel_tests.cpp
     tests/placement_tests.cpp
     tests/engine_sound_tests.cpp
+    tests/engine_brake_tests.cpp
     tests/free_rev_tests.cpp
     tests/drive_input_tests.cpp
     tests/gear_hold_tests.cpp

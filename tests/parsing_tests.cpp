@@ -253,6 +253,7 @@ TEST(engine_settings_round_trip) {
     c.clutch_bite = 0.25f;
     c.clutch_sync_time = 0.4f;
     c.coast_sound = 0.7f;
+    c.engine_braking = 1.6f;
     c.flywheel = 3.5f;
     c.downshift_time = 0.55f;
     c.drift_momentum = 0.8f;
@@ -269,6 +270,7 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.clutch_bite, 0.25f, 1e-6f);
     CHECK_NEAR(parsed.clutch_sync_time, 0.4f, 1e-6f);
     CHECK_NEAR(parsed.coast_sound, 0.7f, 1e-6f);
+    CHECK_NEAR(parsed.engine_braking, 1.6f, 1e-6f);
     CHECK_NEAR(parsed.flywheel, 3.5f, 1e-6f);
     CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
     CHECK_NEAR(parsed.drift_momentum, 0.8f, 1e-6f);

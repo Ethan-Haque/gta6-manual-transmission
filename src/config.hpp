@@ -164,6 +164,7 @@ struct Config {
     bool per_car_engine = true; // [engine] every car has its own engine, clutch and lever, see trans/character.hpp
     bool real_gears = true;     // [engine] the gears of a real manual box instead of the game's
     float coast_sound = 0.5f;  // [engine] load the engine sound hears off the throttle, 0..1
+    float engine_braking = 1.0f; // [engine] how hard the engine holds the car back off the gas, 0: as the game
     bool hold_gear = true;     // [engine] leave out the game's automatic shifts
     bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills
     bool burnout = true;       // [engine] brake + throttle at a standstill reach the game together

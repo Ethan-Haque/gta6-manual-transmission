@@ -369,6 +369,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.per_car_engine = doc.get_bool("engine", "per_car_engine", c.per_car_engine);
     c.real_gears = doc.get_bool("engine", "real_gears", c.real_gears);
     c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
+    c.engine_braking = doc.get_float("engine", "engine_braking", c.engine_braking);
     c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
     c.rollback = doc.get_bool("engine", "rollback", c.rollback);
     c.burnout = doc.get_bool("engine", "burnout", c.burnout);
@@ -630,6 +631,7 @@ std::string serialize_config(const Config& config) {
       << "per_car_engine = " << yes(c.per_car_engine) << "  ; every car has an engine, clutch and lever like the real one; what is set here is for an ordinary one\n"
       << "real_gears = " << yes(c.real_gears) << "      ; the gears of a real manual box; false: the game's own\n"
       << "coast_sound = " << number(c.coast_sound) << "      ; 0..1, engine sound off the throttle in gear; 0: the game's own\n"
+      << "engine_braking = " << number(c.engine_braking) << "   ; 0..2, how hard the engine holds the car back off the gas; 0: as the game\n"
       << "hold_gear = " << yes(c.hold_gear) << "       ; leave out the game's automatic shifts\n"
       << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"
       << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"

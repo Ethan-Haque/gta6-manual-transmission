@@ -142,12 +142,17 @@ TEST(menu_has_the_downshift_settings) {
     CHECK(m.view(c).rows[8].label == "Drift Momentum");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.drift_momentum, 0.6f, 1e-5f);
+    tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[9].label == "Engine Braking");
+    tap(m, c, key(&Input::right));
+    CHECK_NEAR(c.engine_braking, 1.1f, 1e-5f);
     tap(m, c, key(&Input::up));
     while (m.view(c).cursor > 0) tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up)); // the reset
     tap(m, c, key(&Input::select));
     CHECK_NEAR(c.downshift_time, Config{}.downshift_time, 1e-5f);
     CHECK_NEAR(c.drift_momentum, Config{}.drift_momentum, 1e-5f);
+    CHECK_NEAR(c.engine_braking, Config{}.engine_braking, 1e-5f);
     tap(m, c, key(&Input::back));
     tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));

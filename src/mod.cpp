@@ -25,6 +25,7 @@
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
+#include "trans/engine_brake.hpp"
 #include "trans/pedals.hpp"
 #include "trans/rumble.hpp"
 #include "trans/slide.hpp"
@@ -688,7 +689,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake";
     g_csv << '\n';
     return true;
 }
@@ -746,6 +747,7 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     g_csv.precision(digits_of_clock);
     const auto game_motors = pad_hook::game_rumble();
     g_csv << ',' << game_motors.low << ',' << game_motors.high << ',' << g_motors.low << ',' << g_motors.high;
+    g_csv << ',' << e.engine_brake;
     g_csv << '\n';
 }
 
@@ -1620,6 +1622,8 @@ void tick() {
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
+        if (g_character.kind != trans::Kind::Electric && !limited())
+            control.engine_brake = std::clamp(g_config.engine_braking, 0.0f, 2.0f) * trans::kEngineBrakeShare * g_facts.peak_torque;
         control.flywheel = g_config.flywheel * g_feel.kick;
         control.downshift_time = g_config.downshift_time * g_feel.drag;
         control.slide = g_slide_now;

@@ -143,6 +143,8 @@ The mod knows about 185 of the game's cars and what they are modelled on; the ot
 - In neutral or with the clutch in, the car rolls down a slope, but stands still on flat ground and gentle slopes (less than 5 %).
 - Rolling backwards, first gear and a dropped clutch on the gas spin the driven wheels forwards until the car comes round. The same goes for
   reverse while rolling forwards. Without gas the engine stalls.
+- Off the gas in gear the engine slows the car: hard in a low gear at high revs, hardly at all in top gear. `engine_braking` in `[engine]`, or
+  **Engine Braking** in the menu, sets how much; 0 is the game's own, which is barely there. A little gas eases it, the clutch ends it.
 - Lifting off in a drift, the revs and the wheelspin fade instead of dying at once, so you have time to catch it or shift. `drift_momentum` in
   `[engine]` sets how long they last, 0 for the game's own. Real gas takes over from it, either brake or the clutch ends it, and driving
   straight is not affected.
