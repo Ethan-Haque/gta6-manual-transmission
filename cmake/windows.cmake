@@ -16,9 +16,7 @@ add_library(minhook STATIC
 target_include_directories(minhook PUBLIC ${minhook_SOURCE_DIR}/include)
 target_compile_options(minhook PRIVATE /W0)
 
-target_sources(imgui PRIVATE
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
+target_sources(imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR}/backends)
 
 configure_file(cmake/version.rc.in version.rc @ONLY)
@@ -53,6 +51,7 @@ target_include_directories(mt-inject PRIVATE src)
 #   cmake --build build --config Release --target hud_preview
 add_executable(hud_preview EXCLUDE_FROM_ALL
     tools/hud_preview.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp

@@ -23,10 +23,10 @@ jobs:
           name: gta6-manual-transmission
           path: dist
           if-no-files-found: error
-      - name: The test driver, which is not in the package, has to build too
+      - name: The test driver and the tools, which are not in the package, have to build too
         run: |
           cmake -B build -DMT_TEST_DRIVER=ON
-          cmake --build build --config Release --target gta6_mt
+          cmake --build build --config Release --target gta6_mt hud_preview capture_audio
 
   linux:
     runs-on: ubuntu-22.04 # an old glibc, so that the library runs on most distributions
@@ -43,7 +43,7 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMT_TEST_DRIVER=OFF
       - run: cmake --build build -j4
       - run: ctest --test-dir build -j4 --output-on-failure
-      - run: cmake --install build --prefix dist
+      - run: cmake --install build --prefix dist --strip
       - uses: actions/upload-artifact@v4
         with:
           name: gta6-manual-transmission-pengvin
