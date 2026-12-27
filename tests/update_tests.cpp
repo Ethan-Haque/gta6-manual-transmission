@@ -21,7 +21,9 @@ TEST(versions_compare_by_number) {
 TEST(the_latest_release_is_read_from_githubs_answer) {
     CHECK(latest_release(R"({"id":1,"tag_name":"v0.2.0","name":"x"})") == (Version{0, 2, 0}));
     CHECK(latest_release("{\n  \"tag_name\" : \"v0.2.0\"\n}") == (Version{0, 2, 0}));
-    CHECK(latest_release(R"({"body":"\"tag_name\":\"v9.0.0\"","tag_name":"v0.2.0"})") == (Version{0, 2, 0}));
+    // Not inside CHECK: MSVC cannot make text of a raw string with backslashes.
+    const char* const quoted = R"({"body":"\"tag_name\":\"v9.0.0\"","tag_name":"v0.2.0"})";
+    CHECK(latest_release(quoted) == (Version{0, 2, 0}));
     for (const char* text : {"", "{}", R"({"message":"Not Found","status":"404"})", R"({"tag_name":null})", R"({"tag_name":"nightly"})",
              R"({"tag_name":"v0.2.0)", R"({"tag_name")", R"({"tag_name":)"})
         CHECK(!latest_release(text));
