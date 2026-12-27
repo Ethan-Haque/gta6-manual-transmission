@@ -42,7 +42,7 @@ body:
     id: log
     attributes:
       label: mt.log
-      description: Drag the file here. On Windows it is in `%LOCALAPPDATA%\gta6-mt\`. No file? Then say so.
+      description: Drag the file here. On Windows it is in `%LOCALAPPDATA%\gta6-mt\`, on Linux in `.pengvin/data/gta6-manual-transmission/` in the mods folder. No file? Then say so.
     validations:
       required: true
   - type: input

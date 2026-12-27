@@ -484,7 +484,7 @@ std::string game_sections(const Config& c) {
     const auto& n = c.natives;
     o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
          "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. none: not known. The developer pages\n"
-         "; find them; see docs/reverse-engineering.md. In this section and the next two a line that starts\n"
+         "; find them; see docs/mapping.md. In this section and the next two a line that starts\n"
          "; with ';' shows the default, which a new version of the mod may change: remove the ';' to set your own.\n"
          "[drivetrain]\n"
       << "gear = " << field(d.gear) << "\n"

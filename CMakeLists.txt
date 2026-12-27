@@ -87,7 +87,7 @@ set(MT_SHARED_SOURCES
     src/hud/gauge_looks.cpp
     src/hud/panel.cpp)
 
-# Drives the car by script and makes cars to test (docs/development.md). Not for players: the releases are built without.
+# Drives the car by script and makes cars to test (docs/test-driver.md). Not for players: the releases are built without.
 option(MT_TEST_DRIVER "Put the test driver into the mod" ON)
 if(MT_TEST_DRIVER)
     list(APPEND MT_SHARED_SOURCES src/dev/session.cpp src/dev/memory_dump.cpp src/game/spawn.cpp)

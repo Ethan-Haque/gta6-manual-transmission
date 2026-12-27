@@ -42,7 +42,7 @@ RUNNERS = {"vodka.exe", "larp.exe", "larp-znver5.exe", "victory-amd.exe"}  # as 
 SUITE = ["launch-clean", "launch-no-gas", "upshifts", "downshift-blip", "downshift-no-blip", "clutchless", "money-shift", "stop-hold", "reverse"]
 
 
-# What the feel is tuned with, see docs/development.md.
+# What the feel is tuned with, see docs/test-driver.md.
 SETS = {
     "launches": ["launch-light", "launch-clean", "launch-full", "launch-no-gas"],
     "shifts": ["upshifts", "upshift-easy", "downshift-blip", "downshift-short", "downshift-over", "downshift-no-blip"],

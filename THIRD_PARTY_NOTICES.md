@@ -35,9 +35,8 @@ SOFTWARE.
 ## VISE — MIT
 https://github.com/letilav0/VISE
 
-Adapted, for the test driver only: the request and the pattern of the game's vehicle create queue (`src/game/spawn.cpp`).
-
-Adapted: the list of car models (`tools/drive/cars.txt`), whose names and hashes are also in `src/trans/car_catalog.cpp`.
+Adapted: the list of car models (`tools/drive/cars.txt`), whose names and hashes are also in `src/trans/car_catalog.cpp`; for the test driver
+only, the request and the pattern of the game's vehicle create queue (`src/game/spawn.cpp`).
 
 Used as a reference: the natives in `src/dev/session.cpp`, the hash and signature of `GET_ENTITY_COORDS`, the hashes and signatures of `IS_SCREEN_FADED_OUT` and
 `IS_PLAYER_DEAD`, and the hashes and names of `GET_ENTITY_MODEL`, `SET_ENTITY_DYNAMIC`, the three phone natives and those for
@@ -215,3 +214,7 @@ https://github.com/jpt/barlow
 
 `assets/fonts/*.ttf`, unmodified; only the Linux version contains them, inside the library. License text: `assets/fonts/OFL.txt`, in the
 package `OFL.txt`.
+
+## Reference only: ViceHook
+The hash and meaning of the native that tells whether an indicator is on (`indicator_on` in `src/config.hpp`) are from its list of natives. No code
+of it is used.

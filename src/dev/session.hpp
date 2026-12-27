@@ -10,7 +10,7 @@
 #include <string>
 
 // The test driver in the game: takes requests from tools/drive/mt_drive.py, puts the car back to where a test starts and
-// lets dev::Driver work the controller. Only with the developer tools. See docs/development.md.
+// lets dev::Driver work the controller. Only with the developer tools. See docs/test-driver.md.
 // Built without MT_TEST_DRIVER, as the releases are, it takes no requests and does nothing.
 //
 // Requests are files in drive/ beside mt.ini, answers are in drive/status.json:
