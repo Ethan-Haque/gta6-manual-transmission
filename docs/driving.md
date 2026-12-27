@@ -3,16 +3,17 @@
 How the manual gearbox behaves, and why the car does what it does. The basics and the table of buttons are in the [README](../README.md#drive), every
 setting is in [Settings](settings.md).
 
-- **First things**: [Presets](#presets) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
+- **First things**: [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
   [Pulling away and stalling](#pulling-away-and-stalling)
 - **On the move**: [Shifting](#shifting) · [Rolling, hills and drifts](#rolling-hills-and-drifts) · [Handbrake](#handbrake)
 - **The cars**: [Every car is different](#every-car-is-different) · [Vehicles that work differently](#vehicles-that-work-differently)
 - **What you see and feel**: [The gauge](#the-gauge) · [Sound, rumble and triggers](#sound-rumble-and-triggers)
 - **Buttons**: [The game's own buttons](#the-games-own-buttons) · [Keyboard and mouse](#keyboard-and-mouse)
 
-## Presets
+## Difficulty
 
-**Driving Feel > Controller Preset** and **Keyboard Preset** in the menu set how much is done for you. The car is the same in both.
+**Difficulty** in the menu sets how much is done for you. The car is the same in both. Keyboard and controller each keep their own, and the menu
+changes that of the device you use it with.
 
 | | Easy (the default) | Hardcore |
 |---|---|---|
@@ -21,7 +22,7 @@ setting is in [Settings](settings.md).
 | Clutch let out too early in a shift | the gear goes in anyway | it grinds, and the gear waits |
 | Shifting without the clutch | off | on |
 
-Anything you change yourself makes it Custom.
+Changing one of these yourself, under **Assists** or **Driving Feel**, makes it Custom. Stalling and Clutch Release Time do not count.
 
 ## Automatic clutch
 
@@ -188,7 +189,7 @@ are the game's own:
 - While the engine runs, D-pad right is the game's too: a tap works the indicator.
 - While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
 
-If the menu and lesson show the wrong button names, set **Controls > Button Names**.
+If the menu and lesson show the wrong button names, set **Controls > Controller Options > Button Names**.
 
 ## Keyboard and mouse
 

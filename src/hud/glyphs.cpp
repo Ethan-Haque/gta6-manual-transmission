@@ -8,7 +8,7 @@
 namespace glyphs {
 namespace {
 
-enum class Shape { Label, Key, Shift, Mouse, Face, Bumper, Trigger, Stick, Dpad, Lines, Windows, Create };
+enum class Shape { Label, Key, Arrow, Shift, Mouse, Face, Bumper, Trigger, Stick, Dpad, Lines, Windows, Create };
 
 struct Glyph {
     Shape shape{};
@@ -21,6 +21,7 @@ Glyph glyph_of(const std::string& name) {
     if (!binding) return {Shape::Label, name, name};
     Glyph g{Shape::Key, keys::display_name(*binding), name};
     if (name == "LSHIFT" || name == "RSHIFT") { g.shape = Shape::Shift; g.label = name == "LSHIFT" ? "Shift" : "R Shift"; }
+    else if (name == "UP" || name == "DOWN" || name == "LEFT" || name == "RIGHT") g.shape = Shape::Arrow;
     else if (name == "WHEEL_UP" || name == "WHEEL_DOWN" || name == "MOUSE3") g.shape = Shape::Mouse;
     else if (name == "PAD_A" || name == "PAD_B" || name == "PAD_X" || name == "PAD_Y") g.shape = Shape::Face;
     else if (name == "PAD_LB" || name == "PAD_RB") g.shape = Shape::Bumper;
@@ -137,6 +138,15 @@ void draw_glyph(const Pen& p, const Glyph& g, float x, float y) {
         cap(p, x, y, w);
         p.label(c.x, y - h * 0.05f, p.back, g.label);
         break;
+    case Shape::Arrow: {
+        cap(p, x, y, w);
+        const float dx = g.name == "LEFT" ? -1.0f : g.name == "RIGHT" ? 1.0f : 0.0f, dy = g.name == "UP" ? -1.0f : g.name == "DOWN" ? 1.0f : 0.0f;
+        const float k = h * 0.2f, cy = y - h * 0.05f;
+        // The corners turn with the arrow, so their order round it, which the smooth edges need, stays the same.
+        p.draw->AddTriangleFilled({c.x + dx * k, cy + dy * k}, {c.x - dx * k * 0.6f - dy * k, cy - dy * k * 0.6f + dx * k},
+            {c.x - dx * k * 0.6f + dy * k, cy - dy * k * 0.6f - dx * k}, p.back);
+        break;
+    }
     case Shape::Shift: {
         cap(p, x, y, w);
         const float ax = x + h * 0.42f, ay = y - h * 0.05f, k = h * 0.2f;

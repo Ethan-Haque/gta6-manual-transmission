@@ -10,7 +10,7 @@
 namespace input {
 namespace {
 
-constexpr int kBack = 0x08, kReturn = 0x0D, kLeft = 0x25, kUp = 0x26, kRight = 0x27, kDown = 0x28; // VK_*
+constexpr int kBack = 0x08, kReturn = 0x0D, kLeft = 0x25, kUp = 0x26, kRight = 0x27, kDown = 0x28, kDelete = 0x2E; // VK_*
 constexpr int kLeftButton = 0x01, kRightButton = 0x02;
 
 struct PadState {
@@ -93,6 +93,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
         frame.menu.right = key_down(kRight);
         frame.menu.select = key_down(kReturn);
         frame.menu.back = key_down(kBack);
+        frame.menu.reset = key_down(kDelete);
         if (pad.connected) frame.menu.pad = pad.pad.buttons;
         frame.menu.layer = keys::pad_buttons(config.bindings.game_buttons);
         // V is View for the runner, and V with Esc must not open the menu.
@@ -108,7 +109,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     if (focused) {
         const auto& m = frame.menu;
         bool key = key_down('W') || key_down('A') || key_down('S') || key_down('D') || pad.wheel || m.open_key || m.up || m.down || m.left ||
-            m.right || m.select || m.back;
+            m.right || m.select || m.back || m.reset;
         const auto& own = config.bindings;
         for (const auto* list : {&own.shift_up, &own.shift_down, &own.neutral, &own.clutch, &own.engine_start, &own.handbrake, &own.throttle})
             key = key || digital_held(*list, {}, true);

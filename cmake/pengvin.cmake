@@ -12,6 +12,7 @@ add_library(gta6_mt SHARED
     src/platform/pengvin/input.cpp
     src/platform/pengvin/pad.cpp
     src/platform/pengvin/trigger_effects.cpp
+    src/platform/pengvin/web.cpp
     src/platform/pengvin/renderer.cpp)
 target_include_directories(gta6_mt SYSTEM PRIVATE third_party/pengvin)
 target_link_libraries(gta6_mt PRIVATE mt_core imgui ${CMAKE_DL_LIBS})
@@ -35,7 +36,7 @@ add_executable(pengvin_host_test tests/pengvin_host_test.cpp)
 target_include_directories(pengvin_host_test PRIVATE src)
 target_include_directories(pengvin_host_test SYSTEM PRIVATE third_party/pengvin)
 target_link_libraries(pengvin_host_test PRIVATE mt_core ${CMAKE_DL_LIBS})
-foreach(case refuse_abi refuse_old refuse_image refuse_code look arguments controller drive inputs create create_old_host passenger locked keyboard fault triggers triggers_unsent)
+foreach(case refuse_abi refuse_old refuse_image refuse_code look arguments controller drive inputs create passenger locked keyboard fault triggers triggers_unsent update_new update_same update_failed update_off feedback)
     add_test(NAME pengvin_${case} COMMAND pengvin_host_test $<TARGET_FILE:gta6_mt> ${case})
     set_tests_properties(pengvin_${case} PROPERTIES TIMEOUT 60)
 endforeach()

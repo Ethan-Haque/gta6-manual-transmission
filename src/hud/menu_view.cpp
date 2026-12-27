@@ -53,9 +53,9 @@ std::string shortened(ImFont* font, const std::string& value, float width) {
 }
 
 // A key or controller button with its meaning; returns the x after it.
-float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const char* meaning, float alpha) {
+float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const std::string& meaning, float alpha) {
     ImFont* font = theme::fonts().menu_small;
-    const std::string line = std::string("[") + key + "]  " + meaning;
+    const std::string line = std::string(key) + "  " + meaning;
     const glyphs::Style style{font, font, 32.0f * s, alpha};
     glyphs::draw(draw, x, y, line, style);
     return x + glyphs::width(line, style) + 22.0f * s;
@@ -163,8 +163,16 @@ bool draw(const menu::View& view, Animation& a) {
     }
     float x = edge;
     const float y = screen.y - 48.0f * s;
-    x = button_hint(draw, x, y, s, v.pad ? "PAD_A" : "ENTER", "SELECT", alpha);
-    button_hint(draw, x, y, s, v.pad ? "PAD_B" : "BACKSPACE", v.depth ? "BACK" : "CLOSE", alpha);
+    // Only what works on this row. While it waits for a new button, all of the controller's could be the one.
+    if (v.listening) {
+        if (!v.pad) button_hint(draw, x, y, s, "[BACKSPACE]", "CANCEL", alpha);
+        return true;
+    }
+    const auto& row = v.rows[static_cast<std::size_t>(v.cursor)];
+    if (row.adjustable && !row.opens) x = button_hint(draw, x, y, s, v.pad ? "[PAD_LEFT] [PAD_RIGHT]" : "[LEFT] [RIGHT]", "CHANGE", alpha);
+    if (!row.press.empty()) x = button_hint(draw, x, y, s, v.pad ? "[PAD_A]" : "[ENTER]", row.press, alpha);
+    if (!row.reset.empty()) x = button_hint(draw, x, y, s, v.pad ? "[PAD_X]" : "[DELETE]", row.reset, alpha);
+    button_hint(draw, x, y, s, v.pad ? "[PAD_B]" : "[BACKSPACE]", v.depth ? "BACK" : "CLOSE", alpha);
     return true;
 }
 

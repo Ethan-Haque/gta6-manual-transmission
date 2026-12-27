@@ -152,6 +152,8 @@ struct Config {
     bool enabled = true;           // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
     bool lesson = true;            // tips on the first drive, see menu/lesson.hpp; off once it is over
+    bool check_updates = true;     // ask GitHub once per start whether there is a new version
+    std::string update_told;       // the version the player was told of last
     bool developer_tools = false;  // adds the mapping and diagnostics pages to the menu
     bool use_controller = true;
     ButtonNames button_names = ButtonNames::Auto;

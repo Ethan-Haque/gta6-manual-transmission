@@ -256,6 +256,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.enabled = doc.get_bool("general", "enabled", doc.get_bool("general", "enabled_on_start", c.enabled)); // its old name
     c.menu_hint_shown = doc.get_bool("general", "menu_hint_shown", c.menu_hint_shown);
     c.lesson = doc.get_bool("general", "lesson", !c.menu_hint_shown); // files from before it: not for players who know the mod
+    c.check_updates = doc.get_bool("general", "check_updates", c.check_updates);
+    if (const auto told = doc.get("general", "update_told")) c.update_told = std::string(ini::trim(*told));
     c.developer_tools = doc.get_bool("general", "developer_tools", c.developer_tools);
     c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
     if (const auto names = doc.get("general", "button_names")) {
@@ -585,6 +587,8 @@ std::string serialize_config(const Config& config) {
       << "enabled = " << (c.enabled ? "true" : "false") << " ; manual mode, set in the in-game menu\n"
       << "menu_hint_shown = " << (c.menu_hint_shown ? "true" : "false") << "\n"
       << "lesson = " << (c.lesson ? "true" : "false") << " ; tips while you drive, one step at a time; turns itself off at the end\n"
+      << "check_updates = " << (c.check_updates ? "true" : "false") << " ; ask GitHub at the start of the game whether there is a new version\n"
+      << "update_told = " << c.update_told << "\n"
       << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics pages to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
       << "button_names = " << button_names_name(c.button_names) << " ; auto | xbox | playstation, what the menu and the lesson call the buttons\n"

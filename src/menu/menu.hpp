@@ -10,7 +10,7 @@
 
 // The in-game menu: its pages, and moving through them. Pure logic, unit tested; hud/menu_view.cpp
 // draws it. Runs on the game thread and changes the settings directly; the developer pages
-// (dev_pages.cpp) show a DebugState and answer with a DevAction for the mod to carry out.
+// (dev_pages.cpp) show a DebugState. What the menu cannot do itself it answers with a MenuAction for the mod to carry out.
 namespace menu {
 
 // XINPUT_GAMEPAD_* masks of the buttons the menu uses.
@@ -22,7 +22,7 @@ constexpr std::uint16_t kDirections = kUp | kDown | kLeft | kRight;
 // both as a key and as a pad button.
 struct Input {
     bool open_key{};
-    bool up{}, down{}, left{}, right{}, select{}, back{}; // keys
+    bool up{}, down{}, left{}, right{}, select{}, back{}, reset{}; // keys
     std::uint16_t pad{};                                  // buttons, before the mod hides any
     std::uint16_t open_combo{};                           // buttons that open the menu together, 0 for none
     std::uint16_t layer{};                                // a combo with this one opens at once: it does nothing else
@@ -31,9 +31,10 @@ struct Input {
     std::vector<keys::Binding> held;                      // everything held, only filled while listening()
 };
 
-struct DevAction {
+struct MenuAction {
     enum class Kind { AutomapStart, AutomapApply, AutomapStop, EngineTest, Record, StopTest, AssignField, ClearField,
-        ScanStart, ScanFilter, ScanClear, Freeze, Unfreeze, ReloadSettings, RumbleTest };
+        ScanStart, ScanFilter, ScanClear, Freeze, Unfreeze, ReloadSettings, RumbleTest,
+        CheckUpdate, GetUpdate, ReportProblem, SuggestIdea, OpenLogFolder };
     Kind kind{};
     mod::Field field{};                          // AssignField, ClearField
     FieldSpec spec;                              // AssignField, Freeze, Unfreeze
@@ -65,6 +66,9 @@ struct Row {
     bool adjustable{};    // left and right change it
     bool opens{};         // leads to another page
     bool dim{};           // has no effect at the moment
+    // Only of the row the cursor is on, for the line at the bottom:
+    std::string press;    // what select does, empty for nothing
+    std::string reset;    // the same for the reset button
 };
 
 struct View {
@@ -74,13 +78,14 @@ struct View {
     std::vector<Row> rows;
     int cursor{};
     int depth{};          // 0 on the first page
+    bool listening{};     // waits for a new key or button: the others do nothing
 };
 
 class Menu {
 public:
     struct Result {
         bool changed{};       // a setting changed
-        std::optional<DevAction> action; // picked on a developer page
+        std::optional<MenuAction> action; // for the mod to do
     };
     // `allowed`: the player is in the world. Opens, moves and closes the menu.
     Result update(const Input& input, float dt, bool allowed, Config& config, const mod::DebugState& state = {});

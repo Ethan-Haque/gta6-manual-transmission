@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// What the developer pages of the menu and the status card show.
+// What the menu shows besides the settings, most of it on the developer pages, and the status card.
 namespace mod {
 
 enum class Field { Gear, NextGear, Rpm, Clutch, TopGear, Throttle };
@@ -24,7 +24,16 @@ struct FreezeView {
     double value{};
 };
 
+// Whether there is a newer version of the mod.
+struct UpdateState {
+    enum class Kind { Unknown, Checking, Current, Available, Failed };
+    Kind kind{};
+    std::string latest; // when it is available: "0.2.0"
+};
+
 struct DebugState {
+    std::string version;     // of the mod
+    UpdateState update;
     bool natives_ready{};
     std::size_t handler_count{};
     bool entity_ready{};

@@ -16,8 +16,8 @@
 namespace pengvin {
 namespace {
 
-// Everything up to ABI 1.2; the parts added later are not used.
-constexpr std::size_t kNeededHost = offsetof(pengvin_host_api_t, texture_layers);
+// Everything up to ABI 1.6; the parts added later are not used.
+constexpr std::size_t kNeededHost = offsetof(pengvin_host_api_t, phone);
 
 bool refuse(const std::string& reason) {
     say(PENGVIN_LOG_ERROR, "Manual Transmission is not loaded: " + reason);
@@ -133,7 +133,7 @@ bool pengvin_mod_entry(const pengvin_host_api_t* host, pengvin_mod_callbacks_t* 
     }
     if (host->size < pengvin::kNeededHost || callbacks->size < sizeof(pengvin_mod_callbacks_t)) {
         if (host->size >= offsetof(pengvin_host_api_t, toast))
-            host->log(host->ctx, PENGVIN_LOG_ERROR, PENGVIN_UTF8_LIT("Manual Transmission is not loaded: PengVIn is too old, it needs mod ABI 1.2."));
+            host->log(host->ctx, PENGVIN_LOG_ERROR, PENGVIN_UTF8_LIT("Manual Transmission is not loaded: PengVIn is too old, it needs mod ABI 1.6."));
         return false;
     }
     pengvin::set_host(host);

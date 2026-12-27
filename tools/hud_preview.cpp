@@ -303,55 +303,50 @@ int main(int argc, char** argv) {
         panel::draw_status_card(mapping);
     });
 
-    // The in-game menu: each page, with the keyboard and the controller, and the tip.
-    const auto page = [&](int index, bool pad) {
-        return [&, index, pad] {
+    // The in-game menu: opens it, goes through the pages behind these rows, and to the last row.
+    const auto page = [&](std::vector<const char*> rows, bool pad) {
+        return [rows, pad] {
             Config c = default_config();
-            c.enabled = true;
+            use_device(c, !pad);
+            mod::DebugState state;
+            state.version = "0.1.0";
             menu::Menu m;
             const auto tap = [&](bool menu::Input::*key) {
                 menu::Input input;
                 input.*key = true;
-                m.update(input, 0.02f, true, c);
-                m.update({}, 0.02f, true, c);
+                m.update(input, 0.02f, true, c, state);
+                m.update({}, 0.02f, true, c, state);
             };
             tap(&menu::Input::open_key);
-            for (int i = 0; i < index; ++i) tap(&menu::Input::down);
-            if (index >= 5) { tap(&menu::Input::select); tap(&menu::Input::down); }
-            auto view = m.view(c);
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                for (std::size_t n = m.view(c, state).rows.size(); n > 0; --n) {
+                    const auto v = m.view(c, state);
+                    if (v.rows[static_cast<std::size_t>(v.cursor)].label == rows[i]) break;
+                    tap(&menu::Input::down);
+                }
+                if (i + 1 < rows.size()) tap(&menu::Input::select);
+            }
+            auto view = m.view(c, state);
             view.pad = pad;
             menu_view::Animation menu_animation;
             menu_animation.shown = 1.0f;
-            gauge::paint(c, settled(states[1], c));
+            gauge::paint(c, settled(hud(3, 0.62f, 24), c));
             menu_view::draw(view, menu_animation);
         };
     };
-    ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page(0, false));
-    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page(5, true));
-    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(6, true));
-    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
+    ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page({"Manual Mode"}, false));
+    ok &= render(out / "menu-assists.png", 1920, 1080, 1.0f, page({"Assists", "Launch Assist"}, true));
+    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page({"Driving Feel", "Clutch Grab Time"}, true));
+    ok &= render(out / "menu-cars.png", 1920, 1080, 1.0f, page({"Cars and Engine", "Engine Braking"}, false));
+    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page({"Gauge", "Style"}, true));
+    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page({"Controls", "Shift Down"}, false));
+    ok &= render(out / "menu-controller.png", 1920, 1080, 1.0f, page({"Controls", "Controller Options", "Rumble"}, true));
+    ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, page({"How to Drive", "Shift Down"}, false));
+    ok &= render(out / "menu-feedback.png", 1920, 1080, 1.0f, page({"Updates and Feedback", "Report a Problem"}, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
         menu_view::draw_hint("Press F4, or hold View and press Y, to set up Manual Transmission.", 1.0f);
     });
 
-    ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, [&] {
-        Config c = default_config();
-        c.keyboard_active = true;
-        menu::Menu m;
-        const auto tap = [&](bool menu::Input::*key) {
-            menu::Input input;
-            input.*key = true;
-            m.update(input, 0.02f, true, c);
-            m.update({}, 0.02f, true, c);
-        };
-        tap(&menu::Input::open_key);
-        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
-        tap(&menu::Input::select);
-        for (int i = 0; i < 4; ++i) tap(&menu::Input::down);
-        menu_view::Animation animation;
-        animation.shown = 1.0f;
-        menu_view::draw(m.view(c), animation);
-    });
     const auto lesson = [&](float x, float y, bool keyboard, menu::Lesson::Car car) {
         return [x, y, keyboard, car]() mutable {
             Config c = default_config();
@@ -491,13 +486,13 @@ int main(int argc, char** argv) {
             m.update({}, 0.02f, true, help);
         };
         tap(&menu::Input::open_key);
-        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
+        while (m.view(help).rows[static_cast<std::size_t>(m.view(help).cursor)].label != "How to Drive") tap(&menu::Input::down);
         tap(&menu::Input::select);
         menu_view::Animation animation;
         animation.shown = 1.0f;
         menu_view::draw(m.view(help), animation);
     });
-    ok &= render(out / "menu-ps.png", 1920, 1080, 1.0f, page(7, true));
+    ok &= render(out / "menu-ps.png", 1920, 1080, 1.0f, page({"Controls", "Shift Down"}, true));
     keys::use_playstation_names(false);
 
     // Every picture of a key or button, as on both controllers, on dark and on light.

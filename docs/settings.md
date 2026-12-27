@@ -1,10 +1,19 @@
 # Settings
 
 Almost everything is in the in-game menu: **F4**, or **View + Y** in a car (**Create + Triangle** on a PlayStation controller). Changes work at once
-and are saved. Arrows, Enter and Backspace work the menu on the keyboard; D-pad, A and B on a controller.
+and are saved. The line at the bottom of the menu shows what works on the selected row:
+
+| | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| Move, change a value | arrows | D-pad | D-pad |
+| Select | Enter | A | Cross |
+| Back to the default; on a key or button: clear it | Delete | X | Square |
+| Back | Backspace | B | Circle |
+
 
 - [Where the files are](#where-the-files-are)
-- [In the menu](#in-the-menu): [main page](#main-page) · [Driving Feel](#driving-feel) · [Gauge](#gauge) · [Controls](#controls)
+- [In the menu](#in-the-menu): [main page](#main-page) · [Assists](#assists) · [Driving Feel](#driving-feel) ·
+  [Cars and Engine](#cars-and-engine) · [Gauge](#gauge) · [Controls](#controls) · [Updates and Feedback](#updates-and-feedback)
 - [Only in mt.ini](#only-in-mtini)
 - [Names of keys and buttons](#names-of-keys-and-buttons)
 
@@ -27,15 +36,22 @@ menu changes those of the device you use it with. In `mt.ini` the controller's a
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
 | Manual Mode | `[general] enabled` | on | off: the game's automatic gearbox |
+| Difficulty † | | Easy | the [presets](driving.md#difficulty): Easy or Hardcore. They set Assists and Driving Feel, except for Stalling and Clutch Release Time |
 | Clutch † | `[gearbox] auto_clutch` | manual (`false`) | [automatic](driving.md#automatic-clutch): you only shift |
+| How to Drive > Driving Lesson | `[general] lesson` | on | turns itself off at the end |
+
+### Assists
+
+The defaults here and in Driving Feel are those of Easy.
+
+| Menu | `mt.ini` | Default | |
+|---|---|---|---|
 | Stalling † | `[gearbox] stalling` | on | the engine dies without enough gas |
 | Launch Assist † | `[engine] launch_assist` | on | slips the clutch for you as you [pull away](driving.md#pulling-away-and-stalling) |
 | Clutchless Shifts † | `[gearbox] clutchless_shifts` | off | [shift without the clutch](driving.md#shifting) once the revs match |
-| How to Drive > Driving Lesson | `[general] lesson` | on | turns itself off at the end |
+| Rushed Shifts Grind † | `[gearbox] lever_grind` | off | let the clutch out too early and the gear waits |
 
 ### Driving Feel
-
-The two [presets](driving.md#presets) are at the top. The defaults here are those of Easy.
 
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
@@ -45,14 +61,18 @@ The two [presets](driving.md#presets) are at the top. The defaults here are thos
 | Engine Weight † | `[engine] engine_inertia` | 0.3 | heavier: a longer lurch, harder to stall |
 | Downshift Kick † | `[engine] flywheel` | 1 | how hard a downshift without a blip hits, 1 to 5 |
 | Downshift Drag Time † | `[engine] downshift_time` | 0.15 s | how long that lasts |
-| Drift Momentum | `[engine] drift_momentum` | 0.5 | how long wheelspin lasts [off the gas in a drift](driving.md#rolling-hills-and-drifts); 0: the game's own |
+
+### Cars and Engine
+
+| Menu | `mt.ini` | Default | |
+|---|---|---|---|
+| Cars Feel Different | `[engine] per_car_engine` | on | engine, clutch and lever [like the real car's](driving.md#every-car-is-different) |
+| Real Gear Ratios | `[engine] real_gears` | on | the gears of a real manual gearbox instead of the game's |
 | Engine Braking | `[engine] engine_braking` | 1 | how hard the engine slows the car off the gas, up to 2; 0: the game's own |
+| Drift Momentum | `[engine] drift_momentum` | 0.5 | how long wheelspin lasts [off the gas in a drift](driving.md#rolling-hills-and-drifts); 0: the game's own |
 | Rev Rise Time | `[engine] rev_rise_time` | 0.5 s | from idle to the limiter in neutral |
 | Rev Fall Time | `[engine] rev_fall_time` | 0.9 s | and back to idle |
 | Coasting Sound | `[engine] coast_sound` | 0.5 | how loud the engine stays off the gas in gear; 0: the game's own |
-| Cars Feel Different | `[engine] per_car_engine` | on | engine, clutch and lever [like the real car's](driving.md#every-car-is-different) |
-| Real Gear Ratios | `[engine] real_gears` | on | the gears of a real manual gearbox instead of the game's |
-| Rushed Shifts Grind † | `[gearbox] lever_grind` | off | let the clutch out too early and the gear waits |
 
 ### Gauge
 
@@ -68,7 +88,7 @@ The two [presets](driving.md#presets) are at the top. The defaults here are thos
 
 ### Controls
 
-Pick an action and press the new key or button. In `mt.ini` they are in `[controls]`, separated by commas.
+Pick an action and press the new key or button. The page shows those of the device you use the menu with. In `mt.ini` they are in `[controls]`, separated by commas.
 
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
@@ -79,10 +99,22 @@ Pick an action and press the new key or button. In `mt.ini` they are in `[contro
 | Start Engine | `engine_start` | `X, PAD_RIGHT` | |
 | Handbrake | `handbrake` | `SPACE, PAD_A` | has to match the game's own button, which the mod does not change |
 | Gear Keys | `gear_reverse`, `gear_1` to `gear_6` | empty | straight into a gear |
-| Rumble | `[general] rumble` | 0.3 | 0: off, 1: strongest |
-| Trigger Effects (Linux) | `[general] trigger_effects` | 1 | a DualSense's gas trigger; 0: the game's |
-| Tyre Slip Effect (Linux) | `[general] trigger_tyres` | 0 | how strongly it shakes when the tyres spin or the car drifts; 0: not at all |
-| Button Names | `[general] button_names` | `auto` | `auto`, `xbox` or `playstation` |
+| Controller Options > Rumble | `[general] rumble` | 0.3 | 0: off, 1: strongest |
+| Controller Options > Trigger Effects (Linux) | `[general] trigger_effects` | 1 | a DualSense's gas trigger; 0: the game's |
+| Controller Options > Tyre Slip Effect (Linux) | `[general] trigger_tyres` | 0 | how strongly it shakes when the tyres spin or the car drifts; 0: not at all |
+| Controller Options > Button Names | `[general] button_names` | `auto` | `auto`, `xbox` or `playstation` |
+
+### Updates and Feedback
+
+| Menu | `mt.ini` | Default | |
+|---|---|---|---|
+| Check for Updates | | | asks now; with a new version it becomes **Get Version** and opens the download page |
+| Check Automatically | `[general] check_updates` | on | asks once each time you start the game, and tells you once about each new version |
+| Report a Problem, Suggest an Idea | | | open a form on GitHub in your browser, for which you need an account there |
+| Open Log Folder | | | the folder with `mt.log` and `mt.ini` |
+
+The mod never installs anything itself. To look for a new version it asks GitHub for the latest release; the request says only that it comes from this
+mod, and which version of it. With **Check Automatically** off the mod does not go online until you pick **Check for Updates**.
 
 ## Only in mt.ini
 
@@ -96,6 +128,7 @@ Pick an action and press the new key or button. In `mt.ini` they are in `[contro
 | `[general] use_controller` | `true` | |
 | `[general] trigger_deadzone` | 0.08 | |
 | `[general] menu_hint_shown` | `false` | the mod has told you how to open the menu |
+| `[general] update_told` | empty | the new version it has told you about |
 | `[gearbox] launch_throttle` | 0.06 | with up to this much gas pulling away can stall; full help from twice this |
 | `[gearbox] reverse_max_speed` | 4.5 | m/s: reverse goes in below this |
 | `[gearbox] shift_light_rpm` | 0.9 | share of the highest revs; another value counts for all cars instead of [their own redline](driving.md#every-car-is-different) |

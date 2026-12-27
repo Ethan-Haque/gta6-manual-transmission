@@ -4,6 +4,8 @@
 #include "dev/session.hpp"
 #include "core/memory.hpp"
 #include "core/platform.hpp"
+#include "core/update.hpp"
+#include "core/web.hpp"
 #include "game/control_gate.hpp"
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
@@ -72,6 +74,11 @@ Config g_config;
 menu::Menu g_menu;
 float g_save_in{-1.0f};     // seconds until a menu change is written, negative when saved
 float g_hint_left{};        // seconds the tip about the menu stays
+UpdateState g_update;
+bool g_update_asked{};      // on its own, once per start of the game
+float g_update_hint_left{}; // seconds the tip about a new version stays
+std::string g_tip;          // answers something the player picked in the menu
+float g_tip_left{};
 menu::Lesson g_lesson;
 bool g_lesson_on{};         // it was on in the last tick
 trans::Gearbox g_gearbox;
@@ -1066,8 +1073,66 @@ void set_manual(bool on) {
     mtlog::write(on ? "Manual mode enabled." : "Manual mode disabled.");
 }
 
-void run_dev_action(const menu::DevAction& action) {
-    using Kind = menu::DevAction::Kind;
+// --- the update check, and pages in the browser ---
+
+const std::string kVersion = MT_VERSION;
+
+// Shown in the top left corner, on foot too.
+void show_tip(std::string text) {
+    g_tip = std::move(text);
+    g_tip_left = 8.0f;
+}
+
+void check_update() {
+    if (g_update.kind == UpdateState::Kind::Checking) return;
+    g_update = {UpdateState::Kind::Checking, {}};
+    web::fetch(update::kLatestUrl, [](const web::Answer& answer) {
+        const auto latest = answer.status == 200 ? update::latest_release(answer.body) : std::nullopt;
+        if (latest) mtlog::writef("Update check: the latest version is %s, this is " MT_VERSION ".", update::to_string(*latest).c_str());
+        else mtlog::writef("Update check failed: %s.", answer.error.empty() ? ("status " + std::to_string(answer.status)).c_str() : answer.error.c_str());
+        queue([latest] {
+            const auto own = update::parse_version(kVersion);
+            if (!latest || !own) g_update = {UpdateState::Kind::Failed, {}};
+            else if (*latest > *own) g_update = {UpdateState::Kind::Available, update::to_string(*latest)};
+            else g_update = {UpdateState::Kind::Current, {}};
+        });
+    });
+}
+
+void open_outside(const std::string& target, const char* opened, std::string failed) {
+    web::open(target, [opened, failed = std::move(failed)](bool ok) {
+        if (!ok) mtlog::write("The desktop could not open a page or folder.");
+        queue([text = ok ? std::string(opened) : failed] { show_tip(text); });
+    });
+}
+
+void open_page(const std::string& url, const char* address) {
+    // The tip is for typing it in, without "https://".
+    open_outside(url, "The page is open in your browser.", std::string("The browser did not open. The address is ") + (address + 8));
+}
+
+void open_log_folder() {
+    const auto folder = platform::data_directory().u8string();
+    open_outside(std::string(folder.begin(), folder.end()), "The folder with mt.log is open on your desktop.", on_pengvin()
+        ? "The folder did not open. mt.log is in the mods folder, in .pengvin/data/gta6-manual-transmission"
+        : "The folder did not open. mt.log is in %LOCALAPPDATA%\\gta6-mt");
+}
+
+// Tells once about each new version, where the ordinary tip about the menu is shown too.
+std::string update_hint(bool is_driver) {
+    if (g_update.kind != UpdateState::Kind::Available || !g_config.check_updates || g_config.update_told == g_update.latest || !is_driver) return {};
+    if (g_update_hint_left <= 0.0f) g_update_hint_left = 10.0f;
+    return "Manual Transmission " + g_update.latest + " is out. You find it in the menu, under Updates and Feedback.";
+}
+
+void update_told() {
+    g_update_hint_left = 0.0f;
+    g_config.update_told = g_update.latest;
+    config_changed();
+}
+
+void run_menu_action(const menu::MenuAction& action) {
+    using Kind = menu::MenuAction::Kind;
     switch (action.kind) {
     case Kind::AutomapStart: automap_start(); break;
     case Kind::AutomapApply: automap_apply(); break;
@@ -1084,6 +1149,11 @@ void run_dev_action(const menu::DevAction& action) {
     case Kind::Freeze: freeze(action.spec, action.a); break;
     case Kind::Unfreeze: unfreeze(action.spec); break;
     case Kind::ReloadSettings: reload_config(); break;
+    case Kind::CheckUpdate: check_update(); break;
+    case Kind::GetUpdate: open_page(update::kDownloadPage, update::kDownloadPage); break;
+    case Kind::ReportProblem: open_page(update::problem_page(kVersion), update::kIssuesPage); break;
+    case Kind::SuggestIdea: open_page(update::idea_page(), update::kIssuesPage); break;
+    case Kind::OpenLogFolder: open_log_folder(); break;
     }
 }
 
@@ -1113,7 +1183,7 @@ void update_menu(const menu::Input& input, float dt, bool allowed) {
         set_manual(g_config.enabled);
         config_changed();
     }
-    if (result.action) run_dev_action(*result.action);
+    if (result.action) run_menu_action(*result.action);
     if (g_menu.is_open() && !g_config.menu_hint_shown) {
         g_config.menu_hint_shown = true;
         g_hint_left = 0.0f;
@@ -1261,6 +1331,8 @@ void publish_hidden() {
 // What the developer pages and the status card show. Not for every tick: it is only gathered while one of them is open.
 DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is_driver) {
     DebugState debug;
+    debug.version = kVersion;
+    debug.update = g_update;
     debug.natives_ready = natives::ready();
     debug.handler_count = natives::handler_count();
     debug.entity_ready = entity::ready();
@@ -1853,8 +1925,17 @@ void tick() {
     if (in_play) {
         const auto* gearbox = out ? &*out : nullptr;
         auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
+        if (!g_update_asked && g_config.check_updates && !g_without_menu) check_update();
+        g_update_asked = true; // switched on later, it begins with the next start
         std::string hint;
-        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
+        if (g_tip_left > 0.0f) {
+            g_tip_left -= dt;
+            hint = g_tip;
+        } else if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
+        if (hint.empty() && lesson.lines.empty() && !g_menu.is_open()) {
+            hint = update_hint(is_driver);
+            if (!hint.empty() && (g_update_hint_left -= dt) <= 0.0f) update_told();
+        }
         publish(gearbox, speed, is_driver, frame, std::move(hint), std::move(lesson));
     } else {
         publish_hidden();
