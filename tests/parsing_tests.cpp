@@ -315,6 +315,13 @@ TEST(old_stall_defaults_are_replaced_but_custom_ones_kept) {
     CHECK_NEAR(own.gearbox.stall_time, 0.5f, 1e-6f);
 }
 
+TEST(the_old_seat_native_is_replaced_but_a_chosen_one_is_kept) {
+    const auto old = parse_config("[natives]\nped_in_vehicle_seat = 0x11502588BA7C4E6\n"); // as it was saved
+    CHECK_EQ(old.natives.ped_in_vehicle_seat, 0x8F49AC9944BF22DDull);
+    CHECK_EQ(old.natives.last_ped_in_vehicle_seat, 0x011502588BA7C4E6ull);
+    CHECK_EQ(parse_config("[natives]\nped_in_vehicle_seat = 0x1234\n").natives.ped_in_vehicle_seat, 0x1234ull);
+}
+
 TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
     const auto old = parse_config("[engine]\nrev_rise_time = 0.3\nrev_fall_time = 1.2\n");
     CHECK_NEAR(old.rev_rise_time, Config{}.rev_rise_time, 1e-6f);

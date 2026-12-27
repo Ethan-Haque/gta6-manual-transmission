@@ -431,6 +431,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "cinematic_cam", n.cinematic_cam);
     read_u64(doc, "natives", "frame_time", n.frame_time);
     read_u64(doc, "natives", "script_time_scale", n.script_time_scale);
+    // The old default, saved in older files: it names who left the seat last, so the victim seemed to drive a stolen car.
+    if (n.ped_in_vehicle_seat == 0x011502588BA7C4E6) n.ped_in_vehicle_seat = NativeHashes{}.ped_in_vehicle_seat;
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
     if (const auto style = doc.get("hud", "style")) {
