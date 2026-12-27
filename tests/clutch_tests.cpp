@@ -256,6 +256,30 @@ TEST(met_speeds_when_pulling_away_keep_the_games_strength) {
     CHECK(!clutch.locked());
 }
 
+// The '85 Futo in second at full gas, after a launch or a slide has handed over with the speeds together: recorded, the engine then got
+// away to 7000 rpm and stayed there for up to 9 s, with wheels at 2000 that were allowed 15 % more than the road.
+TEST(an_engine_that_gets_away_after_the_speeds_have_met_is_caught_again) {
+    for (const float slide : {0.0f, 1.0f})
+        for (const float dt : {1.0f / 60.0f, 1.0f / 140.0f}) {
+            constexpr float kPeak = 355.0f, kInertia = 0.23f, kWheelInertia = 0.05f, kRpm = 9.5493f, kMax = 7100.0f;
+            SlipClutch clutch;
+            clutch.meet();
+            float engine = 7000.0f, wheels = 2000.0f, road = 1750.0f, t = 0.0f;
+            for (; t < 5.0f && engine - wheels > 0.03f * kMax; t += dt) {
+                const float used = clutch.update({1.0f, engine, wheels, kMax, dt, false, true, road, slide}, {});
+                const float torque = used * kFullClutch * kPeak;
+                engine = std::min(engine + (330.0f - torque) / kInertia * kRpm * dt, 7000.0f);
+                // The tyres push back harder up to 15 % slip, and then a little less.
+                const float slip = (wheels - road) / road;
+                const float tyres = 330.0f * std::clamp(slip / 0.15f, -1.0f, 1.0f) * (slip > 0.15f ? 0.8f : 1.0f);
+                wheels = std::clamp(wheels + (torque - tyres) / kWheelInertia * kRpm * dt, road, std::max(engine, road));
+                road += 250.0f * dt;
+            }
+            std::printf("    slide %.0f, %.0f steps/s: caught after %.2f s\n", slide, 1.0f / dt, t);
+            CHECK(t < 1.5f);
+        }
+}
+
 TEST(an_engine_that_is_still_being_started_barely_turns) {
     CHECK(barely_turns(0.0f, 800.0f));
     CHECK(barely_turns(std::numeric_limits<float>::quiet_NaN(), 800.0f));

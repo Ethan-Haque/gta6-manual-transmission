@@ -1,4 +1,4 @@
-# gta6_mt.dll for VODKA, LARP, LMB and VIctory Bogdy, and the tools around it.
+# gta6_mt.dll for VODKA, Vodka Continued, Darner, LARP, LMB and VIctory Bogdy, and the tools around it.
 FetchContent_Declare(minhook
     GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
     GIT_TAG v1.3.4
@@ -35,8 +35,9 @@ add_library(gta6_mt SHARED
     src/platform/windows/platform.cpp
     src/platform/windows/start.cpp
     src/platform/windows/trigger_effects.cpp
+    src/platform/windows/web.cpp
     src/exports.def)
-target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
+target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput winhttp shell32 ole32)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)
 
@@ -44,6 +45,11 @@ add_executable(hooks_tests tests/test_main.cpp tests/hooks_tests.cpp src/platfor
 target_include_directories(hooks_tests PRIVATE src)
 target_link_libraries(hooks_tests PRIVATE minhook)
 add_test(NAME hooks_tests COMMAND hooks_tests)
+
+add_executable(darner_input_tests tests/test_main.cpp tests/darner_input_tests.cpp src/game/pad_hook.cpp src/core/memory.cpp src/core/fault_guard.cpp)
+target_link_libraries(darner_input_tests PRIVATE mt_core)
+target_compile_options(darner_input_tests PRIVATE /EHa)
+add_test(NAME darner_input_tests COMMAND darner_input_tests)
 
 add_executable(mt-inject src/injector/main.cpp)
 target_include_directories(mt-inject PRIVATE src)
@@ -56,6 +62,7 @@ add_executable(hud_preview EXCLUDE_FROM_ALL
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
+    src/hud/inputs.cpp
     src/hud/menu_view.cpp
     src/hud/glyphs.cpp
     src/hud/panel.cpp)
@@ -70,6 +77,9 @@ target_link_libraries(capture_audio PRIVATE mmdevapi ole32)
 set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
 set(LMB_DIR "$ENV{LOCALAPPDATA}/larp-more-better" CACHE PATH "Folder with LMB's larp-launcher.exe")
 set(VICTORY_DIR "$ENV{LOCALAPPDATA}/VIctoryBogdy" CACHE PATH "Folder with victory-amd.exe")
+# Darner reads the mods folder there wherever its program is.
+set(DARNER_DIR "$ENV{LOCALAPPDATA}/darner" CACHE PATH "Darner's folder with data and mods")
+set(VODKA_CONTINUED_DIR "$ENV{LOCALAPPDATA}/vodka-continued" CACHE PATH "Folder with vodka-continued.exe")
 set(VODKA_DIR "$ENV{LOCALAPPDATA}/VODKA" CACHE PATH "Folder with vodka.exe")
 function(add_install_mod target)
     string(REPLACE ";" "|" runners "${ARGN}")
@@ -78,7 +88,9 @@ function(add_install_mod target)
             -P "${CMAKE_SOURCE_DIR}/cmake/install_mod.cmake"
         DEPENDS gta6_mt VERBATIM)
 endfunction()
-add_install_mod(install_mod "${VODKA_DIR}" "${LARP_DIR}" "${LMB_DIR}" "${VICTORY_DIR}") # every one that is there
+add_install_mod(install_mod "${VODKA_DIR}" "${VODKA_CONTINUED_DIR}" "${DARNER_DIR}" "${LARP_DIR}" "${LMB_DIR}" "${VICTORY_DIR}") # every one that is there
+add_install_mod(install_mod_darner "${DARNER_DIR}")
+add_install_mod(install_mod_vodka_continued "${VODKA_CONTINUED_DIR}")
 add_install_mod(install_mod_larp "${LARP_DIR}")
 add_install_mod(install_mod_lmb "${LMB_DIR}")
 add_install_mod(install_mod_victory "${VICTORY_DIR}")

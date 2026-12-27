@@ -2,6 +2,7 @@
 
 #include "config.hpp"
 #include "input/device.hpp"
+#include "input/key_route.hpp"
 #include "input/runner_keys.hpp"
 #include "menu/menu.hpp"
 #include "trans/gearbox.hpp"
@@ -53,6 +54,12 @@ struct SystemPad {
 };
 // A controller that is not read through the game. False if there is none.
 bool read_system_pad(SystemPad& pad);
+// The pedals as keys, where the game reads the keyboard itself. Without the focus both count as let go.
+struct KeyPedals { float throttle{}, brake{}; };
+[[nodiscard]] inline KeyPedals held_pedals() noexcept {
+    if (!game_has_focus()) return {};
+    return {key_down(kThrottleKey) ? 1.0f : 0.0f, key_down(kBrakeKey) ? 1.0f : 0.0f};
+}
 // A PlayStation controller is connected. Cheap enough for every frame.
 [[nodiscard]] bool playstation_pad() noexcept;
 

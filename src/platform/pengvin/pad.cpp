@@ -37,8 +37,6 @@ std::uint64_t g_camera_key_until{};         // 0: not held
 constexpr std::uint16_t kXinputView = 0x0020;
 constexpr std::uint32_t kWholePad = UINT32_MAX;
 
-constexpr int kThrottleKey = 'W', kBrakeKey = 'S';
-
 float clean(float v) { return v == v ? v : 0.0f; }
 
 // --- rumble, through the GameInput device that PengVIn gives the game ---
@@ -157,9 +155,8 @@ void set_routing(bool active, const trans::PedalContext& context, const Hidden& 
     g_router.set_routing(active, context, hidden);
     pengvin::claim_driving_keys(active ? hidden.own_keys : pengvin::KeySet{});
     if (!active || !key_pedals()) return;
-    const bool focus = input::game_has_focus(); // without it both count as let go
-    g_router.route({focus && input::key_down(kThrottleKey) ? 1.0f : 0.0f, focus && input::key_down(kBrakeKey) ? 1.0f : 0.0f},
-        platform::now_ms());
+    const auto keys = input::held_pedals();
+    g_router.route({keys.throttle, keys.brake}, platform::now_ms());
 }
 
 void log_buttons() noexcept {}
@@ -177,6 +174,7 @@ void set_virtual(const dev::PadValues&) noexcept {}
 void release_virtual() noexcept {}
 bool virtual_touched() noexcept { return false; }
 void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
+bool keys_become_buttons() noexcept { return false; }
 void set_keyboard(bool active) noexcept { g_keyboard.store(active, std::memory_order_relaxed); }
 bool key_pedals() noexcept { return g_keyboard.load(std::memory_order_relaxed) && pengvin::stage() >= pengvin::kKeyboard; }
 float player_throttle() noexcept { return g_router.player_throttle(); }

@@ -53,9 +53,9 @@ std::string shortened(ImFont* font, const std::string& value, float width) {
 }
 
 // A key or controller button with its meaning; returns the x after it.
-float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const char* meaning, float alpha) {
+float button_hint(ImDrawList* draw, float x, float y, float s, const char* key, const std::string& meaning, float alpha) {
     ImFont* font = theme::fonts().menu_small;
-    const std::string line = std::string("[") + key + "]  " + meaning;
+    const std::string line = std::string(key) + "  " + meaning;
     const glyphs::Style style{font, font, 32.0f * s, alpha};
     glyphs::draw(draw, x, y, line, style);
     return x + glyphs::width(line, style) + 22.0f * s;
@@ -163,8 +163,16 @@ bool draw(const menu::View& view, Animation& a) {
     }
     float x = edge;
     const float y = screen.y - 48.0f * s;
-    x = button_hint(draw, x, y, s, v.pad ? "PAD_A" : "ENTER", "SELECT", alpha);
-    button_hint(draw, x, y, s, v.pad ? "PAD_B" : "BACKSPACE", v.depth ? "BACK" : "CLOSE", alpha);
+    // Only what works on this row. While it waits for a new button, all of the controller's could be the one.
+    if (v.listening) {
+        if (!v.pad) button_hint(draw, x, y, s, "[BACKSPACE]", "CANCEL", alpha);
+        return true;
+    }
+    const auto& row = v.rows[static_cast<std::size_t>(v.cursor)];
+    if (row.adjustable && !row.opens) x = button_hint(draw, x, y, s, v.pad ? "[PAD_LEFT] [PAD_RIGHT]" : "[LEFT] [RIGHT]", "CHANGE", alpha);
+    if (!row.press.empty()) x = button_hint(draw, x, y, s, v.pad ? "[PAD_A]" : "[ENTER]", row.press, alpha);
+    if (!row.reset.empty()) x = button_hint(draw, x, y, s, v.pad ? "[PAD_X]" : "[DELETE]", row.reset, alpha);
+    button_hint(draw, x, y, s, v.pad ? "[PAD_B]" : "[BACKSPACE]", v.depth ? "BACK" : "CLOSE", alpha);
     return true;
 }
 
@@ -204,12 +212,23 @@ bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, Lesson
     const float indent = a.last.info ? 0.0f : 34.0f * s; // for the marks
     constexpr float kPitch = 44.0f;
     float width = width_of(small, a.last.title.c_str());
-    for (const auto& line : lines) width = std::max(width, glyphs::width(line, style) + indent);
-    width += 44.0f * s;
-    const float height = (56.0f + kPitch * static_cast<float>(count)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
-    float x = gauge.x - gauge.radius - gap - width;
-    if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gap, screen.x - width - 8.0f * s);
-    const float y = std::clamp(gauge.y - height * 0.5f, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
+    float column = 0.0f; // where what follows a tab starts
+    for (const auto& line : lines)
+        if (const auto tab = line.find('\t'); tab != std::string::npos) column = std::max(column, glyphs::width(line.substr(0, tab), style) + 16.0f * s);
+    for (const auto& line : lines) {
+        const auto tab = line.find('\t');
+        width = std::max(width, indent + (tab == std::string::npos ? glyphs::width(line, style) : column + glyphs::width(line.substr(tab + 1), style)));
+    }
+    const glyphs::Style note{small, small, 28.0f * s, alpha * 0.8f};
+    if (!a.last.note.empty()) width = std::max(width, glyphs::width(a.last.note, note));
+    // As wide as the widest of a controller's steps, and with its top where a step of four lines has it: the text
+    // stays in its place from one step to the next.
+    constexpr float kUsualWidth = 484.0f, kUsualHeight = 56.0f + 4.0f * kPitch;
+    width = std::max(width + 44.0f * s, kUsualWidth * s);
+    const float height = (56.0f + kPitch * static_cast<float>(count) + (a.last.note.empty() ? 0.0f : 40.0f)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
+    float x = gauge.x - gauge.radius - gauge.left - gap - width;
+    if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gauge.right + gap, screen.x - width - 8.0f * s);
+    const float y = std::clamp(gauge.y - kUsualHeight * 0.5f * s, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
 
     auto* draw = ImGui::GetForegroundDrawList();
     const ImVec2 from{x, y}, to{x + width, y + height};
@@ -232,7 +251,15 @@ bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, Lesson
             draw->AddCircleFilled({mark, at}, 3.0f * s, with_alpha(theme::kGrey, alpha), 16);
         }
         style.alpha = alpha * (a.last.info || i == a.last.done || complete ? 1.0f : i < a.last.done ? 0.5f : 0.75f);
-        glyphs::draw(draw, x + indent, at, lines[static_cast<std::size_t>(i)], style);
+        const auto& line = lines[static_cast<std::size_t>(i)];
+        const auto tab = line.find('\t');
+        glyphs::draw(draw, x + indent, at, line.substr(0, tab), style);
+        if (tab != std::string::npos) glyphs::draw(draw, x + indent + column, at, line.substr(tab + 1), style);
+    }
+    if (!a.last.note.empty()) {
+        const float top = y + (52.0f + kPitch * static_cast<float>(count)) * s;
+        draw->AddLine({x, top}, {to.x - 22.0f * s, top}, with_alpha(theme::kGrey, alpha * 0.4f), s);
+        glyphs::draw(draw, x, top + 21.0f * s, a.last.note, note);
     }
     return true;
 }

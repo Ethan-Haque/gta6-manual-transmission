@@ -25,7 +25,8 @@ public:
     };
     struct Tip {
         std::string title;
-        std::vector<std::string> lines; // with keys and buttons for hud/glyphs.hpp; empty for nothing to show
+        std::vector<std::string> lines; // with keys and buttons for hud/glyphs.hpp; empty for nothing to show. What follows a tab lines up
+        std::string note;       // below them, for when they do not fit; nothing to tick
         int done{};             // so many of them, from the top
         bool info{};            // nothing to do, only to read
         bool finished{};        // the lesson is over
@@ -37,8 +38,9 @@ public:
     Tip update(float dt, const Car& car, const Config& config);
 
 private:
-    enum class Step { PullAway, ShiftUp, ShiftDown, Stop, Weapons, End };
+    enum class Step { PullAway, ShiftUp, ShiftDown, Stop, GameButtons, End };
     void go(Step step, const Car& car);
+    void steady(Tip& tip, float dt);
     [[nodiscard]] static bool wanted(Step step, const Config& config);
     [[nodiscard]] Tip list(const Car& car, const Config& config) const;
 
@@ -46,7 +48,12 @@ private:
     float time_{};    // in this step, or since it was completed
     int gear_{};      // to shift up or down from
     float weapons_{};  // for so long the button for the weapons is held
+    bool reverse_{};   // backs out first, because something is in front of the car
+    bool backed_{};    // and has moved
     bool blipped_{};   // the revs were matched for the lower gear
+    std::string title_; // of the list shown last
+    int shown_{};      // so many of its lines were ticked
+    float lower_{};    // for so long fewer of them would be
     bool completed_{}; // all ticked, and still shown for a moment
 };
 

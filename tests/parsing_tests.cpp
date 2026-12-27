@@ -258,6 +258,8 @@ TEST(engine_settings_round_trip) {
     c.downshift_time = 0.55f;
     c.drift_momentum = 0.8f;
     c.hud.shift_notice = false;
+    CHECK(!c.hud.inputs);
+    c.hud.inputs = true;
     c.clutch_button_time = 0.2f;
     c.rev_rise_time = 0.45f;
     c.rev_fall_time = 1.7f;
@@ -275,6 +277,7 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
     CHECK_NEAR(parsed.drift_momentum, 0.8f, 1e-6f);
     CHECK(!parsed.hud.shift_notice);
+    CHECK(parsed.hud.inputs);
     CHECK_NEAR(parsed.clutch_button_time, 0.2f, 1e-6f);
     CHECK_NEAR(parsed.rev_rise_time, 0.45f, 1e-6f);
     CHECK_NEAR(parsed.rev_fall_time, 1.7f, 1e-6f);
@@ -348,9 +351,12 @@ TEST(rumble_setting_round_trips) {
     auto config = default_config();
     config.rumble = 0.3f;
     config.trigger_effects = 0.4f;
+    config.trigger_tyres = 0.7f;
     CHECK_NEAR(parse_config(serialize_config(config)).rumble, 0.3f, 1e-5f);
     CHECK_NEAR(parse_config(serialize_config(config)).trigger_effects, 0.4f, 1e-5f);
     CHECK_NEAR(parse_config("[general]\nrumble = 0.3\n").trigger_effects, 1.0f, 1e-5f); // older files
+    CHECK_NEAR(parse_config(serialize_config(config)).trigger_tyres, 0.7f, 1e-5f);
+    CHECK_NEAR(parse_config("[general]\ntrigger_effects = 1\n").trigger_tyres, 0.0f, 1e-5f);
 }
 
 TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {

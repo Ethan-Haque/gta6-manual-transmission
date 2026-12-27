@@ -2,6 +2,7 @@
 
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
+#include "game/hooked_entry.hpp"
 #include "game/hooks.hpp"
 
 #include <Windows.h>
@@ -17,6 +18,10 @@ namespace {
 
 // The game's per-frame script update ("UpdateAll"), Scarlett 1.0.2.1; from GTA6Master.
 constexpr const char* kUpdateAllPattern = "41 57 41 56 56 57 55 53 48 83 EC 28 48 8D B1 10 07 00 00";
+// The same where somebody hooked it before: Darner does, for its own features.
+constexpr std::uint32_t kUpdateAllRva = 0x04F677A0;
+constexpr std::uint8_t kUpdateAllCode[]{0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28,
+    0x48, 0x8D, 0xB1, 0x10, 0x07, 0x00, 0x00};
 
 using UpdateAll = void (*)(void*);
 
@@ -141,6 +146,13 @@ bool initialize(const memory::Image& image, TickCallback tick, TickCallback give
         return false;
     }
     g_update_all = memory::find_unique(image, kUpdateAllPattern);
+    if (!g_update_all) {
+        std::uint8_t code[std::size(kUpdateAllCode)]{};
+        if (memory::read(image.base + kUpdateAllRva, code, sizeof(code)) && hooks::is_hooked_entry(code, kUpdateAllCode)) {
+            g_update_all = image.base + kUpdateAllRva;
+            mtlog::write("The script update is hooked already, by the runner or another mod; ours goes in front.");
+        }
+    }
     if (!g_update_all) {
         mtlog::write("Script update function not found.");
         return false;

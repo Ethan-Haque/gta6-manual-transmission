@@ -4,6 +4,7 @@
 #include "hud/free_fonts.hpp"
 #include "hud/gauge.hpp"
 #include "hud/glyphs.hpp"
+#include "hud/inputs.hpp"
 #include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
 #include "hud/theme.hpp"
@@ -302,55 +303,50 @@ int main(int argc, char** argv) {
         panel::draw_status_card(mapping);
     });
 
-    // The in-game menu: each page, with the keyboard and the controller, and the tip.
-    const auto page = [&](int index, bool pad) {
-        return [&, index, pad] {
+    // The in-game menu: opens it, goes through the pages behind these rows, and to the last row.
+    const auto page = [&](std::vector<const char*> rows, bool pad) {
+        return [rows, pad] {
             Config c = default_config();
-            c.enabled = true;
+            use_device(c, !pad);
+            mod::DebugState state;
+            state.version = "0.1.0";
             menu::Menu m;
             const auto tap = [&](bool menu::Input::*key) {
                 menu::Input input;
                 input.*key = true;
-                m.update(input, 0.02f, true, c);
-                m.update({}, 0.02f, true, c);
+                m.update(input, 0.02f, true, c, state);
+                m.update({}, 0.02f, true, c, state);
             };
             tap(&menu::Input::open_key);
-            for (int i = 0; i < index; ++i) tap(&menu::Input::down);
-            if (index >= 5) { tap(&menu::Input::select); tap(&menu::Input::down); }
-            auto view = m.view(c);
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                for (std::size_t n = m.view(c, state).rows.size(); n > 0; --n) {
+                    const auto v = m.view(c, state);
+                    if (v.rows[static_cast<std::size_t>(v.cursor)].label == rows[i]) break;
+                    tap(&menu::Input::down);
+                }
+                if (i + 1 < rows.size()) tap(&menu::Input::select);
+            }
+            auto view = m.view(c, state);
             view.pad = pad;
             menu_view::Animation menu_animation;
             menu_animation.shown = 1.0f;
-            gauge::paint(c, settled(states[1], c));
+            gauge::paint(c, settled(hud(3, 0.62f, 24), c));
             menu_view::draw(view, menu_animation);
         };
     };
-    ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page(0, false));
-    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page(5, true));
-    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page(6, true));
-    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page(7, false));
+    ok &= render(out / "menu-main.png", 1920, 1080, 1.0f, page({"Manual Mode"}, false));
+    ok &= render(out / "menu-assists.png", 1920, 1080, 1.0f, page({"Assists", "Launch Assist"}, true));
+    ok &= render(out / "menu-feel.png", 2560, 1440, 1.0f, page({"Driving Feel", "Clutch Grab Time"}, true));
+    ok &= render(out / "menu-cars.png", 1920, 1080, 1.0f, page({"Cars and Engine", "Engine Braking"}, false));
+    ok &= render(out / "menu-gauge.png", 1920, 1080, 1.0f, page({"Gauge", "Style"}, true));
+    ok &= render(out / "menu-controls.png", 3840, 1600, 1.0f, page({"Controls", "Shift Down"}, false));
+    ok &= render(out / "menu-controller.png", 1920, 1080, 1.0f, page({"Controls", "Controller Options", "Rumble"}, true));
+    ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, page({"How to Drive", "Shift Down"}, false));
+    ok &= render(out / "menu-feedback.png", 1920, 1080, 1.0f, page({"Updates and Feedback", "Report a Problem"}, false));
     ok &= render(out / "menu-hint.png", 1920, 1080, 1.0f, [] {
         menu_view::draw_hint("Press F4, or hold View and press Y, to set up Manual Transmission.", 1.0f);
     });
 
-    ok &= render(out / "menu-help.png", 1920, 1080, 1.0f, [&] {
-        Config c = default_config();
-        c.keyboard_active = true;
-        menu::Menu m;
-        const auto tap = [&](bool menu::Input::*key) {
-            menu::Input input;
-            input.*key = true;
-            m.update(input, 0.02f, true, c);
-            m.update({}, 0.02f, true, c);
-        };
-        tap(&menu::Input::open_key);
-        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
-        tap(&menu::Input::select);
-        for (int i = 0; i < 4; ++i) tap(&menu::Input::down);
-        menu_view::Animation animation;
-        animation.shown = 1.0f;
-        menu_view::draw(m.view(c), animation);
-    });
     const auto lesson = [&](float x, float y, bool keyboard, menu::Lesson::Car car) {
         return [x, y, keyboard, car]() mutable {
             Config c = default_config();
@@ -372,6 +368,48 @@ int main(int argc, char** argv) {
     ok &= render(out / "lesson-keys.png", 1920, 1080, 1.0f, lesson(0.86f, 0.78f, true, {0, 0.0f}));
     ok &= render(out / "lesson-pad.png", 1920, 1080, 1.0f, lesson(0.46f, 0.78f, false, {2, 1.0f, 8.0f}));
     ok &= render(out / "lesson-left.png", 2560, 1440, 1.0f, lesson(0.0f, 0.04f, true, {1, 0.0f, 0.0f, true, 0.5f}));
+
+    // The player's inputs, in the middle of a blipped downshift.
+    const auto pressed = [&](float x, bool keyboard, bool clutch, bool with_lesson) {
+        return [=] {
+            Config c = default_config();
+            c.keyboard_active = keyboard;
+            c.hud.x = x;
+            auto state = hud(3, 0.62f, 24.0f);
+            state.engagement = 0.0f;
+            state.match_rpm = 0.7f;
+            gauge::paint(c, settled(state, c));
+            mod::Inputs in;
+            in.visible = true;
+            in.has_clutch = clutch;
+            in.clutch = 1.0f;
+            in.brake = 0.35f;
+            in.throttle = 0.7f;
+            in.shift_down_age = 0.05f;
+            in.clutch_key = keyboard ? "[LSHIFT]" : "[PAD_LB]";
+            in.brake_key = keyboard ? "[S]" : "[PAD_LT]";
+            in.throttle_key = keyboard ? "[W]" : "[PAD_RT]";
+            in.shift_up_key = keyboard ? "[E]" : "[PAD_B]";
+            in.shift_down_key = keyboard ? "[Q]" : "[PAD_X]";
+            inputs::Animation animation;
+            animation.shown = 1.0f;
+            auto place = gauge::place(c);
+            inputs::draw(in, place, animation);
+            if (!with_lesson) return;
+            menu::Lesson l;
+            menu_view::LessonAnimation a;
+            a.shown = 1.0f;
+            menu_view::draw_lesson(l.update(0.1f, {1, 0.0f}, c), place, a);
+        };
+    };
+    ok &= render(out / "inputs-pad.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, false));
+    ok &= render(out / "inputs-keys.png", 2560, 1440, 1.0f, pressed(0.3f, true, true, false));
+    ok &= render(out / "inputs-auto.png", 1920, 1080, 1.0f, pressed(0.86f, false, false, false));
+    ok &= render(out / "inputs-lesson.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, true));
+    ok &= render(out / "inputs-left.png", 1920, 1080, 1.0f, pressed(0.0f, true, true, true));
+    keys::use_playstation_names(true);
+    ok &= render(out / "inputs-ps.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, false));
+    keys::use_playstation_names(false);
 
     // Beside the game's D-pad menus, whose measured places are the boxes: {from the right, from the bottom} at 1080.
     const auto corner = [&](mod::CornerMenu menu, float scale) {
@@ -448,13 +486,13 @@ int main(int argc, char** argv) {
             m.update({}, 0.02f, true, help);
         };
         tap(&menu::Input::open_key);
-        for (int i = 0; i < 8; ++i) tap(&menu::Input::down);
+        while (m.view(help).rows[static_cast<std::size_t>(m.view(help).cursor)].label != "How to Drive") tap(&menu::Input::down);
         tap(&menu::Input::select);
         menu_view::Animation animation;
         animation.shown = 1.0f;
         menu_view::draw(m.view(help), animation);
     });
-    ok &= render(out / "menu-ps.png", 1920, 1080, 1.0f, page(7, true));
+    ok &= render(out / "menu-ps.png", 1920, 1080, 1.0f, page({"Controls", "Shift Down"}, true));
     keys::use_playstation_names(false);
 
     // Every picture of a key or button, as on both controllers, on dark and on light.

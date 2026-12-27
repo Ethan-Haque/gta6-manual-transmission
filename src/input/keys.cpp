@@ -136,7 +136,7 @@ std::string display_name(const Binding& binding) {
         {"PAD_START", "Menu"}, {"PAD_BACK", "View"}, {"LSHIFT", "Left Shift"}, {"RSHIFT", "Right Shift"},
         {"MOUSE3", "Middle mouse"}, {"MOUSE4", "Mouse 4"}, {"MOUSE5", "Mouse 5"}, {"WHEEL_UP", "Wheel up"}, {"WHEEL_DOWN", "Wheel down"},
         {"LCTRL", "Left Ctrl"}, {"RCTRL", "Right Ctrl"}, {"LALT", "Left Alt"}, {"RALT", "Right Alt"},
-        {"ENTER", "Enter"}, {"BACKSPACE", "Backspace"}, {"SPACE", "Space"}, {"TAB", "Tab"}};
+        {"ENTER", "Enter"}, {"BACKSPACE", "Backspace"}, {"SPACE", "Space"}, {"TAB", "Tab"}, {"DELETE", "Delete"}};
     const auto text = format_list({binding});
     if (playstation_names())
         for (const auto& [from, to] : playstation) if (text == from) return to;

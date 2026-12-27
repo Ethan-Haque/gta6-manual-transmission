@@ -1,8 +1,9 @@
 #pragma once
 
+#include "input/key_route.hpp"
+
 #include <pengvin_mod.h>
 
-#include <bitset>
 #include <cstdint>
 #include <string>
 
@@ -28,7 +29,7 @@ void set_stage(int stage) noexcept;
 void run_tick();
 
 // --- PengVIn's callbacks ---
-using KeySet = std::bitset<256>; // virtual-key codes
+using input::KeySet;
 void claim_driving_keys(const KeySet& keys) noexcept; // keep these from the game
 void claim_menu_keys(bool on) noexcept;
 bool on_key(std::uint8_t vk, bool down) noexcept;

@@ -132,6 +132,7 @@ struct HudConfig {
     float scale = 1.0f;
     bool mph = false;
     bool shift_notice = true; // lights up the gauge after a shift: how well the revs matched
+    bool inputs = false;      // the pedals and shift buttons beside the gauge, for videos
     float hdr_nits = 150.0f; // brightness of white on an HDR display
 };
 
@@ -151,6 +152,8 @@ struct Config {
     bool enabled = true;           // manual mode, as last set in the menu
     bool menu_hint_shown = false;  // the player was told how to open the menu
     bool lesson = true;            // tips on the first drive, see menu/lesson.hpp; off once it is over
+    bool check_updates = true;     // ask GitHub once per start whether there is a new version
+    std::string update_told;       // the version the player was told of last
     bool developer_tools = false;  // adds the mapping and diagnostics pages to the menu
     bool use_controller = true;
     ButtonNames button_names = ButtonNames::Auto;
@@ -178,6 +181,7 @@ struct Config {
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
     float trigger_effects = 1.0f; // the same in a DualSense's gas trigger, only on PengVIn. 0: the trigger is the game's
+    float trigger_tyres = 0.0f;   // how much of that tells of spinning tyres and drifts. 0: nothing
     int pengvin_stage = kPengvinStages; // [pengvin] how much of the mod works there, see kPengvinStages
     // The settings named in Feel are those of the device in use; the other device's wait here.
     bool keyboard_active = false; // not saved

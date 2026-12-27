@@ -20,7 +20,7 @@ A mod for single player on Windows and Linux, written in C++20.
 - **Shifts that matter**: matched revs go in without a jolt, a missed downshift drags the car, and a money shift (a gear far too low) locks the wheels.
 - **Every car is different**: a superbike revs at once, a truck takes its time, and most cars get the gears of a real manual gearbox.
 - **Two presets**: Easy smooths out what you miss, Hardcore leaves it all to you. Keyboard and controller each keep their own.
-- **All in the game**: a gauge that suits each kind of vehicle, a menu for the settings, and a short lesson on the first drive.
+- **All in the game**: a gauge that suits each kind of vehicle, a menu for the settings, a short lesson on the first drive, and a note when there is a new version.
 - **Keyboard, Xbox and PlayStation controllers**, with the matching button pictures and rumble for clutch and engine.
 
 | The menu | The first lesson, with a PlayStation controller |
@@ -31,13 +31,17 @@ A mod for single player on Windows and Linux, written in C++20.
 
 You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod with these:
 
-- VODKA
-- LARP (larp-amd)
-- LarpMoreBetter (LMB)
-- VIctory Bogdy
-- PengVIn (Linux)
+| Runner | Tested up to |
+|---|---|
+| VODKA | 0.9.0 |
+| Vodka Continued | 1.1.2 |
+| Darner | v2026.12.26.01 |
+| LARP (larp-amd) | 4.6.1 |
+| LarpMoreBetter (LMB) | 0.8.1 |
+| VIctory Bogdy | 3.1.1 |
+| PengVIn (Linux) | about 0.3.2 |
 
-Others may work, but are not tested.
+Newer versions and other runners may work, but are not tested.
 
 ### Windows
 
@@ -50,6 +54,8 @@ The mod is a single file:
 | Runner | Its `mods` folder |
 |---|---|
 | VODKA | beside `vodka.exe`; its launcher opens it with **Mods > Folders > Open folder** |
+| Vodka Continued | beside `vodka-continued.exe`, usually `%LOCALAPPDATA%\vodka-continued\mods` |
+| Darner | `%LOCALAPPDATA%\darner\mods`, or `mods` beside `darner.exe` |
 | LARP (larp-amd) | beside its `bin` folder, usually `%LOCALAPPDATA%\CNF-Larp-AMD\mods` |
 | LarpMoreBetter (LMB) | beside `larp-launcher.exe`; or drop the file on the launcher's window |
 | VIctory Bogdy | beside `victory-amd.exe`, usually `%LOCALAPPDATA%\VIctoryBogdy\mods` |
@@ -95,12 +101,12 @@ Manual mode is on from the first start. The basics:
 | Neutral | Z | shift down to N | shift down to N |
 | Start a stalled engine | X | D-pad right | D-pad right |
 | Handbrake: tap while standing to set or release it, hold for a slide | Space | A | Cross |
-| The game's own buttons, in a car | — | hold View | hold Create |
+| The game's own buttons, in a car, such as when it shows one to press | — | hold View | hold Create |
 | **Open the menu** | **F4** | **View + Y**, in a car | **Create + Triangle**, in a car |
 
 \* On Linux only the mouse wheel shifts, since the game uses E and Q there.
 
-**Too hard, or too easy?** In the menu, **Clutch: Automatic** leaves you only the shifting, and **Driving Feel** has the Easy and Hardcore presets.
+**Too hard, or too easy?** In the menu, **Clutch: Automatic** leaves you only the shifting, and **Difficulty** switches between Easy and Hardcore.
 **Controls** changes the keys, **How to Drive** has the lesson again, and **Manual Mode** turns it all off.
 
 More: [Driving in detail](docs/driving.md) and [every setting](docs/settings.md).
@@ -116,11 +122,15 @@ The log tells most of it: `%LOCALAPPDATA%\gta6-mt\mt.log` on Windows, `.pengvin/
   rather not trust the download, [build it yourself](docs/development.md#build).
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game.
+- **Create + Triangle gets you out of the car in Darner**: hold Create for a moment first, since Darner passes it on a little late.
+- **Create does nothing in Darner**: restart the game, as the mod can only change that when it starts. The touchpad's click works too.
+- **The mod's rumble is missing in Darner**: it does not pass that on. The game's own rumble stays.
 - **A button does two things at once**: the mod knows the runners' default keys only, see [Keyboard and mouse](docs/driving.md#keyboard-and-mouse).
 - **A vehicle has no gauge or gears**: planes, helicopters, boats and vehicles with one gear are left to the game, and so is a car until it is
   [stolen](docs/driving.md#starting-the-engine).
 
-Still stuck? Open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues) and attach the log. It does not contain your Windows user name.
+Still stuck? Pick **Updates and Feedback > Report a Problem** in the menu, or open an
+[issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues) here, and attach the log. It does not contain your Windows user name.
 
 ## How it works
 

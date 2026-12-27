@@ -4,6 +4,8 @@
 #include "dev/session.hpp"
 #include "core/memory.hpp"
 #include "core/platform.hpp"
+#include "core/update.hpp"
+#include "core/web.hpp"
 #include "game/control_gate.hpp"
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
@@ -72,7 +74,13 @@ Config g_config;
 menu::Menu g_menu;
 float g_save_in{-1.0f};     // seconds until a menu change is written, negative when saved
 float g_hint_left{};        // seconds the tip about the menu stays
+UpdateState g_update;
+bool g_update_asked{};      // on its own, once per start of the game
+float g_update_hint_left{}; // seconds the tip about a new version stays
+std::string g_tip;          // answers something the player picked in the menu
+float g_tip_left{};
 menu::Lesson g_lesson;
+menu::Lesson::Tip g_lesson_tip; // shown last
 bool g_lesson_on{};         // it was on in the last tick
 trans::Gearbox g_gearbox;
 trans::SlideAmount g_slide;
@@ -109,6 +117,7 @@ std::string g_message;
 float g_message_age{99.0f};
 Match g_match{Match::None};
 float g_match_age{99.0f};
+float g_shift_up_age{99.0f}, g_shift_down_age{99.0f}; // since its button was pressed
 input::DpadHold g_dpad;
 float g_money_shift_age{99.0f};
 std::vector<std::string> g_warnings;
@@ -130,6 +139,7 @@ float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
 trans::TriggerFeel g_trigger; // the gas trigger
+trans::TriggerEffect g_trigger_now; // what the mod wants of it, for the recorder
 trans::Rumble g_motors; // what the mod asked for last, for the recorder
 dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
@@ -769,7 +779,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake,r2_game,r2_game_a,r2_game_b,r2_game_c,r2_mod,r2_mod_hz";
     g_csv << '\n';
     return true;
 }
@@ -828,6 +838,9 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     const auto game_motors = pad_hook::game_rumble();
     g_csv << ',' << game_motors.low << ',' << game_motors.high << ',' << g_motors.low << ',' << g_motors.high;
     g_csv << ',' << e.engine_brake;
+    const auto r2 = trigger_effects::game_effect();
+    g_csv << ',' << r2.kind << ',' << r2.values[0] << ',' << r2.values[1] << ',' << r2.values[2] << ','
+          << static_cast<int>(g_trigger_now.amplitude) << ',' << static_cast<int>(g_trigger_now.frequency);
     g_csv << '\n';
 }
 
@@ -866,8 +879,17 @@ void set_burnout(bool on) {
     g_burnout_on = on;
 }
 
+// How much faster than the road the fastest driven wheel turns, m/s.
+float wheelspin(const physics_hook::Engine& engine, float speed) {
+    float fastest = 0.0f;
+    for (const auto& w : engine.wheels)
+        if (w.driven > 0.0f) fastest = std::max(fastest, std::fabs(w.speed) * w.radius);
+    return fastest - speed;
+}
+
 // Every tick, also with nothing to feel: that stops the motors. `out` is null unless the player drives.
-void update_rumble(const trans::GearboxOutput* out, float dt) {
+void update_rumble(const trans::GearboxOutput* out, float dt, float speed = 0.0f) {
+    g_trigger_now = {};
     if (g_rumble_time >= 0.0f) { // the test
         g_rumble_time += dt;
         if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
@@ -899,8 +921,10 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.game_rumbling = std::max(game.low, game.high) > 0.01f;
     g_motors = g_rumble.update(in, g_config.rumble, dt);
     pad_hook::set_rumble(g_motors.low, g_motors.high);
-    const auto effect = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects);
-    if (g_config.trigger_effects > 0.0f && !g_config.keyboard_active) trigger_effects::set(effect);
+    const float lost = engine.live ? trans::grip_lost(wheelspin(engine, speed), speed, g_slide_now) : 0.0f;
+    if (!g_config.keyboard_active) g_trigger_now = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects, lost, g_config.trigger_tyres);
+    // With nothing to tell the trigger is the game's: "off" from here would silence the game's own effects.
+    if (g_trigger_now.amplitude) trigger_effects::set(g_trigger_now);
     else trigger_effects::release();
 }
 
@@ -1050,8 +1074,66 @@ void set_manual(bool on) {
     mtlog::write(on ? "Manual mode enabled." : "Manual mode disabled.");
 }
 
-void run_dev_action(const menu::DevAction& action) {
-    using Kind = menu::DevAction::Kind;
+// --- the update check, and pages in the browser ---
+
+const std::string kVersion = MT_VERSION;
+
+// Shown in the top left corner, on foot too.
+void show_tip(std::string text) {
+    g_tip = std::move(text);
+    g_tip_left = 8.0f;
+}
+
+void check_update() {
+    if (g_update.kind == UpdateState::Kind::Checking) return;
+    g_update = {UpdateState::Kind::Checking, {}};
+    web::fetch(update::kLatestUrl, [](const web::Answer& answer) {
+        const auto latest = answer.status == 200 ? update::latest_release(answer.body) : std::nullopt;
+        if (latest) mtlog::writef("Update check: the latest version is %s, this is " MT_VERSION ".", update::to_string(*latest).c_str());
+        else mtlog::writef("Update check failed: %s.", answer.error.empty() ? ("status " + std::to_string(answer.status)).c_str() : answer.error.c_str());
+        queue([latest] {
+            const auto own = update::parse_version(kVersion);
+            if (!latest || !own) g_update = {UpdateState::Kind::Failed, {}};
+            else if (*latest > *own) g_update = {UpdateState::Kind::Available, update::to_string(*latest)};
+            else g_update = {UpdateState::Kind::Current, {}};
+        });
+    });
+}
+
+void open_outside(const std::string& target, const char* opened, std::string failed) {
+    web::open(target, [opened, failed = std::move(failed)](bool ok) {
+        if (!ok) mtlog::write("The desktop could not open a page or folder.");
+        queue([text = ok ? std::string(opened) : failed] { show_tip(text); });
+    });
+}
+
+void open_page(const std::string& url, const char* address) {
+    // The tip is for typing it in, without "https://".
+    open_outside(url, "The page is open in your browser.", std::string("The browser did not open. The address is ") + (address + 8));
+}
+
+void open_log_folder() {
+    const auto folder = platform::data_directory().u8string();
+    open_outside(std::string(folder.begin(), folder.end()), "The folder with mt.log is open on your desktop.", on_pengvin()
+        ? "The folder did not open. mt.log is in the mods folder, in .pengvin/data/gta6-manual-transmission"
+        : "The folder did not open. mt.log is in %LOCALAPPDATA%\\gta6-mt");
+}
+
+// Tells once about each new version, where the ordinary tip about the menu is shown too.
+std::string update_hint(bool is_driver) {
+    if (g_update.kind != UpdateState::Kind::Available || !g_config.check_updates || g_config.update_told == g_update.latest || !is_driver) return {};
+    if (g_update_hint_left <= 0.0f) g_update_hint_left = 10.0f;
+    return "Manual Transmission " + g_update.latest + " is out. You find it in the menu, under Updates and Feedback.";
+}
+
+void update_told() {
+    g_update_hint_left = 0.0f;
+    g_config.update_told = g_update.latest;
+    config_changed();
+}
+
+void run_menu_action(const menu::MenuAction& action) {
+    using Kind = menu::MenuAction::Kind;
     switch (action.kind) {
     case Kind::AutomapStart: automap_start(); break;
     case Kind::AutomapApply: automap_apply(); break;
@@ -1068,6 +1150,11 @@ void run_dev_action(const menu::DevAction& action) {
     case Kind::Freeze: freeze(action.spec, action.a); break;
     case Kind::Unfreeze: unfreeze(action.spec); break;
     case Kind::ReloadSettings: reload_config(); break;
+    case Kind::CheckUpdate: check_update(); break;
+    case Kind::GetUpdate: open_page(update::kDownloadPage, update::kDownloadPage); break;
+    case Kind::ReportProblem: open_page(update::problem_page(kVersion), update::kIssuesPage); break;
+    case Kind::SuggestIdea: open_page(update::idea_page(), update::kIssuesPage); break;
+    case Kind::OpenLogFolder: open_log_folder(); break;
     }
 }
 
@@ -1097,7 +1184,7 @@ void update_menu(const menu::Input& input, float dt, bool allowed) {
         set_manual(g_config.enabled);
         config_changed();
     }
-    if (result.action) run_dev_action(*result.action);
+    if (result.action) run_menu_action(*result.action);
     if (g_menu.is_open() && !g_config.menu_hint_shown) {
         g_config.menu_hint_shown = true;
         g_hint_left = 0.0f;
@@ -1137,10 +1224,13 @@ std::string menu_hint(float dt, bool is_driver) {
 
 // The lesson of the first drive. `out`: the manual gearbox works this car.
 menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float speed, float throttle, float clutch) {
-    if (g_config.lesson && !g_lesson_on) g_lesson.restart();
+    if (g_config.lesson && !g_lesson_on) {
+        g_lesson.restart();
+        g_lesson_tip = {};
+    }
     g_lesson_on = g_config.lesson;
     if (!g_config.lesson || !out || g_menu.is_open() || g_phone || g_without_menu) return {};
-    if (g_engine_watch.stopped()) return {}; // in a moment it is known whether the game starts it
+    if (g_engine_watch.stopped()) return g_lesson_tip; // in a moment it is known whether the game starts it
     menu::Lesson::Car car{out->gear, out->engagement, speed, out->engine_on, throttle, g_starter.cranking()};
     const auto engine = physics_hook::engine();
     car.matched = engine.live ? engine.wheel_rpm > 0.0f && engine.rpm >= engine.wheel_rpm - trans::kCleanMatch * engine.max_rpm : throttle > 0.1f;
@@ -1156,6 +1246,7 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
         g_config.lesson = g_lesson_on = !tip.finished;
         config_changed();
     }
+    g_lesson_tip = tip;
     return tip;
 }
 
@@ -1235,6 +1326,7 @@ void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
     g_hud.visible = false;
     g_hud.corner = CornerMenu::None;
+    g_hud.inputs.visible = false;
     g_hud.menu = {};
     g_hud.status_card = false;
     g_hud.hint.clear();
@@ -1244,6 +1336,8 @@ void publish_hidden() {
 // What the developer pages and the status card show. Not for every tick: it is only gathered while one of them is open.
 DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is_driver) {
     DebugState debug;
+    debug.version = kVersion;
+    debug.update = g_update;
     debug.natives_ready = natives::ready();
     debug.handler_count = natives::handler_count();
     debug.entity_ready = entity::ready();
@@ -1282,7 +1376,33 @@ DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is
     return debug;
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool handbrake_held, std::string hint, menu::Lesson::Tip lesson) {
+// Only while the mod works the pedals: otherwise the last ones it saw may be old.
+Inputs read_inputs(const input::Frame& frame) {
+    const auto& b = g_config.bindings;
+    const bool keyboard = g_config.keyboard_active;
+    const auto picture = [keyboard](const std::vector<keys::Binding>& list) {
+        const auto all = keys::glyphs_for(list, keyboard, "");
+        return all.substr(0, all.find(']') + 1); // the first is enough
+    };
+    Inputs in;
+    in.visible = true;
+    in.has_clutch = !g_config.gearbox.auto_clutch;
+    in.clutch = frame.driver.clutch_pedal;
+    in.brake = pad_hook::player_brake();
+    in.throttle = pad_hook::player_throttle();
+    in.shift_up_age = g_shift_up_age;
+    in.shift_down_age = g_shift_down_age;
+    in.clutch_key = picture(b.clutch);
+    in.throttle_key = picture(b.throttle);
+    in.shift_up_key = picture(b.shift_up);
+    in.shift_down_key = picture(b.shift_down);
+    // The brake is the game's own button. A left trigger that is the clutch does not brake.
+    if (keyboard) in.brake_key = "[S]";
+    else if (!in.has_clutch || !binds(b.clutch, keys::Kind::PadLeftTrigger)) in.brake_key = "[PAD_LT]";
+    return in;
+}
+
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, const input::Frame& frame, std::string hint, menu::Lesson::Tip lesson) {
     const auto engine = physics_hook::engine();
     auto status = test_status();
     DebugState debug;
@@ -1295,7 +1415,9 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.hint = std::move(hint);
     hud.lesson = std::move(lesson);
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
-    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
+    const bool driving = is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
+    hud.visible = g_config.hud.enabled && driving;
+    if (g_config.hud.inputs && driving && out && !g_engine_dead) hud.inputs = read_inputs(frame);
     hud.speed = speed;
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
@@ -1313,7 +1435,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
         hud.stalled = !out->engine_on;
         hud.shift_light = out->shift_light;
         if (handbrake_works() && g_brake.state() != trans::Handbrake::State::Unknown)
-            hud.handbrake = g_brake.on() || handbrake_held ? HandbrakeLamp::On : HandbrakeLamp::Off;
+            hud.handbrake = g_brake.on() || frame.handbrake ? HandbrakeLamp::On : HandbrakeLamp::Off;
         if (engine.live) hud.max_rpm = engine.max_rpm;
         hud.no_reverse = g_no_reverse;
         if (engine.live) hud.forward_gears = engine.game_gears;
@@ -1399,6 +1521,8 @@ void tick() {
     const float dt = tick_seconds();
     g_message_age += dt;
     g_match_age += dt;
+    g_shift_up_age += dt;
+    g_shift_down_age += dt;
     g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
@@ -1773,7 +1897,7 @@ void tick() {
     physics_hook::set_control(control);
     straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
-    update_rumble(out && in_play ? &*out : nullptr, dt);
+    update_rumble(out && in_play ? &*out : nullptr, dt, speed);
     pad_hook::set_keyboard(frame.keyboard);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle && !games_own());
     float drive = 1.0f;
@@ -1801,12 +1925,23 @@ void tick() {
             g_automap_result = g_automap.result();
         }
     }
+    if (frame.driver.shift_up) g_shift_up_age = 0.0f;
+    if (frame.driver.shift_down) g_shift_down_age = 0.0f;
     if (in_play) {
         const auto* gearbox = out ? &*out : nullptr;
         auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
+        if (!g_update_asked && g_config.check_updates && !g_without_menu) check_update();
+        g_update_asked = true; // switched on later, it begins with the next start
         std::string hint;
-        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
-        publish(gearbox, speed, is_driver, frame.handbrake, std::move(hint), std::move(lesson));
+        if (g_tip_left > 0.0f) {
+            g_tip_left -= dt;
+            hint = g_tip;
+        } else if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
+        if (hint.empty() && lesson.lines.empty() && !g_menu.is_open()) {
+            hint = update_hint(is_driver);
+            if (!hint.empty() && (g_update_hint_left -= dt) <= 0.0f) update_told();
+        }
+        publish(gearbox, speed, is_driver, frame, std::move(hint), std::move(lesson));
     } else {
         publish_hidden();
     }

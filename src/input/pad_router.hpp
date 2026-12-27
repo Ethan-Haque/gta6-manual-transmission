@@ -3,9 +3,9 @@
 #include "trans/pedals.hpp"
 
 #include <atomic>
-#include <bitset>
 #include <cstdint>
 
+#include "input/key_route.hpp"
 #include "input/runner_keys.hpp"
 #include "input/view_layer.hpp"
 
@@ -28,7 +28,7 @@ struct Hidden {
     std::uint32_t keys{};     // keys bound in the mod, as runner_keys bits
     std::uint16_t blocked{};  // never let through, whatever makes them
     bool left_trigger{}, right_trigger{};
-    std::bitset<256> own_keys; // the same keys by virtual-key code, where the game reads the keyboard itself
+    KeySet own_keys; // the same keys by virtual-key code, where the game reads the keyboard itself
 };
 
 class PadRouter {

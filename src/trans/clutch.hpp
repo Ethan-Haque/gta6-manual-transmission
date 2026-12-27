@@ -81,6 +81,8 @@ public:
         // hold spinning wheels in a high gear, and the game would cut the throttle to match them.
         if (locked_ && !held_ && in.wheel_rpm > kRolling * in.max_rpm) {
             weak_ = false;
+            // The engine has got away again: the tyres have to give way here as well, or it never comes back (recorded: 9 s of slipping).
+            if (gap > kLockedSlip * in.max_rpm) let_spin(pedal, in.dt);
             // Only a little more than the engine makes: all of kMaxGrip here gave the car 6 m/s for nothing (recorded).
             // Unless the engine gets away again: at full gas it can be stronger than that (recorded: 1.4 s of slipping).
             const float away = std::clamp((gap / in.max_rpm - kAwayFrom) / (kAwayFull - kAwayFrom), 0.0f, 1.0f);
@@ -104,9 +106,7 @@ public:
             const float parting = closing_ < 0.0f ? 3.0f : 1.0f; // the engine is winning: that has to stop first
             grip_ += std::clamp((wanted - closing_) / wanted, -2.0f, 3.0f) * parting * kGripRate * dt;
             // With the pedal up it always catches, whatever the engine does.
-            if (pedal >= 0.99f) released_ += dt;
-            // Nor does it wait for the car to get as fast as the engine: the tyres give way (recorded: 1.4 s of slipping).
-            spin_ = kSpinUp * std::max(0.0f, released_ - kSpinFrom);
+            let_spin(pedal, dt);
             grip_ = std::clamp(grip_, std::min(1.0f, kStartGrip + released_ / kCatchTime), kMaxGrip);
         }
         // Pulling away keeps the game's strength, or letting go would stall the engine or spin the wheels.
@@ -148,6 +148,12 @@ private:
     // The wheels turn faster than the road after an upshift: a clutch stronger than the tyres only spins them.
     float tyres(const SlipInput& in) {
         return in.road_rpm > 0.0f ? tyres_.update(in.wheel_rpm - in.road_rpm, (kMaySpin + kDriftSpin * in.slide + spin_) * in.road_rpm, in.dt) : 1.0f;
+    }
+
+    // Nor does it wait for the car to get as fast as the engine: the tyres give way (recorded: 1.4 s of slipping).
+    void let_spin(float pedal, float dt) {
+        if (pedal >= 0.99f && dt > 0.0f) released_ += std::min(dt, 0.05f); // also NaN: no time
+        spin_ = kSpinUp * std::max(0.0f, released_ - kSpinFrom);
     }
 
     static float full_grip(float travel) { return travel * (1.0f + (kMaxGrip - 1.0f) * travel); }
