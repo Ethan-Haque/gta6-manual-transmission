@@ -143,6 +143,7 @@ bool g_taken{};             // somebody else drove this car before the player
 trans::RestHold g_rest;
 bool g_rest_now{};
 trans::Settle g_settle;
+trans::DeadHold g_dead_hold;
 bool g_asleep{};            // we put the car's physics to sleep
 // The car the player got out of, worked on while they are on foot.
 struct LeftCar {
@@ -344,7 +345,7 @@ void watch_parked(float dt, Guid ped) {
 }
 
 // Nobody touches the pedals of the car that was left. Without the mod it would drive off in the game's forward gear.
-physics_hook::Control left_control() {
+physics_hook::Control left_control(float dt) {
     physics_hook::Control control;
     const auto object = g_left.car.valid() && g_left.ours ? entity::resolve_vehicle(g_left.car) : 0;
     if (!object) return control;
@@ -354,15 +355,16 @@ physics_hook::Control left_control() {
     control.component = entity::component(object, kDrivetrainComponent);
     control.vehicle = object;
     // In gear a dead engine drags on it.
-    control.engagement = g_left.engine_dead && g_left.gear != trans::kNeutral ? trans::dead_engine_clutch(1.0f, moving) : 0.0f;
+    const bool open = !g_left.engine_dead || g_left.gear == trans::kNeutral;
+    const bool dead_hold = !open && g_dead_hold.update(1.0f, speed, dt);
+    control.engagement = open || dead_hold ? 0.0f : trans::dead_engine_clutch(1.0f);
     control.direct_clutch = g_config.direct_clutch && (g_config.hold_gear || g_left.gear != trans::kReverse);
     control.forward = invoke<natives::Vec3>(n.speed_vector, g_left.car, true).y;
     control.rev_rise_time = g_config.rev_rise_time;
     control.rev_fall_time = g_config.rev_fall_time;
     control.pedals_known = true;
-    control.parked = g_brakes.find(g_left.car) == std::optional(true);
-    const bool open = control.engagement <= 0.0f;
-    control.free_roll = g_config.rollback && (open || moving);
+    control.parked = g_brakes.find(g_left.car) == std::optional(true) || dead_hold;
+    control.free_roll = g_config.rollback && !dead_hold;
     const float slope = invoke<natives::Vec3>(n.forward_vector, g_left.car).z;
     control.hold = (g_rest.update(speed, slope, control.engagement) && control.free_roll) || (control.parked && open && !moving);
     if (g_config.hold_gear) {
@@ -1584,6 +1586,7 @@ void tick() {
     g_slide_now = g_slide.update(along.x, along.y, out && out->gear > 0, dt);
     // Only while the manual gearbox is working this car; otherwise the game's clutch is its own.
     physics_hook::Control control;
+    bool dead_hold = false; // stalled in gear, the car stands: the brake does what the engine's compression would
     if (out) {
         control.component = entity::component(g_vehicle_object, kDrivetrainComponent);
         control.vehicle = g_vehicle_object;
@@ -1593,13 +1596,20 @@ void tick() {
         control.direct_clutch = g_config.direct_clutch && (g_config.hold_gear || out->gear != trans::kReverse);
         control.slip_clutch = control.direct_clutch && g_config.slip_clutch && !out->auto_shift;
         if (!out->engine_on && control.direct_clutch) {
-            control.engagement = trans::dead_engine_clutch(out->engagement, speed > trans::kStandstillSpeed);
+            // While the starter turns it the car is let go.
+            if (handbrake_works() && !engine_starting()) dead_hold = g_dead_hold.update(out->engagement, speed, game_dt);
+            else g_dead_hold.release();
+            const auto engine = physics_hook::engine();
+            const float here = out->gear > 0 && out->gear <= trans::kMaxGears ? engine.gear_rpm[out->gear] : 0.0f;
+            control.engagement = dead_hold ? 0.0f
+                : trans::dead_engine_clutch(out->engagement, here > 0.0f ? engine.gear_rpm[1] / here : 1.0f);
             control.slip_clutch = false; // exactly this grip
         } else if (engine_starting() && control.direct_clutch) {
             // Let out early it would hold the engine against the starter; at speed it drags as a stalled one does.
-            control.engagement = speed > trans::kStandstillSpeed ? trans::dead_engine_clutch(out->engagement, true) : 0.0f;
+            control.engagement = speed > trans::kStandstillSpeed ? trans::dead_engine_clutch(out->engagement) : 0.0f;
             control.slip_clutch = false;
         }
+        if (out->engine_on) g_dead_hold.release();
         control.clutch_bite = g_config.clutch_bite;
         control.clutch_sync_time = g_config.clutch_sync_time * g_feel.grab;
         const bool pedal = !g_config.gearbox.auto_clutch;
@@ -1617,12 +1627,14 @@ void tick() {
         control.forward = forward;
         control.rev_rise_time = g_config.rev_rise_time * g_feel.rev_time;
         control.rev_fall_time = g_config.rev_fall_time * g_feel.fall_time;
-        control.free_roll = rolls_freely(*out, speed);
+        // Stalled, it rolls out against the engine: the game's parking brake would cut the lurch off.
+        const bool rolls_out = g_config.rollback && !out->engine_on && control.direct_clutch && !dead_hold;
+        control.free_roll = rolls_freely(*out, speed) || rolls_out;
         g_rest_now = g_rest.update(speed, invoke<natives::Vec3>(n.forward_vector, vehicle).z, control.engagement) && control.free_roll;
-        control.parked = g_brake.holds();
+        control.parked = g_brake.holds() || dead_hold;
         control.pulled = frame.handbrake;
         // On any slope then.
-        if (g_brake.on() && control.engagement < 0.05f && speed < trans::kStandstillSpeed) g_rest_now = true;
+        if (g_brake.on() && !dead_hold && control.engagement < 0.05f && speed < trans::kStandstillSpeed) g_rest_now = true;
         control.hold = g_rest_now;
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
@@ -1648,12 +1660,12 @@ void tick() {
     }
     if (g_handed) control.component = entity::component(g_vehicle_object, kDrivetrainComponent); // only to see whether it is stepped
     if (!out) {
-        if (!vehicle.valid() && g_left.car.valid() && g_manual_enabled) control = left_control();
+        if (!vehicle.valid() && g_left.car.valid() && g_manual_enabled) control = left_control(game_dt);
         else g_rest.release();
         g_rest_now = false;
     }
     // Asleep the starter turns slowly or not at all.
-    const bool may_sleep = g_rest_now && !engine_starting() && !g_engine_watch.waiting() && !g_engine_watch.turning();
+    const bool may_sleep = (g_rest_now || dead_hold) && !engine_starting() && !g_engine_watch.waiting() && !g_engine_watch.turning();
     if (g_settle.update(may_sleep, speed, game_dt) && natives::available(n.set_dynamic)) {
         invoke<void>(n.set_dynamic, vehicle, false);
         if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);

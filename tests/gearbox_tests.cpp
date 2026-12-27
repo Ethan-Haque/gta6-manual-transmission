@@ -805,3 +805,17 @@ TEST(a_rushed_reverse_waits_for_the_clutch_and_a_slow_car) {
         CHECK_EQ(box.gear(), fast ? kNeutral : kReverse);
     }
 }
+
+// Its idle is 850 of 8500 rpm, below stall_rpm: rolling just above idle it stalled.
+TEST(a_simulated_engine_decides_alone_when_it_stalls) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, up(), at(2));
+    VehicleSnapshot vehicle = at(2);
+    vehicle.game_rpm = vehicle.wheel_rpm = 1000.0f / 8500.0f;
+    vehicle.engine_simulated = true;
+    run_for(box, 3.0f, {}, vehicle);
+    CHECK(!box.stalled());
+    vehicle.engine_died = true;
+    CHECK_EQ(box.update(kDt, {}, vehicle).event, Event::Stalled);
+}

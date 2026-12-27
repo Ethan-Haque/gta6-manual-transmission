@@ -136,6 +136,10 @@ full throttle it therefore never catches, so the mod sets an engagement of up to
 Once engine and wheels turn alike it can still slip for a while. An engagement of 2.5 then passes 2.5 times the engine's torque out of nothing:
 an upshift took a car from 17 to 25 m/s in half a second. `SlipClutch` stays at 1.3 from there on.
 
+It cannot hold a standing car against a dead engine. At 0 rpm and full engagement it keeps slipping, and its torque changes sign from step to
+step (+13836 and -13836 Nm, recorded in reverse on the flat): the car went on at up to 0.6 m/s with its wheels locked. So once the
+car has all but stopped the mod opens the clutch and holds it with the handbrake input (`DeadHold` in `src/trans/clutch.hpp`).
+
 ## Tyres
 
 Forward force follows the slip of the driven wheels, (wheel - car) / car, alike in all cars. Recorded, in m/s2:

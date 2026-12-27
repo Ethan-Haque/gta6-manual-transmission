@@ -50,7 +50,7 @@ struct Engine {
     bool free_revs{};      // the clutch is open: revs and sound follow the player's pedal, whatever the game gets
     bool simulated{};      // pulling away: rpm is the mod's own engine, which can drop below idle
     bool died{};           // and it has: switch the engine off
-    bool own_stall{};      // only that engine decides when it stalls, also while it is not simulated: Launch Assist is off
+    bool own_stall{};      // only that engine decides when it stalls, also while it is not simulated
     bool downshift{};      // simulated because of a downshift, see trans::DownshiftEngine
     std::uint32_t shifts{};     // made with the clutch and judged so far
     float shift_miss{};         // of the last one: revs above (positive) or below the wheels, rpm

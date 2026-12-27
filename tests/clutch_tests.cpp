@@ -193,10 +193,38 @@ TEST(clutch_is_never_stronger_than_the_games_when_pulling_away_or_locked) {
     CHECK(clutch.locked()); // the game knows best
 }
 
-TEST(dead_engine_drags_a_moving_car_but_holds_a_standing_one) {
-    CHECK_NEAR(dead_engine_clutch(1.0f, true), kDeadEngineGrip, 1e-6f);
-    CHECK_NEAR(dead_engine_clutch(0.0f, true), 0.0f, 1e-6f); // pedal pressed: nothing drags
-    CHECK_NEAR(dead_engine_clutch(1.0f, false), 1.0f, 1e-6f);
+TEST(dead_engine_drags_harder_in_higher_gears) {
+    CHECK_NEAR(dead_engine_clutch(1.0f), kDeadEngineGrip, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(0.0f), 0.0f, 1e-6f); // pedal pressed: nothing drags
+    CHECK_NEAR(dead_engine_clutch(1.0f, 2.0f), 2.0f * kDeadEngineGrip, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(1.0f, 9.0f), kDeadEngineMost, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(0.1f, 9.0f), 0.1f, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(1.0f, std::numeric_limits<float>::quiet_NaN()), kDeadEngineGrip, 1e-6f);
+}
+
+TEST(a_stalled_car_rolls_out_and_is_then_held) {
+    DeadHold hold;
+    float speed = 0.8f, t = 0.0f;
+    for (; !hold.update(1.0f, speed, 0.01f); t += 0.01f) speed -= 2.4f * 0.01f; // the lurch of a supercar
+    CHECK(t > 0.2f);
+    CHECK(t < 0.4f);
+    CHECK(speed < 0.15f);
+    CHECK(hold.update(1.0f, 0.6f, 0.01f));  // does not flicker
+    CHECK(!hold.update(0.0f, 0.0f, 0.01f)); // clutch in: it may roll
+    CHECK(hold.update(1.0f, 0.0f, 0.01f));
+    CHECK(!hold.update(1.0f, 1.2f, 0.01f)); // pushed
+    CHECK(!hold.update(1.0f, 0.9f, 0.01f));
+}
+
+TEST(a_stalled_car_does_not_glide_on) {
+    DeadHold hold;
+    float t = 0.0f;
+    for (; t < 3.0f && !hold.update(1.0f, 0.5f, 0.01f); t += 0.01f) {}
+    CHECK(t > 0.5f);
+    CHECK(t < 1.0f);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!hold.update(1.0f, nan, 0.01f));
+    CHECK(!hold.update(nan, 0.0f, 0.01f));
 }
 
 // Recorded in a drift in 4th: 6390 rpm, 25 below the wheels, and the game still slipped it.

@@ -553,7 +553,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         const bool cranking = direct && std::fabs(wheels) >= idle_speed * kRpmPerRadian && !g_simulated.load(std::memory_order_relaxed) &&
             trans::barely_turns(engine_speed, idle_speed);
         const bool slips = direct && !cranking && g_slip_wanted.load(std::memory_order_relaxed);
-        g_own_stall.store(slips && g_engine_target && !g_launch_assist.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        g_own_stall.store(slips && g_engine_target, std::memory_order_relaxed);
         trans::LaunchOutput launch;
         trans::DownshiftOutput down;
         trans::SlideOutput slide;
@@ -641,7 +641,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
                 {g_bite.load(std::memory_order_relaxed), g_sync_time.load(std::memory_order_relaxed)});
         } else if (cranking) {
             g_slip.release();
-            engagement = trans::dead_engine_clutch(limit, true);
+            engagement = trans::dead_engine_clutch(limit);
         } else {
             g_slip.lock();
         }

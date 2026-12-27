@@ -166,11 +166,39 @@ private:
 };
 
 // A stalled engine in gear drags on a moving car through its compression, but the wheels still turn it over.
-// At full engagement it would lock them. Once the car stands, the clutch holds it.
-constexpr float kDeadEngineGrip = 0.15f;
-inline float dead_engine_clutch(float engagement, bool moving) {
-    return moving ? std::min(engagement, kDeadEngineGrip) : engagement;
+// At full engagement it would lock them. A higher gear passes less of it to the wheels and the car would coast on for long, so
+// there it drags harder. `gearing`: how many times shorter first gear is than this one.
+constexpr float kDeadEngineGrip = 0.15f, kDeadEngineMost = 0.4f;
+inline float dead_engine_clutch(float engagement, float gearing = 1.0f) {
+    const float grip = gearing > 1.0f ? std::min(kDeadEngineGrip * gearing, kDeadEngineMost) : kDeadEngineGrip; // also NaN
+    return std::min(engagement, grip);
 }
+
+// Once the car has all but stopped, the compression holds it. The game's clutch cannot: against an engine at 0 rpm it keeps
+// slipping, and its torque changes sign from step to step, which pushed cars along on locked wheels (recorded: 0.6 m/s on
+// the flat). So the brake holds the car then, with the clutch open. Not sooner, or it cuts off the lurch of a stall.
+class DeadHold {
+public:
+    // Of a car whose engine is dead, in gear. Whether to hold it.
+    bool update(float engagement, float speed, float dt) {
+        speed = std::fabs(speed);
+        if (!(engagement >= kCoupled) || !(speed < kPushed)) { // also NaN
+            release();
+            return false;
+        }
+        slow_ += std::max(dt, 0.0f);
+        on_ = on_ || speed < kStopped || slow_ >= kGlides;
+        return on_;
+    }
+    void release() noexcept { *this = DeadHold{}; }
+
+private:
+    static constexpr float kCoupled = 0.5f;
+    static constexpr float kStopped = 0.15f, kPushed = 1.0f; // m/s
+    static constexpr float kGlides = 0.8f; // seconds: on a hill the drag alone may never stop it
+    bool on_{};
+    float slow_{};
+};
 
 // The starter is still turning it, or it is dead: it cannot hold spinning wheels, nor have its revs judged.
 inline bool barely_turns(float engine_rpm, float idle_rpm) { return !(engine_rpm >= 0.5f * idle_rpm); } // also NaN

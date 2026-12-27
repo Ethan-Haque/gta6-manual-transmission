@@ -729,3 +729,33 @@ TEST(launch_assist_keeps_idling_up_the_hill) {
         CHECK(car.idle_along(12.0f) < 0.0f);
     }
 }
+
+// A supercar whose idle is a tenth of its highest revs: just above idle it stalled at 1000 rpm, rolling in any gear.
+TEST(a_supercar_rolls_on_at_idle_in_any_gear) {
+    constexpr float idle = 850.0f, max = 8500.0f, peak = 575.0f, radius = 0.35f, mass = 1500.0f;
+    for (const float dt : kRates) {
+        for (const float ratio : {19.33f, 8.52f, 5.10f}) {
+            LaunchEngine launch;
+            LaunchConfig config;
+            config.inertia = 0.23f;
+            float speed = 1000.0f / 9.5493f / ratio * radius, rpm = 1000.0f;
+            const auto step = [&](float brake) {
+                const float wheels = speed / radius * ratio * 9.5493f;
+                const auto out = launch.update({1.0f, 0.0f, rpm, wheels, idle, max, -15.0f, peak, dt, false, wheels, wheels}, config);
+                rpm = std::max(out.active ? out.rpm : wheels, idle);
+                const float drive = out.active ? out.engagement * 0.85f * peak * (rpm > wheels ? 1.0f : -1.0f) : -15.0f;
+                speed = std::max(0.0f, speed + (drive * ratio / radius / mass - 0.15f - brake) * dt);
+                return out.died;
+            };
+            bool died = false;
+            for (float t = 0.0f; t < 5.0f; t += dt) died = died || step(0.0f);
+            CHECK(!died);
+            CHECK(speed > 0.5f * idle / 9.5493f / ratio * radius);
+            float at = -1.0f;
+            for (float t = 0.0f; t < 8.0f && at < 0.0f; t += dt) if (step(3.0f)) at = speed;
+            std::printf("    ratio %.1f: braked, it died at %.2f m/s\n", ratio, at);
+            CHECK(at >= 0.0f);
+            CHECK(at < 1.0f);
+        }
+    }
+}

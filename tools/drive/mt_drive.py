@@ -46,7 +46,7 @@ SUITE = ["launch-clean", "launch-no-gas", "upshifts", "downshift-blip", "downshi
 SETS = {
     "launches": ["launch-light", "launch-clean", "launch-full", "launch-no-gas"],
     "shifts": ["upshifts", "upshift-easy", "downshift-blip", "downshift-short", "downshift-over", "downshift-no-blip"],
-    "rest": ["idle-along", "money-shift", "stop-hold", "reverse", "clutchless"],
+    "rest": ["idle-along", "money-shift", "stop-hold", "stall-rest", "reverse", "clutchless"],
 }
 SETS["feel"] = SETS["launches"] + SETS["shifts"] + ["idle-along"]
 SETS["all"] = SETS["launches"] + SETS["shifts"] + SETS["rest"]
@@ -68,6 +68,7 @@ TABLE = {
     "money-shift": ["stalls", "step_drop_acc_min"],
     "idle-along": ["idle_jerk", "stalls", "step_idle_speed_end"],
     "stop-hold": ["creep_m"],
+    "stall-rest": ["stalls", "creep_m"],
     "clutchless": ["shift1_12_sync_s", "shift1_12_jolt_back"],
     "reverse": ["launch1_g", "stalls"],
 }
