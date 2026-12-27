@@ -172,6 +172,9 @@ tracks, there is nothing to shift: the game drives them as usual, without the ga
 manual** mode, and the mod says so once you drive: the gears and the clutch still work, but each gear only takes the gas away at its share of the
 vehicle's top speed. Top gear goes as fast as the game allows. Such a vehicle does not stall, and hills, brakes, handbrake and reverse are the game's.
 
+Planes, helicopters and boats are the game's altogether: no gauge, no gears, and every button does what it does without the mod. The menu opens only with
+its key there.
+
 An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.
 
 ## Engine, sound and rumble

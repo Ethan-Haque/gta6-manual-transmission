@@ -19,6 +19,7 @@
 #include "trans/car_feel.hpp"
 #include "trans/gear_set.hpp"
 #include "trans/limited.hpp"
+#include "trans/not_driven.hpp"
 #include "trans/left_steering.hpp"
 #include "trans/parking.hpp"
 #include "trans/redline.hpp"
@@ -280,6 +281,9 @@ bool limited() { return physics_hook::installed() && !g_engine_seen; }
 // Limited, with a single gear, there is nothing to shift. The one known, a crane on tracks, also steers by driving them, in
 // neutral too. So the game keeps such a vehicle to itself.
 bool one_speed() { return limited() && g_limited_gears == 1; }
+
+// A plane, helicopter or boat: the mod does nothing in it.
+bool games_own() { return trans::left_to_game(g_vehicle_class); }
 
 // The handbrake is held in the car's physics: the game's native does not reach them while the mod works the pedals.
 bool handbrake_works() { return !limited() && !g_engine_dead && physics_hook::drive_input_installed(); }
@@ -835,15 +839,13 @@ void look_at_vehicle() {
     };
     const int count = number(0xE4);
     const float estimate = natives::available(n.estimated_max_speed) ? invoke<float>(n.estimated_max_speed, g_vehicle) : -1.0f;
-    const int type = natives::available(n.vehicle_class) ? invoke<std::int32_t>(n.vehicle_class, g_vehicle) : -1;
     const int reverse = number(0xF4);
-    g_vehicle_class = type;
     g_facts = {};
-    g_facts.vehicle_class = type;
+    g_facts.vehicle_class = g_vehicle_class;
     g_facts.model = natives::available(n.entity_model) ? invoke<std::uint64_t>(n.entity_model, g_vehicle) : 0;
     g_limited_gears = trans::limited_gears(count, reverse);
     g_limited_speed = trans::limited_top_speed(estimate, g_config.gearbox.top_speed);
-    mtlog::writef("Vehicle: class %d, top speed %.1f m/s, %d gears in all, reverse at %d.", type, estimate, count, reverse);
+    mtlog::writef("Vehicle: class %d, top speed %.1f m/s, %d gears in all, reverse at %d.", g_vehicle_class, estimate, count, reverse);
 }
 
 // Told once per vehicle. Not at a standstill: a car that is asleep is not stepped either.
@@ -1069,11 +1071,11 @@ void run_dev_action(const menu::DevAction& action) {
     }
 }
 
-// Holding View in a car gives the game its own buttons, and starts the menu's combos. On foot and with the phone out
+// Holding View in a car gives the game its own buttons, and starts the menu's combos. On foot, in a plane and with the phone out
 // it is the game's, so those combos do not work there.
 void update_layer(menu::Input& input, bool in_world) {
     const auto& b = g_config.bindings;
-    const bool active = in_world && g_vehicle.valid() && !g_phone && !g_menu.listening();
+    const bool active = in_world && g_vehicle.valid() && !games_own() && !g_phone && !g_menu.listening();
     const auto layer = keys::pad_buttons(b.game_buttons);
     std::uint16_t chords{};
     const auto add = [&](std::uint16_t& combo, const std::vector<keys::Binding>& list, bool used) {
@@ -1293,7 +1295,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.hint = std::move(hint);
     hud.lesson = std::move(lesson);
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
-    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !g_theft.locked();
+    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
     hud.speed = speed;
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
@@ -1508,7 +1510,9 @@ void tick() {
         g_engine_seen = false;
         g_engine_dead = false;
         g_no_reverse = false;
-        g_vehicle_class = -1;
+        // Known before anything below touches the vehicle.
+        g_vehicle_class = vehicle.valid() && natives::available(n.vehicle_class) ? invoke<std::int32_t>(n.vehicle_class, vehicle) : -1;
+        if (games_own()) mtlog::write("A plane, helicopter or boat: it is the game's.");
         g_limited_time = 0.0f;
         physics_hook::set_control({}); // or the last car's engine would pass for this one's
         g_peak_torque.reset();
@@ -1533,7 +1537,7 @@ void tick() {
         mtlog::write("Somebody else drove this car before.");
     }
     watch_parked(dt, ped);
-    if (is_driver && !g_seated) {
+    if (is_driver && !g_seated && !games_own()) {
         g_seated = true;
         g_found_stalled = g_brakes.left_stalled(vehicle);
         g_engine_watch.enter(!g_found_stalled);
@@ -1544,7 +1548,7 @@ void tick() {
         if (!g_handbrake_on) set_game_handbrake(vehicle, false);
         if (left) mtlog::writef("The handbrake is %s, as it was left.", *left ? "on" : "off");
     }
-    if (is_driver) watch_theft(vehicle);
+    if (is_driver && !games_own()) watch_theft(vehicle);
     const bool resolved = g_vehicle_object != 0 && !entered;
     g_vehicle_object = vehicle.valid() ? entity::resolve_vehicle(vehicle) : 0;
     if (g_vehicle_object && !resolved) look_at_vehicle();
@@ -1568,7 +1572,7 @@ void tick() {
     // (and its stalling) stays off; the gauge says so.
     // While auto-mapping the game's automatic box must shift on its own, so the gearbox is off.
     const bool manual = is_driver && g_vehicle_object && g_manual_enabled && d.gear && !g_automap.active() && !g_probe_running && !taken &&
-        !g_theft.locked();
+        !g_theft.locked() && !games_own();
     const float game_dt = dt * g_gate.time_scale(); // what the car goes through takes as long as the world does
     if (manual && one_speed()) see_engine(physics_hook::engine()); // an ordinary car with one gear is the mod's from here on
     g_handed = manual && one_speed();
@@ -1771,7 +1775,7 @@ void tick() {
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
     update_rumble(out && in_play ? &*out : nullptr, dt);
     pad_hook::set_keyboard(frame.keyboard);
-    pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);
+    pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle && !games_own());
     float drive = 1.0f;
     if (out && limited())
         drive = trans::cap_drive(out->gear == trans::kReverse ? -forward : forward,
@@ -1801,7 +1805,7 @@ void tick() {
         const auto* gearbox = out ? &*out : nullptr;
         auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
         std::string hint;
-        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object);
+        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
         publish(gearbox, speed, is_driver, frame.handbrake, std::move(hint), std::move(lesson));
     } else {
         publish_hidden();

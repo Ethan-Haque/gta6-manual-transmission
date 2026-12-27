@@ -428,6 +428,11 @@ The class numbers are those of GTA V as far as seen: 1 sedan, 2 SUV, 3 coupe, 6 
 20 commercial. 29 is new and was seen on ordinary cars (5000 to 6400 rpm). The gauge's Auto style uses them (`src/hud/look.hpp`),
 and guesses the age of ordinary cars from their number of gears.
 
+A plane is class 16 (7 gears in all, estimated top speed 85.8 m/s), and its clutch is not stepped either. With limited manual the mod came and went in
+the air, probably because `game_state::paused()` takes a world without any clutch step for a pause, and there is one only near traffic. The mod
+leaves planes to the game, and with them classes 14 and 15, boats and helicopters in GTA V
+(`src/trans/not_driven.hpp`). 14 has been seen since, on a vehicle with 2 gears in all; 15 has not.
+
 ## Indicators
 
 A tap on D-pad left or right works them; holding the button opens a menu. `0x72108D977846C5D0` (vehicle, side; 1 left, 0 right) tells whether

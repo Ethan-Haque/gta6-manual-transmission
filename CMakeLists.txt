@@ -139,6 +139,7 @@ add_executable(mt_tests
     tests/drive_input_tests.cpp
     tests/gear_hold_tests.cpp
     tests/limited_tests.cpp
+    tests/not_driven_tests.cpp
     tests/menu_tests.cpp
     tests/motion_tests.cpp
     tests/lesson_tests.cpp
