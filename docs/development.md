@@ -46,9 +46,9 @@ On Windows, close the game and run:
 cmake --build build --config Release --target install_mod
 ```
 
-It copies the mod into the `mods` folder of every runner it finds in the usual place. For other folders set `VODKA_DIR`, `LARP_DIR`, `LMB_DIR` or
-`VICTORY_DIR` when configuring CMake. `install_mod_vodka`, `install_mod_larp`, `install_mod_lmb` and `install_mod_victory` install for one runner
-only.
+It copies the mod into the `mods` folder of every runner it finds in the usual place. For other folders set `VODKA_DIR`, `VODKA_CONTINUED_DIR`,
+`DARNER_DIR`, `LARP_DIR`, `LMB_DIR` or `VICTORY_DIR` when configuring CMake. `install_mod_vodka`, `install_mod_vodka_continued`,
+`install_mod_darner`, `install_mod_larp`, `install_mod_lmb` and `install_mod_victory` install for one runner only.
 
 ## Hot reload
 
@@ -163,6 +163,7 @@ src/input/pad_router.*      what the game gets to see of the controller (pure)
 src/input/view_layer.hpp    View held for the game's own buttons (pure)
 src/input/dpad_hold.hpp     which of the D-pad's menus the game shows (pure)
 src/input/runner_keys.hpp   which keys the runners turn into which buttons (pure)
+src/input/key_route.hpp     whether keys come through the pad, and which to keep from a game that reads them itself (pure)
 src/input/wheel.*           the mouse wheel, taken from the runner's raw input
 
 src/menu/menu.*             the in-game menu: pages, navigation (pure)
@@ -197,6 +198,7 @@ src/dev/                    the test driver inside the mod: scripts, driving, re
 cmake/                      the targets of each version
 tests/                      unit tests (ctest)
 tests/pengvin_host_test.cpp a make-believe PengVIn and game for the Linux library
+tests/darner_input_tests.cpp the pad hook on a make-believe Darner
 tools/drive/                the test driver from outside: scripts, figures, films
 tools/hud_preview.cpp       renders the HUD and menu to PNG without the game
 tools/capture_audio.cpp     records the game's sound for films

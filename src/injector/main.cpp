@@ -26,13 +26,29 @@ struct GameProcess {
     std::wstring name;
 };
 
+bool has_module(DWORD pid, const wchar_t* name) {
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+    if (snapshot == INVALID_HANDLE_VALUE) return false;
+    MODULEENTRY32W module{sizeof(module)};
+    bool found = false;
+    for (BOOL more = Module32FirstW(snapshot, &module); more && !found; more = Module32NextW(snapshot, &module))
+        found = _wcsicmp(module.szModule, name) == 0;
+    CloseHandle(snapshot);
+    return found;
+}
+
+bool holds_game(const PROCESSENTRY32W& entry) {
+    if (!runners::is_runner(entry.szExeFile)) return false;
+    return _wcsicmp(entry.szExeFile, runners::kDarner.data()) != 0 || has_module(entry.th32ProcessID, runners::kDarnerLibrary.data());
+}
+
 std::vector<GameProcess> game_processes() {
     std::vector<GameProcess> found;
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return found;
     PROCESSENTRY32W entry{sizeof(entry)};
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
-        if (runners::is_runner(entry.szExeFile)) found.push_back({entry.th32ProcessID, entry.szExeFile});
+        if (holds_game(entry)) found.push_back({entry.th32ProcessID, entry.szExeFile});
     CloseHandle(snapshot);
     return found;
 }

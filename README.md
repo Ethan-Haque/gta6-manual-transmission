@@ -35,6 +35,8 @@ You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod 
 - LARP (larp-amd)
 - LarpMoreBetter (LMB)
 - VIctory Bogdy
+- Vodka Continued
+- Darner
 - PengVIn (Linux)
 
 Others may work, but are not tested.
@@ -50,6 +52,8 @@ The mod is a single file:
 | Runner | Its `mods` folder |
 |---|---|
 | VODKA | beside `vodka.exe`; its launcher opens it with **Mods > Folders > Open folder** |
+| Vodka Continued | beside `vodka-continued.exe`; its launcher opens it with **Mods > Folders > Open folder** |
+| Darner | `%LOCALAPPDATA%\darner\mods`, or `mods` beside `darner.exe` |
 | LARP (larp-amd) | beside its `bin` folder, usually `%LOCALAPPDATA%\CNF-Larp-AMD\mods` |
 | LarpMoreBetter (LMB) | beside `larp-launcher.exe`; or drop the file on the launcher's window |
 | VIctory Bogdy | beside `victory-amd.exe`, usually `%LOCALAPPDATA%\VIctoryBogdy\mods` |

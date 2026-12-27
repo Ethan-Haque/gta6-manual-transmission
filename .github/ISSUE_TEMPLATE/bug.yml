@@ -24,7 +24,7 @@ body:
     id: runner
     attributes:
       label: Runner
-      options: [VODKA, LARP (larp-amd), LarpMoreBetter (LMB), VIctory Bogdy, PengVIn (Linux), Another one]
+      options: [VODKA, Vodka Continued, Darner, LARP (larp-amd), LarpMoreBetter (LMB), VIctory Bogdy, PengVIn (Linux), Another one]
     validations:
       required: true
   - type: input

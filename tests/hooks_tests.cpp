@@ -41,7 +41,45 @@ Fn g_first{}, g_second{};
 int first_hook(int x) { return g_first(x) + 100; }
 int second_hook(int x) { return g_second(x) + 1000; }
 
+int g_runner_calls{};
+int runners_hook(int x) { ++g_runner_calls; return x + 1; } // stands for the runner's hook, which goes on to the function by itself
+
 } // namespace
+
+// Darner puts a near jump at the start of the script update before the mod is there.
+TEST(a_hook_goes_in_front_of_somebodys_jump) {
+    CHECK(MH_Initialize() == MH_OK);
+    {
+        const Target target(1);
+        // The near jump leads to a far one close by, as the runner's own code is too far for it.
+        unsigned char* const thunk = target.code + 64;
+        DWORD old{};
+        VirtualProtect(target.code, 4096, PAGE_READWRITE, &old);
+        const unsigned char far_jump[]{0xFF, 0x25, 0, 0, 0, 0};
+        std::memcpy(thunk, far_jump, sizeof(far_jump));
+        const auto runners = reinterpret_cast<std::uintptr_t>(&runners_hook);
+        std::memcpy(thunk + sizeof(far_jump), &runners, sizeof(runners));
+        std::memset(target.code, 0x90, 12);
+        const int distance = static_cast<int>(thunk - (target.code + 5));
+        target.code[0] = 0xE9;
+        std::memcpy(target.code + 1, &distance, sizeof(distance));
+        VirtualProtect(target.code, 4096, PAGE_EXECUTE_READ, &old);
+        const Code before = target.bytes();
+        CHECK_EQ(target(1), 2);
+
+        void* const hook = hooks::install("Ours", target.address(), &first_hook, &g_first);
+        CHECK(hook);
+        CHECK(hooks::queue(hook, true) && hooks::apply());
+        g_runner_calls = 0;
+        CHECK_EQ(target(1), 102);
+        CHECK_EQ(g_runner_calls, 1); // the runner's still runs
+        CHECK(hooks::disable(hook));
+        hooks::remove(hook);
+        CHECK(target.bytes() == before);
+        CHECK_EQ(target(1), 2);
+    }
+    CHECK(MH_Uninitialize() == MH_OK);
+}
 
 TEST(hooks_switch_together_and_leave_no_trace) {
     CHECK(MH_Initialize() == MH_OK);

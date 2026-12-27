@@ -3,8 +3,9 @@
 string(REPLACE "|" ";" RUNNERS "${RUNNERS}")
 set(installed 0)
 foreach(runner IN LISTS RUNNERS)
-    # The folder alone does not count: runners leave empty ones behind.
-    file(GLOB programs "${runner}/*.exe" "${runner}/bin/*.exe")
+    # The folder alone does not count: runners leave empty ones behind. Darner's program is elsewhere, but it
+    # keeps its data there.
+    file(GLOB programs "${runner}/*.exe" "${runner}/bin/*.exe" "${runner}/data/*")
     if(NOT programs)
         continue()
     endif()
@@ -18,5 +19,5 @@ foreach(runner IN LISTS RUNNERS)
 endforeach()
 if(NOT installed)
     string(REPLACE ";" "\n  " looked "${RUNNERS}")
-    message(FATAL_ERROR "No runner found. Looked in:\n  ${looked}\nSet VODKA_DIR, LARP_DIR, LMB_DIR or VICTORY_DIR, or start the game and use mt-inject.")
+    message(FATAL_ERROR "No runner found. Looked in:\n  ${looked}\nSet VODKA_DIR, VODKA_CONTINUED_DIR, DARNER_DIR, LARP_DIR, LMB_DIR or VICTORY_DIR, or start the game and use mt-inject.")
 endif()

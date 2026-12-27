@@ -6,8 +6,8 @@
 
 #include <cstdint>
 
-// Under the runners the game reads every controller - and the keyboard, which the runner turns into
-// a virtual pad - through GameInput. This hooks IGameInputReading::GetGamepadState so the mod
+// Under the runners the game reads every controller - and the keyboard, which most of them turn into
+// a virtual pad - through GameInput. (Darner gives the game the keys themselves, see input/key_route.hpp.) This hooks IGameInputReading::GetGamepadState so the mod
 // can see what the player pressed and change what the game gets: the pedals are routed for
 // the manual box, and the buttons the mod uses are hidden from the game.
 // On PengVIn the same is done with its pad callback (src/platform/pengvin/pad.cpp).
@@ -59,6 +59,8 @@ void release_virtual() noexcept;
 [[nodiscard]] bool virtual_touched() noexcept;
 // The throttle comes from a key: ease it in and out like a foot, so it can be modulated.
 void set_key_throttle(bool held) noexcept;
+// The runner turns the keyboard and the mouse wheel into pad buttons (runner_keys.hpp, wheel::echo).
+[[nodiscard]] bool keys_become_buttons() noexcept;
 // The player drives with the keyboard. Only matters where the game reads it past the pad: see key_pedals.
 void set_keyboard(bool active) noexcept;
 // True if the pedals are now keys that the game reads itself, so that nothing here could route them.

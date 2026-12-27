@@ -145,6 +145,7 @@ add_executable(mt_tests
     tests/lesson_tests.cpp
     tests/runner_keys_tests.cpp
     tests/runners_tests.cpp
+    tests/key_route_tests.cpp
     tests/view_layer_tests.cpp
     tests/dpad_hold_tests.cpp
     tests/wheel_tests.cpp

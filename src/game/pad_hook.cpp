@@ -5,6 +5,7 @@
 #include "core/memory.hpp"
 #include "game/game_state.hpp"
 #include "input/input.hpp"
+#include "input/key_route.hpp"
 #include "input/pad_router.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
@@ -14,8 +15,10 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -28,6 +31,7 @@ constexpr std::uint32_t kGameInputKindGamepad = 0x40000;
 constexpr std::size_t kGetCurrentReadingSlot = 4;
 constexpr std::size_t kReleaseSlot = 2;
 constexpr std::size_t kGetDeviceSlot = 6;
+constexpr std::size_t kGetKeyCountSlot = 14, kGetKeyStateSlot = 15;
 constexpr std::size_t kGetGamepadStateSlot = 22;
 constexpr std::size_t kSetRumbleStateSlot = 10; // of IGameInputDevice
 
@@ -39,6 +43,16 @@ struct GamepadState {
 };
 static_assert(sizeof(GamepadState) == 28);
 
+struct KeyState {
+    std::uint32_t scan_code, code_point;
+    std::uint8_t virtual_key;
+    bool dead_key;
+};
+static_assert(sizeof(KeyState) == 12);
+
+using GetGameInputFn = void* (*)();
+using GetKeyCountFn = std::uint32_t (*)(void*);
+using GetKeyStateFn = std::uint32_t (*)(void*, std::uint32_t, KeyState*);
 using GetGamepadStateFn = bool (*)(void*, GamepadState*);
 using GetCurrentReadingFn = long (*)(void*, std::uint32_t, void*, void**);
 using ReleaseFn = unsigned long (*)(void*);
@@ -72,6 +86,8 @@ std::atomic<GetGamepadStateFn> g_original{};
 std::atomic<long> g_in_flight{};
 ULONGLONG g_next_probe{};
 bool g_gave_up{};
+ULONGLONG g_missing_since{}; // the game has no IGameInput, 0 when it has
+bool g_asked_for_input{};
 
 // Latest raw pad (written by the game's input thread, read by the tick).
 std::atomic<std::uint16_t> g_raw_buttons{};
@@ -92,6 +108,69 @@ bool write_slot(void** slot, void* value) {
     return true;
 }
 
+// --- the keyboard, where the game reads it itself: Darner hands the keys to it through this library ---
+input::KeyRoute g_route; // only touched by the thread that reads the pad
+std::atomic<bool> g_keys_direct{}, g_keyboard{}, g_menu_keys{};
+std::array<std::atomic<std::uint64_t>, 4> g_driving_keys{}; // bits of virtual-key codes
+constexpr std::size_t kMostKeys = 256;
+
+void** g_count_slot{};
+void** g_state_slot{};
+Stub* g_count_stub{};
+Stub* g_state_stub{};
+bool g_keys_failed{};
+std::atomic<GetKeyCountFn> g_count_original{};
+std::atomic<GetKeyStateFn> g_state_original{};
+std::mutex g_keys_mutex; // guards the filter
+input::KeyFilter g_key_filter;
+
+void claim_driving_keys(const input::KeySet& keys) noexcept {
+    std::array<std::uint64_t, 4> words{};
+    for (std::size_t i = 0; i < keys.size(); ++i) if (keys[i]) words[i / 64] |= std::uint64_t{1} << (i % 64);
+    for (std::size_t i = 0; i < words.size(); ++i) g_driving_keys[i].store(words[i], std::memory_order_relaxed);
+}
+
+input::KeySet claimed_keys() noexcept {
+    input::KeySet claimed;
+    if (!g_keys_direct.load(std::memory_order_relaxed) || game_state::paused()) return claimed;
+    for (std::size_t i = 0; i < claimed.size(); ++i)
+        if (g_driving_keys[i / 64].load(std::memory_order_relaxed) & (std::uint64_t{1} << (i % 64))) claimed.set(i);
+    if (g_menu_keys.load(std::memory_order_relaxed)) for (const auto key : input::kMenuKeys) claimed.set(key);
+    return claimed;
+}
+
+// The keys that are down, without those that are the mod's.
+std::uint32_t games_keys(void* reading, std::array<KeyState, kMostKeys>& keys) {
+    const auto original = g_state_original.load(std::memory_order_acquire);
+    const auto count = original ? std::min<std::uint32_t>(original(reading, kMostKeys, keys.data()), kMostKeys) : 0u;
+    input::KeySet down;
+    for (std::uint32_t i = 0; i < count; ++i) down.set(keys[i].virtual_key);
+    input::KeySet hidden;
+    {
+        std::lock_guard lock(g_keys_mutex);
+        hidden = g_key_filter.update(down, claimed_keys());
+    }
+    const auto end = std::remove_if(keys.begin(), keys.begin() + count, [&](const KeyState& k) { return hidden[k.virtual_key]; });
+    return static_cast<std::uint32_t>(end - keys.begin());
+}
+
+std::uint32_t get_key_count_hook(void* reading) {
+    g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    std::array<KeyState, kMostKeys> keys;
+    const auto count = games_keys(reading, keys);
+    g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
+    return count;
+}
+
+std::uint32_t get_key_state_hook(void* reading, std::uint32_t room, KeyState* out) {
+    g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    std::array<KeyState, kMostKeys> keys;
+    const auto count = out ? std::min(games_keys(reading, keys), room) : 0u;
+    std::copy_n(keys.begin(), count, out);
+    g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
+    return count;
+}
+
 // The motors. Written by the tick (ours) and by whichever thread of the game sets its own.
 void** g_rumble_slot{};
 Stub* g_rumble_stub{};
@@ -102,6 +181,7 @@ std::atomic<float> g_game_low{}, g_game_high{}, g_game_left{}, g_game_right{};
 std::atomic<bool> g_rumbling{};
 std::atomic<ULONGLONG> g_rumble_tick{};
 constexpr ULONGLONG kRumbleStaleMs = 500;
+constexpr ULONGLONG kInputGraceMs = 5000;
 
 RumbleParams mixed_rumble() {
     return {std::max(g_low.load(std::memory_order_relaxed), g_game_low.load(std::memory_order_relaxed)),
@@ -134,6 +214,40 @@ bool patch_slot(void** slot, Stub*& stub, void* hook) {
     stub->target = hook;
     FlushInstructionCache(GetCurrentProcess(), stub, sizeof(Stub));
     return write_slot(slot, stub);
+}
+
+// Both functions or none: a count that does not fit the keys would be worse than a key too many. Only once, on the tick.
+void hook_keys() {
+    if (g_count_slot || g_keys_failed || !g_slot) return;
+    void** const table = g_slot - kGetGamepadStateSlot;
+    GetKeyCountFn count{};
+    GetKeyStateFn state{};
+    g_keys_failed = true;
+    if (memory::read(reinterpret_cast<std::uintptr_t>(table + kGetKeyCountSlot), count) &&
+        memory::read(reinterpret_cast<std::uintptr_t>(table + kGetKeyStateSlot), state) &&
+        memory::executable(reinterpret_cast<std::uintptr_t>(count)) && memory::executable(reinterpret_cast<std::uintptr_t>(state))) {
+        g_count_original.store(count, std::memory_order_release);
+        g_state_original.store(state, std::memory_order_release);
+        if (patch_slot(table + kGetKeyStateSlot, g_state_stub, reinterpret_cast<void*>(&get_key_state_hook))) {
+            g_state_slot = table + kGetKeyStateSlot;
+            if (patch_slot(table + kGetKeyCountSlot, g_count_stub, reinterpret_cast<void*>(&get_key_count_hook))) {
+                g_count_slot = table + kGetKeyCountSlot;
+                g_keys_failed = false;
+            } else {
+                write_slot(g_state_slot, reinterpret_cast<void*>(state));
+                g_state_slot = nullptr;
+            }
+        }
+    }
+    mtlog::write(g_keys_failed ? "Key hook: could not be installed; the mod's keys also work in the game." : "Key hook installed.");
+}
+
+// Takes a hook out of its slot. The stub stays and leads to the original from now on.
+void restore_slot(void**& slot, Stub* stub, void* original) {
+    if (!slot) return;
+    InterlockedExchangePointer(const_cast<void**>(&stub->target), original);
+    if (*slot == stub) write_slot(slot, original);
+    slot = nullptr;
 }
 
 // Without this the game's rumble and ours would overwrite each other. Only once, on the tick.
@@ -250,11 +364,25 @@ std::string names(std::uint32_t gameinput_buttons) {
 
 std::uint32_t held_keys() { return runner_keys::held_keys(input::key_down); }
 
+// `state` is what the runner gives, before any change of ours.
+void watch_key_route(const GamepadState& state) {
+    if (!g_router.routing() || g_virtual.active() || game_state::paused()) return;
+    constexpr float kRest = 0.3f; // sticks do not rest at 0 exactly
+    const auto rests = [](float v) { return std::fabs(clean(v)) < kRest; };
+    const bool at_rest = !state.buttons && clean(state.left_trigger) < 0.05f && clean(state.right_trigger) < 0.05f &&
+        rests(state.left_x) && rests(state.left_y) && rests(state.right_x) && rests(state.right_y);
+    const bool held = input::key_down(input::kThrottleKey) && input::game_has_focus();
+    const bool direct = g_route.update({held, clean(state.right_trigger), at_rest}, GetTickCount64());
+    if (g_keys_direct.exchange(direct, std::memory_order_relaxed) != direct)
+        mtlog::write(direct ? "The game reads the keyboard itself: W and S are routed as keys." : "The keyboard comes through the pad.");
+}
+
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
     const bool result = original && original(reading, state);
     if (result && state) {
+        watch_key_route(*state);
         if (g_virtual.active()) {
             dev::PadValues used{state->buttons, clean(state->left_trigger), clean(state->right_trigger), clean(state->left_x)};
             if (g_virtual.apply(used, GetTickCount64())) {
@@ -278,7 +406,11 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
         const bool paused = game_state::paused();
         g_seen_raw.fetch_or(state->buttons, std::memory_order_relaxed);
         input::Pad pad{state->buttons, state->left_trigger, state->right_trigger};
-        const auto routed = g_router.apply(pad, {GetTickCount64(), paused, &held_keys, &wheel::claimed_echo_buttons});
+        const bool direct = g_keys_direct.load(std::memory_order_relaxed);
+        const input::PadRouter::Moment moment{GetTickCount64(), paused, direct ? nullptr : &held_keys,
+            direct ? nullptr : &wheel::claimed_echo_buttons};
+        // While the player drives with keys that the game reads itself, the tick routes those; the resting pad must not overwrite them.
+        const auto routed = key_pedals() ? g_router.apply_buttons(pad, moment) : g_router.apply(pad, moment);
         // After the router: the tick must not see a press before it is known whose it is.
         g_raw_buttons.store(pressed, std::memory_order_release);
         g_raw_tick.store(GetTickCount64(), std::memory_order_release);
@@ -313,7 +445,18 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
         return false;
     }
     std::uintptr_t game_input{}, input_table{};
-    if (!memory::read(image_base + global_rva, game_input) || !game_input) return false; // not created yet
+    if (!memory::read(image_base + global_rva, game_input)) return false;
+    if (!game_input) {
+        // Not created yet, or never: Darner reads the pads in the game's place, but passes them through this library once
+        // somebody asks for it. The game's own getter does that. On the game's thread, so not twice at once.
+        if (!g_missing_since) g_missing_since = now;
+        if (g_asked_for_input || now - g_missing_since < kInputGraceMs) return false;
+        g_asked_for_input = true;
+        void* created{};
+        const bool ran = fault_guard::guarded([&] { created = reinterpret_cast<GetGameInputFn>(image_base + getter_rva)(); });
+        mtlog::write(ran && created ? "Pad hook: the game had no GameInput; asked for one." : "Pad hook: the game has no GameInput. Pedal routing is off.");
+        if (!ran || !created || !memory::read(image_base + global_rva, game_input) || !game_input) return false;
+    }
     GetCurrentReadingFn get_current_reading{};
     if (!memory::read(game_input, input_table) ||
         !memory::read(input_table + kGetCurrentReadingSlot * sizeof(void*), get_current_reading) ||
@@ -373,16 +516,10 @@ bool uninstall() {
     if (!g_slot) return true;
     stop_counting();
     set_rumble(0.0f, 0.0f);
-    if (g_rumble_slot) {
-        auto* const rumble = reinterpret_cast<void*>(g_rumble_original.load(std::memory_order_acquire));
-        InterlockedExchangePointer(const_cast<void**>(&g_rumble_stub->target), rumble);
-        if (*g_rumble_slot == g_rumble_stub) write_slot(g_rumble_slot, rumble);
-        g_rumble_slot = nullptr;
-    }
-    auto* const original = reinterpret_cast<void*>(g_original.load(std::memory_order_acquire));
-    InterlockedExchangePointer(const_cast<void**>(&g_stub->target), original);
-    if (*g_slot == g_stub) write_slot(g_slot, original);
-    g_slot = nullptr;
+    restore_slot(g_rumble_slot, g_rumble_stub, reinterpret_cast<void*>(g_rumble_original.load(std::memory_order_acquire)));
+    restore_slot(g_count_slot, g_count_stub, reinterpret_cast<void*>(g_count_original.load(std::memory_order_acquire)));
+    restore_slot(g_state_slot, g_state_stub, reinterpret_cast<void*>(g_state_original.load(std::memory_order_acquire)));
+    restore_slot(g_slot, g_stub, reinterpret_cast<void*>(g_original.load(std::memory_order_acquire)));
     for (int i = 0; i < 100 && g_in_flight.load(std::memory_order_acquire) != 0; ++i) Sleep(10);
     Sleep(50); // a game thread may have read the slot just before it was restored
     mtlog::write("Pad hook removed.");
@@ -424,6 +561,10 @@ RawPad latest() noexcept {
 
 void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept {
     g_router.set_routing(active, context, hidden);
+    claim_driving_keys(active ? hidden.own_keys : input::KeySet{});
+    if (!active || !key_pedals()) return;
+    const auto keys = input::held_pedals();
+    g_router.route({keys.throttle, keys.brake}, GetTickCount64());
 }
 
 void log_buttons() noexcept {
@@ -453,7 +594,10 @@ void log_buttons() noexcept {
         held.empty() ? "-" : keys::format_list(held).c_str());
 }
 
-void set_captured(std::uint16_t xinput_buttons) noexcept { g_router.set_captured(xinput_buttons); }
+void set_captured(std::uint16_t xinput_buttons) noexcept {
+    g_router.set_captured(xinput_buttons);
+    g_menu_keys.store(xinput_buttons != 0, std::memory_order_relaxed);
+}
 
 void set_layer(const input::ViewLayer::Setup& setup) noexcept { g_router.set_layer(setup); }
 
@@ -466,9 +610,17 @@ bool virtual_touched() noexcept { return g_virtual.active() && g_virtual.touched
 
 void set_key_throttle(bool held) noexcept { g_router.set_key_throttle(held); }
 
-// The runners make a pad of the keyboard, so its pedals are routed like any other.
-void set_keyboard(bool) noexcept {}
-bool key_pedals() noexcept { return false; }
+bool keys_become_buttons() noexcept { return !g_keys_direct.load(std::memory_order_relaxed); }
+
+void set_keyboard(bool active) noexcept {
+    g_keyboard.store(active, std::memory_order_relaxed);
+    if (!keys_become_buttons()) hook_keys();
+}
+
+// Where the runner makes a pad of the keyboard, its pedals are routed like any other. So are the test driver's.
+bool key_pedals() noexcept {
+    return g_keyboard.load(std::memory_order_relaxed) && !keys_become_buttons() && !g_virtual.active();
+}
 
 float held_brake() noexcept { return g_router.held_brake(); }
 

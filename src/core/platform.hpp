@@ -19,13 +19,6 @@
 
 namespace platform {
 
-#ifdef _WIN32
-// The runner turns the keyboard and the mouse wheel into pad buttons (runner_keys.hpp, wheel::echo).
-constexpr bool kKeysBecomeButtons = true;
-#else
-constexpr bool kKeysBecomeButtons = false;
-#endif
-
 std::uint64_t now_ms() noexcept;  // since some start, never backwards
 double seconds() noexcept;        // the same, finer
 struct LocalTime { std::tm date{}; int milliseconds{}; };

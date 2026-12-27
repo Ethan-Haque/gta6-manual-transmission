@@ -15,19 +15,39 @@
 namespace mod {
 namespace {
 
+// Darner keeps a PlayStation controller's Create for itself, and the menu and the game's own buttons need it as View, as
+// everywhere else. It has a setting for that, which it reads at the first press of Create: long after it loads the mods.
+// A choice of the player's stays.
+void make_create_view() {
+    constexpr const wchar_t* kSetting = L"DARNER_PS_CREATE_SELECT";
+    if (!GetModuleHandleW(L"darner_native.dll")) return;
+    wchar_t value[8]{};
+    SetLastError(ERROR_SUCCESS);
+    if (GetEnvironmentVariableW(kSetting, value, 8) || GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
+        mtlog::write("Darner: DARNER_PS_CREATE_SELECT is set already; left as it is.");
+        return;
+    }
+    mtlog::write(SetEnvironmentVariableW(kSetting, L"1") ? "Darner: Create counts as View." : "Darner: Create could not be made View; use the touchpad's click.");
+}
+
 // Loaded from a runner's mods folder the mod is there before the game: wait until the game has set up its
 // input and its entity types. False when the mod is unloaded first.
 bool wait_for_game(HANDLE unload, memory::Image& image) {
     const auto game = config_copy().game;
     constexpr ULONGLONG kExpected = 120000; // ms; by then a game that is there has been found
     const auto began = GetTickCount64();
+    constexpr ULONGLONG kInputGrace = 5000; // ms; Darner reads the pads itself, and the game never gets a GameInput
+    ULONGLONG types_since = 0;
     bool waited = false, told = false;
     for (;;) {
         if (!image.base) image = memory::find_game_image(game.image_timestamp, game.image_size);
         std::uintptr_t game_input{};
         std::uint32_t types{};
-        if (image.base && image.text_start && memory::read(image.base + game.gameinput_global_rva, game_input) && game_input &&
-            memory::read(image.base + game.component_count_rva, types) && types) break;
+        if (image.base && image.text_start && memory::read(image.base + game.component_count_rva, types) && types) {
+            if (!types_since) types_since = GetTickCount64();
+            if (memory::read(image.base + game.gameinput_global_rva, game_input) && game_input) break;
+            if (GetTickCount64() - types_since > kInputGrace) break; // the pad hook asks for one
+        }
         if (!waited) mtlog::writef("Waiting for the game (image timestamp 0x%08X).", game.image_timestamp);
         waited = true;
         const bool missing = !image.base && GetTickCount64() - began > kExpected;
@@ -43,6 +63,7 @@ bool wait_for_game(HANDLE unload, memory::Image& image) {
 
 bool start(void* unload_event) {
     begin();
+    make_create_view();
     memory::Image image;
     if (!wait_for_game(unload_event, image) || !install(image)) return false;
 

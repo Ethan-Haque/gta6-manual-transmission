@@ -16,7 +16,6 @@ std::array<std::atomic<std::uint64_t>, 4> g_driving_keys{}; // bits of virtual-k
 std::atomic<bool> g_menu_keys{};
 std::atomic<std::uint8_t> g_mouse_buttons{};
 
-constexpr std::uint8_t kMenuKeys[]{0x08, 0x0D, 0x25, 0x26, 0x27, 0x28}; // Backspace, Enter, arrows
 constexpr int kTab = 0x09;
 
 // The order of the bits in on_mouse is not documented; the usual one is taken.
@@ -60,7 +59,7 @@ bool on_key(std::uint8_t vk, bool down) noexcept {
     if (!down || game_state::paused()) return false; // also when the tick stands still, with the claims of before
     if (g_driving_keys[vk / 64u].load(std::memory_order_relaxed) & (std::uint64_t{1} << (vk % 64u))) return true;
     if (g_menu_keys.load(std::memory_order_relaxed))
-        for (const auto key : kMenuKeys) if (vk == key) return true;
+        for (const auto key : input::kMenuKeys) if (vk == key) return true;
     return false;
 }
 
