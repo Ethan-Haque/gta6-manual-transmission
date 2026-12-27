@@ -435,6 +435,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "cinematic_cam", n.cinematic_cam);
     read_u64(doc, "natives", "frame_time", n.frame_time);
     read_u64(doc, "natives", "script_time_scale", n.script_time_scale);
+    read_u64(doc, "natives", "needs_keys", n.needs_keys);
+    read_u64(doc, "natives", "engine_running", n.engine_running);
     // The old default, saved in older files: it names who left the seat last, so the victim seemed to drive a stolen car.
     if (n.ped_in_vehicle_seat == 0x011502588BA7C4E6) n.ped_in_vehicle_seat = NativeHashes{}.ped_in_vehicle_seat;
 
@@ -543,6 +545,8 @@ std::string game_sections(const Config& c) {
       << "cinematic_cam = " << hex(n.cinematic_cam) << "\n"
       << "frame_time = " << hex(n.frame_time) << "\n"
       << "script_time_scale = " << hex(n.script_time_scale) << "\n"
+      << "needs_keys = " << hex(n.needs_keys) << "\n"
+      << "engine_running = " << hex(n.engine_running) << "\n"
       << "\n";
     return o.str();
 }

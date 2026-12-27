@@ -164,7 +164,7 @@ template<typename F> F detour(const char* name, F) { return reinterpret_cast<F>(
 // ---------- the host ----------
 
 bool g_keys[256]{};
-bool g_in_car = true, g_crash = false, g_passenger = false;
+bool g_in_car = true, g_crash = false, g_passenger = false, g_needs_keys = false, g_engine_on = false;
 std::map<std::uint64_t, int> g_native_calls;
 
 void host_log(std::uintptr_t, pengvin_log_level_t, pengvin_utf8_t m) {
@@ -224,6 +224,8 @@ bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, st
     else if (hash == kNatives.vehicle_ped_is_in) out[0] = out[1] = g_in_car ? 2 : 0;
     else if (hash == kNatives.ped_in_vehicle_seat) out[0] = out[1] = static_cast<std::int32_t>(args[2]) != -1 ? 0 : g_passenger ? 3 : 1;
     else if (hash == kNatives.seat_ped_is_using) out[0] = g_passenger ? 1 : static_cast<std::uint32_t>(-1);
+    else if (hash == kNatives.needs_keys) out[0] = g_needs_keys;
+    else if (hash == kNatives.engine_running) out[0] = g_engine_on;
     else if (hash == kNatives.entity_speed && g_crash) *reinterpret_cast<volatile int*>(8) = 1;
     std::memcpy(results, out, cap * 8);
     return true;
@@ -546,6 +548,38 @@ void passenger(const char* library) {
     g_callbacks.shutdown(0);
 }
 
+// A parked car that has to be hotwired: the game does that, with all of its buttons, and only then the mod drives.
+void locked(const char* library) {
+    g_needs_keys = true;
+    settings(3, "[gearbox]\nauto_clutch = false\n");
+    CHECK(start(library));
+    frames(20);
+    pengvin_pad_t pad{};
+    pad.buttons = PENGVIN_PAD_B | PENGVIN_PAD_X | PENGVIN_PAD_LEFT_SHOULDER | PENGVIN_PAD_DPAD_RIGHT;
+    pad.right_trigger = 0.6f;
+    for (int i = 0; i < 5; ++i) {
+        const auto got = frame(pad);
+        CHECK(got.buttons == pad.buttons && got.right_trigger == pad.right_trigger);
+    }
+    frames(300); // the mod would long have started it
+    CHECK(g_native_calls[kNatives.set_engine_on] == 0);
+    CHECK(held_gear() == -99);
+    CHECK(physics(0.4f, 0.0f).throttle == 0.4f);
+    CHECK(mod_log().find("has to be stolen first") != std::string::npos);
+
+    g_engine_on = true; // hotwired; the game may go on to say that it needs keys
+    frames(20);
+    CHECK(mod_log().find("The car is stolen: engine running") != std::string::npos);
+    CHECK(mod_log().find("after the start: mode") != std::string::npos);
+    pad = {};
+    pad.buttons = PENGVIN_PAD_B;
+    CHECK(frame(pad).buttons == 0);
+    g_engine_on = false; // a stall does not lock it again
+    frames(20);
+    CHECK(frame(pad).buttons == 0);
+    g_callbacks.shutdown(0);
+}
+
 void keyboard(const char* library) {
     settings(4, kAutoClutch);
     CHECK(start(library));
@@ -724,6 +758,7 @@ int main(int argc, char** argv) {
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
     else if (name == "passenger") passenger(argv[1]);
+    else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
     else if (name == "triggers") triggers(argv[1]);

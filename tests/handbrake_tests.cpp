@@ -199,3 +199,12 @@ TEST(a_car_left_stalled_is_remembered) {
     memory.take(1);
     CHECK(!memory.left_stalled(1));
 }
+
+TEST(a_car_whose_engine_ran_is_remembered) {
+    trans::HandbrakeMemory<int> memory;
+    memory.remember(1, true, true, false, true);
+    memory.remember(2, true, true, true);
+    CHECK(memory.has_run(1) && !memory.has_run(2) && !memory.has_run(3));
+    memory.take(1);
+    CHECK(!memory.has_run(1));
+}

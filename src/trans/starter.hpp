@@ -45,10 +45,11 @@ private:
 class EngineWatch {
 public:
     // The player gets in. A parked car starts as they sit down, by the game's doing or ours; one they stalled does not.
-    void enter(bool starts_itself) {
+    // `game_starts`: only the game may, as after a hotwiring, and it gets the same time for it.
+    void enter(bool starts_itself, bool game_starts = false) {
         *this = EngineWatch{};
         may_start_ = starts_itself;
-        if (starts_itself) wait_ = kEntryWait;
+        if (starts_itself || game_starts) wait_ = kEntryWait;
     }
     // `thinks_running`: what the gearbox believes. `seated`: at the wheel, not still climbing in or already out, when the
     // engine may well stand.

@@ -135,3 +135,14 @@ TEST(a_car_left_stalled_or_running_is_not_started) {
         CHECK(!watch.wants_start() && !watch.off());
     }
 }
+
+TEST(after_a_hotwiring_only_the_game_starts_the_engine) {
+    trans::EngineWatch watch;
+    watch.enter(false, true);
+    for (int i = 0; i < 34; ++i) {
+        watch.update(0.0f, 800.0f, true, false, 0.1f);
+        CHECK(!watch.wants_start() && !watch.off() && watch.starting());
+    }
+    for (int i = 0; i < 3; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off() && !watch.wants_start()); // then the player may
+}

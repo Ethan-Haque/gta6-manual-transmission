@@ -142,6 +142,7 @@ src/trans/tyres.hpp        how much of the clutch's torque the tyres take
 src/trans/slide.hpp        engine off the gas in a drift
 src/trans/engine_brake.hpp engine off the gas everywhere else
 src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
+src/trans/theft.hpp        leaves a car that has to be stolen to the game
 src/trans/at_wheel.hpp     whether the player or somebody else drives
 src/trans/parking.hpp      keeps a standing car still
 src/trans/left_steering.hpp straightens the wheels of a car you got out of

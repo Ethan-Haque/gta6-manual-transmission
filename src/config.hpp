@@ -110,6 +110,9 @@ struct NativeHashes {
     std::uint64_t cinematic_cam = 0xCE552407408387F8;     // IS_CINEMATIC_CAM_RENDERING()
     std::uint64_t frame_time = 0xEB31C3C7A18DFDD6;        // GET_FRAME_TIME() -> f32, in game time
     std::uint64_t script_time_scale = 0xAC6FA54338A21472; // _GET_SCRIPT_TIME_SCALE() -> f32
+    // For trans/theft.hpp. The first has no known name: what it reads is in docs/reverse-engineering.md.
+    std::uint64_t needs_keys = 0x4ED3FB8C7EAA94AF;        // (veh) -> bool: it has to be stolen before it starts
+    std::uint64_t engine_running = 0xD33613CFE552CF8A;    // GET_IS_VEHICLE_ENGINE_RUNNING(veh), from VISE's list
 };
 
 // What the controller's buttons are called on the screen. Auto: as on the one that is connected.

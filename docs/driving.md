@@ -79,6 +79,8 @@ you give gas, and LB and D-pad right stay the game's. Most of what follows is ab
 - Stalled in gear, the car rolls out against the dead engine, then stays where it is, on a hill too. Press the clutch and it can roll.
 - To restart, press the start key with the clutch in or in neutral. You always start in neutral when you get in a car.
 - A parked car starts by itself as you sit down, in neutral or with the clutch in. One that you left stalled waits for the start key.
+- A car that needs keys has to be stolen the game's way first, hotwired or with the right tool. Until that is done the mod leaves it alone: no
+  gauge, no start key.
 - Already rolling, the car keeps rolling at idle without gas, in any gear, and stalls only once it has almost stopped. With Launch Assist off (Hardcore) that takes a flat road or a gentle slope: up a
   steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch.
 - Braking to a stop in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its

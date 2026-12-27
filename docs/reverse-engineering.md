@@ -349,6 +349,13 @@ the back seat. Who sits there now is `0x8F49AC9944BF22DD` (vehicle, seat; -1 is 
 the player climbs in or out, when the seat is empty; `src/trans/at_wheel.hpp` decides then by the seat the player uses
 (`GET_SEAT_PED_IS_USING`, `0xDDD5FF1AB18934A8`). The names are from VISE's list.
 
+Whether a car has to be stolen first is in the flags at `c18+0x10`: bit 12 never unlocks, bit 13 needs keys, set by the natives
+`0xEF7185CF3B34C7C6` and `0xE0EF4FFB6A7C23C7` (`_SET_VEHICLE_NEVER_UNLOCKS` and `_SET_VEHICLE_NEEDS_KEYS` in VISE's list). `0x4ED3FB8C7EAA94AF`
+(vehicle) tells whether either is set; it has no known name. The function at `0x57F6890` clears bit 13. Bit 2 is the running engine
+(`GET_IS_VEHICLE_ENGINE_RUNNING`, `0xD33613CFE552CF8A`). Read from the game's code; in two
+hotwired cars the native said yes for 2.3 and 2.7 s, then no, and the engine ran 0.3 s later. `SET_VEHICLE_ENGINE_ON` starts such a car all the
+same, and it then drove without steering, so `src/trans/theft.hpp` keeps the mod off it until the game is done.
+
 ## Controller
 
 Under VODKA the controller's motors do not answer to `XInputSetState` (no controller in any slot), only to the game's own
