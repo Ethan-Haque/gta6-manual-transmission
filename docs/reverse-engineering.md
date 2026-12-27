@@ -196,6 +196,10 @@ there, `REQUEST_COLLISION_AT_COORD` every frame until `IS_LOAD_SCENE_LOADED` and
 the coordinates, heading (radians) and `SET_VEHICLE_ON_GROUND_PROPERLY`, and at last `LOAD_SCENE_STOP`, `CLEAR_FOCUS` and unfreeze
 (`src/dev/session.cpp` has the hashes). A frozen car's physics stands still, which `game_state::paused()` takes for a pause.
 
+The brake function (`0x5192470`) gets the number of wheels that touch something, and gives a car a tiny brake (0.1) only when that is 0. The mod
+took it for a flag of special vehicles, so a rolling drag of its own never worked on the road. It is gone: the game's own is 0.3 m/s2 (from
+coasting recordings), and with the mod's 0.29 on top a car would hardly roll down a 6 % hill.
+
 ## Handbrake
 
 The drive input of the physics step has the handbrake at `+0x1C`. `SET_VEHICLE_HANDBRAKE` does not show there: in recordings it stays at 0 to

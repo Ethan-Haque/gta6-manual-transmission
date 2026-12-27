@@ -48,13 +48,6 @@ private:
     float calm_{};
 };
 
-// Brake pedal that slows a rolling car as its tyres would. None when it hardly moves, where it would only
-// work against freed_wheel().
-inline float rolling_brake(float speed) {
-    constexpr float kFull = 0.015f, kNoneBelow = 0.5f, kFullFrom = 2.0f; // m/s
-    return kFull * std::clamp((std::fabs(speed) - kNoneBelow) / (kFullFrom - kNoneBelow), 0.0f, 1.0f);
-}
-
 // Speed of a driven wheel that nothing holds, rad/s. The game leaves one that stands still at 0 until the car does 0.5 m/s, and
 // the car slides on it; once it turns, it rolls properly at any speed. So a wheel that lags behind is set to the road's speed.
 inline float freed_wheel(float wheel, float forward, float radius) {

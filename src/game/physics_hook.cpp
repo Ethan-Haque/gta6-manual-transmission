@@ -41,8 +41,8 @@ constexpr std::uintptr_t kGearJump = 0x55; // `jmp` to the stepped logic, in the
 constexpr std::uintptr_t kStepEntity = 0x08;                       // low 4 bits are flags
 constexpr std::uintptr_t kInputThrottle = 0x10, kInputBrake = 0x14, kInputHandbrake = 0x1C; // the first of kInputValues floats
 
-// kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). Cars always get a small brake there; a nonzero
-// `special` argument leaves it out. `brake` is the pedal: what it does depends on the car's brakes.
+// kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). `touching` is how many wheels are
+// on something; in the air a car gets a tiny brake. `brake` is the pedal: what it does depends on the car's brakes. Only hooked for the engine braking.
 constexpr std::uintptr_t kStepVehicle = 0x10, kVehicleGearbox = 0x2A8;
 
 // kStepEnginePattern: engine and clutch step, Scarlett 1.0.2.1 (RVA 0x5198890), the last thing both of the game's vehicle
@@ -97,7 +97,7 @@ using UpdateGear = void (MT_GAMECALL*)(std::uintptr_t gearbox, float throttle, f
 using StepVehicle = bool (MT_GAMECALL*)(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt);
 
 using UpdateBrakes = void (MT_GAMECALL*)(std::uintptr_t step, float throttle, float brake, float a, float b, float c,
-                              float handbrake, float d, float e, std::int32_t special, std::uint32_t g, float dt);
+                              float handbrake, float d, float e, std::int32_t touching, std::uint32_t g, float dt);
 
 using StepEngine = void (MT_GAMECALL*)(std::uintptr_t step, float throttle, float brake, float handbrake, float dt);
 
@@ -341,18 +341,12 @@ void brake_with_engine(std::uintptr_t vehicle, std::uintptr_t gearbox, float dt)
 }
 
 void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float brake, float a, float b, float c, float handbrake,
-                        float d, float e, std::int32_t special, std::uint32_t g, float dt) {
+                        float d, float e, std::int32_t touching, std::uint32_t g, float dt) {
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
     if (vehicle)
         if (const auto gearbox = *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox); stepped(gearbox)) brake_with_engine(vehicle, gearbox, dt);
-    // Only while nothing drives the wheels: in gear the car keeps the game's rolling drag.
-    if (vehicle && stepped(*reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox)) &&
-        g_free_roll.load(std::memory_order_relaxed) && g_limit.load(std::memory_order_relaxed) < 0.5f && special == 0) {
-        special = 1;
-        brake = (std::max)(brake, trans::rolling_brake(g_forward.load(std::memory_order_relaxed)));
-    }
-    g_brake_original(step, throttle, brake, a, b, c, handbrake, d, e, special, g, dt);
+    g_brake_original(step, throttle, brake, a, b, c, handbrake, d, e, touching, g, dt);
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
