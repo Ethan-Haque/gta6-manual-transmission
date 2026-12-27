@@ -98,6 +98,7 @@ void build_game() {
     code("brake", place(0x1000, kUpdateBrakesPattern));
     code("engine", place(0x1400, kStepEnginePattern));
     code("match", place(0x1800, kMatchSpeedPattern));
+    code("steer", place(0x3000, kSteerWheelsPattern));
     auto* const sound = place(0x1C00, kSoundStatePattern);
     code("sound", sound);
     aim(sound + 0x1A, g_image + kText + 0x2800);
@@ -149,6 +150,9 @@ GAMECALL void brake(std::uintptr_t s, float t, float b, float a, float c, float 
                     std::uint32_t g, float dt) {
     note("brake", s, t, b, a, c, d, h, e, f, special, g, dt);
 }
+GAMECALL void steer(std::uintptr_t s, float angle, float rear, float assist, std::int32_t mode, std::uintptr_t velocities) {
+    note("steer", s, angle, rear, assist, mode, velocities);
+}
 GAMECALL void engine(std::uintptr_t s, float t, float b, float h, float dt) { note("engine", s, t, b, h, dt); }
 GAMECALL float match(std::uintptr_t box, float wheel) { note("match", box, wheel); return 123.5f; }
 GAMECALL void sound(std::uintptr_t s, std::uintptr_t state) { note("sound", s, state); }
@@ -195,7 +199,7 @@ bool install_detour(std::uintptr_t, std::uintptr_t target, const std::uint8_t*, 
         {"clutch", reinterpret_cast<std::uintptr_t>(&clutch)}, {"gear", reinterpret_cast<std::uintptr_t>(&gear)},
         {"step", reinterpret_cast<std::uintptr_t>(&step)}, {"brake", reinterpret_cast<std::uintptr_t>(&brake)},
         {"engine", reinterpret_cast<std::uintptr_t>(&engine)}, {"match", reinterpret_cast<std::uintptr_t>(&match)},
-        {"sound", reinterpret_cast<std::uintptr_t>(&sound)}};
+        {"sound", reinterpret_cast<std::uintptr_t>(&sound)}, {"steer", reinterpret_cast<std::uintptr_t>(&steer)}};
     for (const auto& [name, address] : g_code) {
         if (address != target) continue;
         *original = originals.at(name);
@@ -320,6 +324,15 @@ Pedals physics(float throttle, float brake) {
     return {at<float>(input, 0x10), at<float>(input, 0x14)};
 }
 
+// What the wheels are told when the game steers like this: steering, rear steering, assist, mode.
+std::vector<double> wheels(float angle, float rear, float assist, int mode) {
+    alignas(16) std::uint8_t simulation[0x100]{};
+    at<std::uintptr_t>(simulation, 8) = reinterpret_cast<std::uintptr_t>(g_vehicle) | 3;
+    HOOKED(steer)(reinterpret_cast<std::uintptr_t>(simulation), angle, rear, assist, mode, 77);
+    CHECK(g_called == "steer" && g_got.size() == 6 && g_got[5] == 77);
+    return {g_got.begin() + 1, g_got.begin() + 5};
+}
+
 // Whether the gear is the mod's: then the game's own shift logic is left out.
 int held_gear() {
     g_called.clear();
@@ -340,7 +353,7 @@ void refused(const char* library, const char* why) {
 void arguments(const char* library) {
     settings(3);
     CHECK(start(library));
-    CHECK(g_detours.size() == 7);
+    CHECK(g_detours.size() == 8);
     const auto got = [](const char* name, std::vector<double> want) {
         if (g_called == name && g_got == want) return true;
         std::printf("  %s called, got:", g_called.c_str());
@@ -356,6 +369,8 @@ void arguments(const char* library) {
     CHECK(got("step", {1, 2, 3, 4, 5}));
     HOOKED(brake)(0, 1, 2, 3, 4, 5, 6, 7, 8, -9, 10u, 11);
     CHECK(got("brake", {0, 1, 2, 3, 4, 5, 6, 7, 8, -9, 10, 11}));
+    HOOKED(steer)(0, 1, 2, 3, -4, 5);
+    CHECK(got("steer", {0, 1, 2, 3, -4, 5}));
     HOOKED(engine)(0, 1, 2, 3, 4);
     CHECK(got("engine", {0, 1, 2, 3, 4}));
     CHECK(HOOKED(match)(1, 2) == 123.5f);
@@ -472,10 +487,19 @@ void drive(const char* library) {
     CHECK(frame(down).buttons == down.buttons);
     frames(5);
 
+    CHECK(wheels(0.5f, 0.25f, 0.125f, 2) == (std::vector<double>{0.5, 0.25, 0.125, 2})); // the driver's
     g_in_car = false;
     frames(5);
     CHECK(frame(b).buttons == b.buttons); // on foot all of it is the game's
     CHECK(held_gear() == 3); // the car stays as it was left, or the game would drive it off by itself
+    frames(200);
+    for (const int mode : {0, 1}) { // and nothing steers it, the game's assist neither
+        const auto got = wheels(-1.0f, 0.5f, 0.875f, mode);
+        CHECK(std::abs(got[0]) < 0.01 && got[1] == 0 && got[2] == 0 && got[3] == 1);
+    }
+    g_in_car = true;
+    frames(5);
+    CHECK(wheels(-1.0f, 0.0f, 0.5f, 2) == (std::vector<double>{-1, 0, 0.5, 2})); // back in: the driver's at once
     g_callbacks.shutdown(0);
 }
 

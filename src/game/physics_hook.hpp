@@ -124,8 +124,20 @@ void keep_control() noexcept;
 
 // The drive inputs the game itself makes for a vehicle, also while the mod leaves it alone. Every tick; 0 for none.
 void watch_inputs(std::uintptr_t vehicle) noexcept;
-struct GameInputs { float throttle{}, brake{}, handbrake{}; };
+struct GameInputs { float throttle{}, brake{}, handbrake{}, steer{}, stick{}; }; // stick: the steering itself when no player drives
 [[nodiscard]] GameInputs game_inputs() noexcept; // at its last step
+
+// Turns the wheels of this vehicle to `steer` (-1..1, left positive) and leaves out the game's own steering and its steering
+// assist. Every tick, expires like set_control(); 0 lets the game steer.
+void set_steering(std::uintptr_t vehicle, float steer) noexcept;
+// How the game steered the vehicle of set_steering() or watch_inputs() at its last step.
+struct Steering {
+    float steer{}, assist{}; // what it asked for: the wheels get the sum
+    int mode{};              // 0: they turn the way the car moves
+    float angle{};           // what the first steered wheel got after our change, radians
+};
+[[nodiscard]] Steering steering() noexcept;
+[[nodiscard]] bool steering_installed() noexcept;
 
 // The gearbox of a car that is not under control, for the log.
 struct Peek {

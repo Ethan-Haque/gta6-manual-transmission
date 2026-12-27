@@ -208,6 +208,25 @@ The handbrake button gives a fixed value, 0.285 in one car: 1758 Nm on each rear
 tell whose handbrake it is; the mod goes by the button (`pulled`) and then writes 1 as well. So the mod writes 1 there while its
 handbrake is on (`src/trans/handbrake.hpp`, `parked` in `src/trans/drive_input.hpp`), and also calls the native.
 
+## Steering
+
+The vehicle's controls (component 12) hold the steering under the hash `0x74D5E091`, left positive, and the player's stick or keys under
+`0x2F9D3562`. The drive input of the physics step gets a copy at `+0x20`, less the steering assist of the step before (`+0xF0` of the
+simulation), at `+0x24` the stick, or the steering again when no player drives, and at `+0x34` a mode.
+
+`0x5135CA0` turns the wheels, for both solvers. It gets the simulation (its vehicle at `+0x08`), the steering, the rear steering, the
+assist, the mode and the wheels' velocities. A wheel goes to steering plus assist, times the lock (`0x4FE3520`). The assist (`0x5138AF0`)
+countersteers. In mode 0 the wheels turn the way the car moves, like casters. The mode was 2 with the player driving, 1 while they climbed out,
+and 0 in most of the log once they were out.
+A wheel's angle in radians is at its `+0x12BC`; bit 8 at `+0x1198` is set for those that steer.
+
+The game goes on to steer a car the player gets out of. Recorded: pedals off and the handbrake at 0.585 as they start to climb out, then the
+steering grew to 0.87 within a second and turned the car by 25 degrees, 1.7 s before `0xE5D157829F6B52FE` said they were out. After that it was
+at 1.0 or -1.0 for seconds. From the first of these moments on the mod gives `0x5135CA0` its own steering, which goes to 0, and no assist
+(`src/trans/left_steering.hpp`). Two things did not keep the car straight: 0 in the drive input, and the native `0x1611B03C7B2551EE`
+(vehicle, float), which writes the control. In mode 0 the wheels ignore both. What turned them in mode 1, while climbing out, is not known: the
+assist was not logged then, and was 0.01 at most in the four exits logged since. With the hook the wheels stayed at 0.00 rad in all four.
+
 ## Clutch and wheels off the gas
 
 The clutch step's `wheel_speed` follows the driven wheels under power, but the car's speed off the gas: in one slide

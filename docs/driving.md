@@ -158,8 +158,8 @@ The **P** at the bottom of the gauge is red while the handbrake is on, grey whil
   gear works against it, and can stall.
 - It comes off by itself as you pull away: in gear, with gas, when the clutch bites. Drop the clutch without gas and the engine stalls against it.
 - Getting out of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
-- Jump out of a moving car and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. If
-  it has stopped by the time you drive another car, its handbrake is set.
+- Jump out of a moving car and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. Its
+  wheels straighten. If it has stopped by the time you drive another car, its handbrake is set.
 - Another car has it on if its engine was off, and off if you took it from somebody.
 - `handbrake` in `[controls]` has to match the game's own handbrake button, which the mod does not change.
 

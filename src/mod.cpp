@@ -18,6 +18,7 @@
 #include "trans/car_feel.hpp"
 #include "trans/gear_set.hpp"
 #include "trans/limited.hpp"
+#include "trans/left_steering.hpp"
 #include "trans/parking.hpp"
 #include "trans/redline.hpp"
 #include "trans/handbrake.hpp"
@@ -156,6 +157,8 @@ struct LeftCar {
     float time{};       // seconds since
 };
 LeftCar g_left;
+trans::ClimbingOut g_climbing_out;
+trans::LeftSteering g_left_steering;
 std::filesystem::path g_csv_path;
 
 // --- shared with the overlay thread ---
@@ -300,6 +303,28 @@ void leave_vehicle() {
     else g_brakes.remember(g_vehicle, false, true, g_left.engine_dead);
 }
 
+float heading(Guid car) {
+    const auto forward = invoke<natives::Vec3>(g_config.natives.forward_vector, car);
+    return std::atan2(forward.y, forward.x) * 57.29578f;
+}
+
+// The game goes on to steer a car while the player climbs out and after. It would curve, now and then back over them.
+void straighten_left(bool drives, bool pulled, float speed, float dt) {
+    static bool before = false;
+    const auto game = physics_hook::game_inputs();
+    const auto now = physics_hook::steering();
+    if (!drives) g_climbing_out.reset();
+    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed);
+    const bool left = !g_vehicle.valid() && g_left.car.valid() && g_manual_enabled;
+    const auto vehicle = climbing ? g_vehicle_object : left ? entity::resolve_vehicle(g_left.car) : 0;
+    const float steer = g_left_steering.update(now.steer + now.assist, vehicle != 0, dt);
+    physics_hook::set_steering(vehicle, steer);
+    if (climbing && !before)
+        mtlog::writef("Climbing out at %.1f m/s, steering %.2f%+.2f, heading %.0f: %s.", speed, now.steer, now.assist, heading(g_vehicle),
+            physics_hook::steering_installed() ? "straightening the wheels" : "the game steers, its code for it was not found");
+    before = climbing;
+}
+
 // The player sits in a car: the one that was left is on its own from now on.
 void leave_alone(Guid current) {
     if (!g_left.car.valid()) return;
@@ -340,8 +365,9 @@ void watch_parked(float dt, Guid ped) {
         const auto object = entity::resolve_vehicle(g_left.car);
         const auto p = physics_hook::peek(object ? entity::component(object, kDrivetrainComponent) : 0);
         const auto engine = physics_hook::engine();
-        mtlog::writef("Left car after %.0f s: %.2f m/s, handbrake %d, stepped %d, input %.2f, game's gear %d, clutch %.2f, throttle %.2f.",
-            g_left.time, speed, braked, engine.live, engine.inputs[3], p.gear, p.clutch, p.throttle);
+        const auto steered = physics_hook::steering();
+        mtlog::writef("Left car after %.0f s: %.2f m/s, handbrake %d, stepped %d, input %.2f, game steers %.2f%+.2f in mode %d, wheels at %.2f rad, heading %.0f, game's gear %d, clutch %.2f, throttle %.2f.",
+            g_left.time, speed, braked, engine.live, engine.inputs[3], steered.steer, steered.assist, steered.mode, steered.angle, heading(g_left.car), p.gear, p.clutch, p.throttle);
     }
 }
 
@@ -1678,6 +1704,7 @@ void tick() {
         wake_vehicle();
     }
     physics_hook::set_control(control);
+    straighten_left(out.has_value(), frame.handbrake, speed, game_dt);
     update_rumble(out && in_play ? &*out : nullptr, dt);
     pad_hook::set_keyboard(frame.keyboard);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);

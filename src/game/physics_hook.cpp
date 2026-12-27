@@ -40,6 +40,15 @@ constexpr std::uintptr_t kGearJump = 0x55; // `jmp` to the stepped logic, in the
 // the wheels, brakes, engine and gearbox all read afterwards.
 constexpr std::uintptr_t kStepEntity = 0x08;                       // low 4 bits are flags
 constexpr std::uintptr_t kInputThrottle = 0x10, kInputBrake = 0x14, kInputHandbrake = 0x1C; // the first of kInputValues floats
+// Copies of the vehicle's controls (component 12). Writing them does not keep a car straight, see kSteerWheelsPattern.
+constexpr std::uintptr_t kInputSteer = 0x20, kInputStick = 0x24;
+
+// kSteerWheelsPattern: turns the wheels, Scarlett 1.0.2.1 (RVA 0x5135CA0), for both of the game's vehicle solvers. They get the steering
+// plus the assist, times the lock. In mode 0, soon after the driver is out, they ignore both and turn the way the car moves.
+constexpr std::uintptr_t kSteeredVehicle = 0x08; // low 4 bits are flags
+constexpr std::uintptr_t kSteeredCount = 0x94, kSteeredWheels = 0x98, kWheelFlags = 0x1198, kWheelAngle = 0x12BC;
+constexpr std::uint32_t kWheelSteers = 8;
+constexpr int kMostWheels = 32;
 
 // kUpdateBrakesPattern: wheel brakes, Scarlett 1.0.2.1 (RVA 0x5192470). `touching` is how many wheels are
 // on something; in the air a car gets a tiny brake. `brake` is the pedal: what it does depends on the car's brakes. Only hooked for the engine braking.
@@ -96,6 +105,8 @@ using UpdateGear = void (MT_GAMECALL*)(std::uintptr_t gearbox, float throttle, f
 
 using StepVehicle = bool (MT_GAMECALL*)(std::uintptr_t mover, std::uintptr_t vehicle, std::uintptr_t input, float speed2, float dt);
 
+using SteerWheels = void (MT_GAMECALL*)(std::uintptr_t simulation, float steer, float rear_steer, float assist, std::int32_t mode, std::uintptr_t velocities);
+
 using UpdateBrakes = void (MT_GAMECALL*)(std::uintptr_t step, float throttle, float brake, float a, float b, float c,
                               float handbrake, float d, float e, std::int32_t touching, std::uint32_t g, float dt);
 
@@ -113,6 +124,8 @@ SoundState g_sound_original{};
 SoundOwner g_sound_owner{};
 void* g_engine_target{};
 StepEngine g_engine_original{};
+void* g_steer_target{};
+SteerWheels g_steer_original{};
 void* g_brake_target{};
 UpdateBrakes g_brake_original{};
 void* g_step_target{};
@@ -124,6 +137,9 @@ UpdateClutch g_original{};
 std::atomic<std::uint32_t> g_in_flight{};
 
 // Written by the tick.
+std::atomic<std::uintptr_t> g_straight_vehicle{};
+std::atomic<float> g_straight_steer{};
+std::atomic<std::uint64_t> g_straight_tick{};
 std::atomic<std::uintptr_t> g_gearbox{};
 std::atomic<float> g_limit{1.0f};
 std::atomic<bool> g_direct{}, g_slip_wanted{};
@@ -290,6 +306,38 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
     const bool result = g_step_original(mover, vehicle, input, speed2, dt);
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
     return result;
+}
+
+std::atomic<float> g_game_steer{}, g_game_assist{}, g_wheel_angle{};
+std::atomic<int> g_steer_mode{};
+
+void MT_GAMECALL steer_wheels_hook(std::uintptr_t simulation, float steer, float rear_steer, float assist, std::int32_t mode, std::uintptr_t velocities) {
+    g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    const auto straight = g_straight_vehicle.load(std::memory_order_acquire);
+    const auto watched = g_watched.load(std::memory_order_acquire);
+    const auto vehicle = (straight || watched) && simulation ? *reinterpret_cast<const std::uintptr_t*>(simulation + kSteeredVehicle) & ~std::uintptr_t{15} : 0;
+    const bool ours = vehicle && (vehicle == straight || vehicle == watched);
+    if (ours) {
+        g_game_steer.store(steer, std::memory_order_relaxed);
+        g_game_assist.store(assist, std::memory_order_relaxed);
+        g_steer_mode.store(mode, std::memory_order_relaxed);
+    }
+    if (vehicle && vehicle == straight && platform::now_ms() - g_straight_tick.load(std::memory_order_acquire) < kStaleMs) {
+        steer = g_straight_steer.load(std::memory_order_relaxed);
+        rear_steer = assist = 0.0f;
+        if (mode == 0) mode = 1;
+    }
+    g_steer_original(simulation, steer, rear_steer, assist, mode, velocities);
+    if (ours) {
+        const int count = integer(simulation, kSteeredCount);
+        const auto wheels = *reinterpret_cast<const std::uintptr_t* const*>(simulation + kSteeredWheels);
+        for (int i = 0; wheels && i < count && count <= kMostWheels; ++i) {
+            if (!wheels[i] || !(*reinterpret_cast<const std::uint32_t*>(wheels[i] + kWheelFlags) & kWheelSteers)) continue;
+            g_wheel_angle.store(field(wheels[i], kWheelAngle), std::memory_order_relaxed);
+            break;
+        }
+    }
+    g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
 
 std::atomic<float> g_wheels[kWheels][6]{}, g_drive[3]{};
@@ -727,11 +775,12 @@ std::uintptr_t find_sound_state(const memory::Image& image) {
 }
 
 // All but the clutch, whose steps also tell when the game is paused.
-void** const kDrivingHooks[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target};
+void** const kDrivingHooks[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target, &g_steer_target};
 
 } // namespace
 
 bool installed() noexcept { return g_target != nullptr; }
+bool steering_installed() noexcept { return g_steer_target != nullptr; }
 bool drive_input_installed() noexcept { return g_step_target != nullptr; }
 
 bool install(const memory::Image& image) {
@@ -748,6 +797,7 @@ bool install(const memory::Image& image) {
     g_gear_target = hooks::install("Automatic shift", find_gear_logic(image), &update_gear_hook, &g_gear_original);
     g_step_target = hooks::install("Drive input", memory::find_unique(image, kStepVehiclePattern), &step_vehicle_hook, &g_step_original);
     g_brake_target = hooks::install("Brake", memory::find_unique(image, kUpdateBrakesPattern), &update_brakes_hook, &g_brake_original);
+    g_steer_target = hooks::install("Steering", memory::find_unique(image, kSteerWheelsPattern), &steer_wheels_hook, &g_steer_original);
     g_engine_target = hooks::install("Engine step", memory::find_unique(image, kStepEnginePattern), &step_engine_hook, &g_engine_original);
     g_match_target = hooks::install("Rev match", memory::find_unique(image, kMatchSpeedPattern), &match_speed_hook, &g_match_original);
     g_sound_target = hooks::install("Engine sound", find_sound_state(image), &sound_state_hook, &g_sound_original);
@@ -776,6 +826,7 @@ std::string missing(const memory::Image& image) {
     check("automatic shift", find_gear_logic(image));
     check("drive input", memory::find_unique(image, kStepVehiclePattern));
     check("brake", memory::find_unique(image, kUpdateBrakesPattern));
+    check("steering", memory::find_unique(image, kSteerWheelsPattern));
     check("engine step", memory::find_unique(image, kStepEnginePattern));
     check("rev match", memory::find_unique(image, kMatchSpeedPattern));
     check("engine sound", find_sound_state(image));
@@ -784,8 +835,9 @@ std::string missing(const memory::Image& image) {
 
 bool uninstall() {
     set_control({});
+    set_steering(0, 0.0f);
     if (!g_target) return true;
-    void** const all[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target, &g_target};
+    void** const all[]{&g_sound_target, &g_match_target, &g_engine_target, &g_gear_target, &g_step_target, &g_brake_target, &g_steer_target, &g_target};
     for (void** const hook : all) hooks::queue(*hook, false);
     hooks::apply();
     for (void** const hook : all) { // those that did not go with the others
@@ -867,9 +919,20 @@ void watch_inputs(std::uintptr_t vehicle) noexcept {
     for (auto& value : g_inputs) value.store(0.0f, std::memory_order_relaxed); // the last car's
 }
 
+void set_steering(std::uintptr_t vehicle, float steer) noexcept {
+    g_straight_steer.store(steer, std::memory_order_relaxed);
+    g_straight_tick.store(platform::now_ms(), std::memory_order_release);
+    g_straight_vehicle.store(vehicle, std::memory_order_release);
+}
+
+Steering steering() noexcept {
+    return {g_game_steer.load(std::memory_order_relaxed), g_game_assist.load(std::memory_order_relaxed),
+        g_steer_mode.load(std::memory_order_relaxed), g_wheel_angle.load(std::memory_order_relaxed)};
+}
+
 GameInputs game_inputs() noexcept {
     const auto at = [](std::uintptr_t offset) { return g_inputs[(offset - kInputThrottle) / 4].load(std::memory_order_relaxed); };
-    return {at(kInputThrottle), at(kInputBrake), at(kInputHandbrake)};
+    return {at(kInputThrottle), at(kInputBrake), at(kInputHandbrake), at(kInputSteer), at(kInputStick)};
 }
 
 Peek peek(std::uintptr_t component) noexcept {

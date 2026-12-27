@@ -144,6 +144,7 @@ src/trans/engine_brake.hpp engine off the gas everywhere else
 src/trans/handbrake.hpp    the handbrake, also of the cars you got out of
 src/trans/at_wheel.hpp     whether the player or somebody else drives
 src/trans/parking.hpp      keeps a standing car still
+src/trans/left_steering.hpp straightens the wheels of a car you got out of
 src/trans/limited.hpp      gears of vehicles whose engine is not known
 src/trans/character.*      the kinds of cars, and which one a car is
 src/trans/car_catalog.*    the kinds of the known models

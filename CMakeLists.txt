@@ -124,6 +124,7 @@ add_executable(mt_tests
     tests/redline_tests.cpp
     tests/starter_tests.cpp
     tests/parking_tests.cpp
+    tests/left_steering_tests.cpp
     tests/handbrake_tests.cpp
     tests/at_wheel_tests.cpp
     tests/placement_tests.cpp
