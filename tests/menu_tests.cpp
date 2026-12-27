@@ -135,22 +135,37 @@ TEST(menu_has_the_downshift_settings) {
     for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
     while (m.view(c).cursor < 7) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[7].label == "Downshift Drag");
+    CHECK(m.view(c).rows[7].label == "Downshift Drag Time");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f);
     tap(m, c, key(&Input::down));
     CHECK(m.view(c).rows[8].label == "Drift Momentum");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.drift_momentum, 0.6f, 1e-5f);
+    tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[9].label == "Engine Braking");
+    tap(m, c, key(&Input::right));
+    CHECK_NEAR(c.engine_braking, 1.1f, 1e-5f);
     tap(m, c, key(&Input::up));
     while (m.view(c).cursor > 0) tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up)); // the reset
     tap(m, c, key(&Input::select));
     CHECK_NEAR(c.downshift_time, Config{}.downshift_time, 1e-5f);
     CHECK_NEAR(c.drift_momentum, Config{}.drift_momentum, 1e-5f);
+    CHECK_NEAR(c.engine_braking, Config{}.engine_braking, 1e-5f);
     tap(m, c, key(&Input::back));
     tap(m, c, key(&Input::down));
     tap(m, c, key(&Input::select));
+    tap(m, c, key(&Input::down));
+    CHECK(m.view(c).rows[1].label == "Style");
+    CHECK(m.view(c).rows[1].value == "Auto");
+    tap(m, c, key(&Input::left));
+    CHECK(c.hud.look == GaugeLook::Minimal);
+    tap(m, c, key(&Input::right));
+    tap(m, c, key(&Input::right));
+    CHECK(c.hud.look == GaugeLook::Modern);
+    CHECK(m.view(c).rows[1].value == "Modern");
+    tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up)); // the last one on the gauge page
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(!c.hud.shift_notice);
@@ -487,9 +502,11 @@ TEST(controls_tell_how_to_reach_the_games_buttons) {
 
 TEST(a_playstation_controller_has_its_own_button_names) {
     Config c = default_config();
-    Menu m = on_controls(c, 8);
-    CHECK(m.view(c).rows[8].label == "Button Names");
-    CHECK(m.view(c).rows[8].value == "Auto");
+    Menu m = on_controls(c, 9);
+    CHECK(m.view(c).rows[5].label == "Handbrake");
+    CHECK(m.view(c).rows[5].value == "Space  /  A");
+    CHECK(m.view(c).rows[9].label == "Button Names");
+    CHECK(m.view(c).rows[9].value == "Auto");
     tap(m, c, key(&Input::left));
     CHECK(c.button_names == ButtonNames::PlayStation);
     CHECK(parse_config(serialize_config(c)).button_names == ButtonNames::PlayStation);
@@ -530,7 +547,7 @@ TEST(how_to_drive_shows_the_keys_in_use_and_starts_the_lesson) {
 
 TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     Config c = default_config();
-    Menu m = on_controls(c, 5);
+    Menu m = on_controls(c, 6);
     tap(m, c, key(&Input::select));
     CHECK(m.view(c).title == "Gear Keys");
     for (int i = 0; i < 3; ++i) tap(m, c, key(&Input::down));
@@ -575,14 +592,34 @@ TEST(presets_change_the_feel_and_nothing_else) {
     CHECK(m.view(c).rows[0].value == "Easy"); // the defaults
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Hardcore");
-    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts);
+    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts && c.gearbox.lever_grind);
     CHECK(c.flywheel > 3.0f * Config{}.flywheel);
     tap(m, c, key(&Input::right));
     CHECK(m.view(c).rows[0].value == "Easy");
-    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts);
+    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts && !c.gearbox.lever_grind);
     c.flywheel = 4.0f;
     CHECK(m.view(c).rows[0].value == "Custom");
     tap(m, c, key(&Input::left));
     CHECK(m.view(c).rows[0].value == "Hardcore");
     CHECK_NEAR(c.rumble, 0.9f, 1e-6f);
+}
+
+TEST(menu_offers_trigger_effects_only_where_they_reach_the_controller) {
+    const auto offered = [] {
+        Config c = default_config();
+        Menu m = opened(c);
+        for (int page = 0; page < 12; ++page) { // whichever it is on
+            tap(m, c, key(&Input::select));
+            if (m.view(c).title == "Controls") break;
+            if (m.view(c).depth > 0) tap(m, c, key(&Input::back));
+            tap(m, c, key(&Input::down));
+        }
+        CHECK(m.view(c).title == "Controls");
+        for (const auto& row : m.view(c).rows) if (row.label == "Trigger Effects") return true;
+        return false;
+    };
+    CHECK(!offered());
+    use_native_keyboard();
+    CHECK(offered());
+    use_native_keyboard(false);
 }

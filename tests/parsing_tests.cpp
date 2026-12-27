@@ -6,8 +6,6 @@
 #include "core/pattern.hpp"
 #include "input/keys.hpp"
 
-#include <string_view>
-
 TEST(ini_sections_comments_and_types) {
     const auto doc = ini::Document::parse(
         "; comment\n[General]\nEnabled = yes\ncount = 0x10 ; inline\nratio=0.5\n# other\n[x]\nname = #1\n");
@@ -87,6 +85,7 @@ TEST(config_defaults_survive_a_round_trip) {
     c.enabled = true;
     c.developer_tools = true;
     c.hud.mph = true;
+    c.hud.look = GaugeLook::Classic;
     std::vector<std::string> warnings;
     const Config back = parse_config(serialize_config(c), &warnings);
     CHECK(warnings.empty());
@@ -98,11 +97,29 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK(!back.drivetrain.clutch.has_value());
     CHECK_EQ(back.game.vehicle_resolver_rva, 0x1234u);
     CHECK_EQ(back.natives.set_engine_on, 0x3465D18749B305EBull);
+    CHECK_EQ(back.natives.ped_in_vehicle_seat, 0x8F49AC9944BF22DDull);
+    CHECK_EQ(back.natives.last_ped_in_vehicle_seat, 0x011502588BA7C4E6ull);
+    CHECK_EQ(back.natives.seat_ped_is_using, 0xDDD5FF1AB18934A8ull);
+    CHECK_EQ(back.natives.estimated_max_speed, 0x6EAD60F401AD0CBBull);
+    CHECK_EQ(back.natives.vehicle_class, 0xB9A1D69F41F0839Eull);
+    CHECK_EQ(back.natives.indicator_on, 0x72108D977846C5D0ull);
+    CHECK_EQ(back.natives.interior, 0xA89B909E4BE89767ull);
+    CHECK_EQ(back.natives.gameplay_cam, 0xB7CB1BED799F158Eull);
+    CHECK_EQ(back.natives.cinematic_cam, 0xCE552407408387F8ull);
+    CHECK_EQ(back.natives.frame_time, 0xEB31C3C7A18DFDD6ull);
+    CHECK_EQ(back.natives.script_time_scale, 0xAC6FA54338A21472ull);
+    CHECK_EQ(back.natives.needs_keys, 0x4ED3FB8C7EAA94AFull);
+    CHECK_EQ(back.natives.engine_running, 0xD33613CFE552CF8Aull);
     CHECK(back.bindings.clutch == c.bindings.clutch);
     CHECK(back.enabled);
     CHECK(back.developer_tools);
     CHECK(back.hud.mph);
+    CHECK(back.hud.look == GaugeLook::Classic);
+    CHECK(parse_config("[hud]\nstyle = Race\n").hud.look == GaugeLook::Race);
+    CHECK(parse_config("[hud]\nstyle = neon\n").hud.look == GaugeLook::Auto);
     CHECK(back.bindings.open_menu == c.bindings.open_menu);
+    CHECK(back.bindings.handbrake == c.bindings.handbrake);
+    CHECK(keys::format_list(parse_config("[controls]\nlayout = 5\n").bindings.handbrake) == "SPACE, PAD_A"); // files from before it
     CHECK(back.bindings.open_menu_pad == c.bindings.open_menu_pad);
     CHECK(back.bindings.open_dev_pad == c.bindings.open_dev_pad);
     CHECK(back.bindings.game_buttons == c.bindings.game_buttons);
@@ -193,6 +210,32 @@ TEST(a_cleared_field_stays_cleared) {
     CHECK(!parse_config(serialize_config(c), nullptr).drivetrain.gear.has_value());
 }
 
+TEST(what_depends_on_the_game_build_is_only_saved_when_changed) {
+    const auto text = serialize_config(default_config());
+    for (const char* key : {"gear", "rpm", "gear_copies", "image_timestamp", "component_count_rva", "player_ped", "phone_state"}) {
+        CHECK(text.find(std::string("\n; ") + key + " = ") != std::string::npos);
+        CHECK(text.find(std::string("\n") + key + " = ") == std::string::npos);
+    }
+    CHECK(text.find("\nflywheel = ") != std::string::npos); // the player's settings are all there
+    CHECK(text.find("\nlayout = ") != std::string::npos);
+
+    Config c = default_config();
+    c.game.image_size = 0x1000;
+    c.drivetrain.gear.reset();
+    const auto changed = serialize_config(c);
+    CHECK(changed.find("\nimage_size = 0x1000\n") != std::string::npos);
+    CHECK(changed.find("\ngear = none\n") != std::string::npos);
+    CHECK(changed.find("\n; image_timestamp = ") != std::string::npos);
+    CHECK_EQ(parse_config(changed).game.image_size, 0x1000u);
+}
+
+TEST(numbers_that_are_none_keep_the_default) {
+    for (const char* bad : {"nan", "inf", "-inf", "1e99", "0,5", "", "1x"})
+        CHECK_NEAR(parse_config(std::string("[hud]\nscale = ") + bad + "\n").hud.scale, 1.0f, 1e-6f);
+    CHECK_NEAR(parse_config("[hud]\nscale = +1.25\n").hud.scale, 1.25f, 1e-6f);
+    CHECK_NEAR(parse_config("[hud]\nscale = .5\n").hud.scale, 0.5f, 1e-6f);
+}
+
 TEST(config_reports_bad_entries_and_keeps_defaults) {
     std::vector<std::string> warnings;
     const Config c = parse_config("[controls]\nshift_up = NOPE\n[drivetrain]\ngear = garbage\n", &warnings);
@@ -210,6 +253,7 @@ TEST(engine_settings_round_trip) {
     c.clutch_bite = 0.25f;
     c.clutch_sync_time = 0.4f;
     c.coast_sound = 0.7f;
+    c.engine_braking = 1.6f;
     c.flywheel = 3.5f;
     c.downshift_time = 0.55f;
     c.drift_momentum = 0.8f;
@@ -226,6 +270,7 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.clutch_bite, 0.25f, 1e-6f);
     CHECK_NEAR(parsed.clutch_sync_time, 0.4f, 1e-6f);
     CHECK_NEAR(parsed.coast_sound, 0.7f, 1e-6f);
+    CHECK_NEAR(parsed.engine_braking, 1.6f, 1e-6f);
     CHECK_NEAR(parsed.flywheel, 3.5f, 1e-6f);
     CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
     CHECK_NEAR(parsed.drift_momentum, 0.8f, 1e-6f);
@@ -270,6 +315,13 @@ TEST(old_stall_defaults_are_replaced_but_custom_ones_kept) {
     CHECK_NEAR(own.gearbox.stall_time, 0.5f, 1e-6f);
 }
 
+TEST(the_old_seat_native_is_replaced_but_a_chosen_one_is_kept) {
+    const auto old = parse_config("[natives]\nped_in_vehicle_seat = 0x11502588BA7C4E6\n"); // as it was saved
+    CHECK_EQ(old.natives.ped_in_vehicle_seat, 0x8F49AC9944BF22DDull);
+    CHECK_EQ(old.natives.last_ped_in_vehicle_seat, 0x011502588BA7C4E6ull);
+    CHECK_EQ(parse_config("[natives]\nped_in_vehicle_seat = 0x1234\n").natives.ped_in_vehicle_seat, 0x1234ull);
+}
+
 TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
     const auto old = parse_config("[engine]\nrev_rise_time = 0.3\nrev_fall_time = 1.2\n");
     CHECK_NEAR(old.rev_rise_time, Config{}.rev_rise_time, 1e-6f);
@@ -282,14 +334,41 @@ TEST(old_default_rev_times_are_replaced_but_chosen_ones_are_kept) {
 TEST(clutchless_setting_round_trips) {
     auto config = default_config();
     config.gearbox.clutchless_shifts = !config.gearbox.clutchless_shifts;
-    config.per_car_engine = false;
+    config.per_car_engine = config.real_gears = false;
+    config.gearbox.lever_grind = true;
     const auto saved = parse_config(serialize_config(config));
     CHECK_EQ(saved.gearbox.clutchless_shifts, config.gearbox.clutchless_shifts);
     CHECK(!saved.per_car_engine);
+    CHECK(!saved.real_gears);
+    CHECK(saved.gearbox.lever_grind);
+    CHECK(!feel_of(saved, true).lever_grind); // the keyboard's own
 }
 
 TEST(rumble_setting_round_trips) {
     auto config = default_config();
     config.rumble = 0.3f;
+    config.trigger_effects = 0.4f;
     CHECK_NEAR(parse_config(serialize_config(config)).rumble, 0.3f, 1e-5f);
+    CHECK_NEAR(parse_config(serialize_config(config)).trigger_effects, 0.4f, 1e-5f);
+    CHECK_NEAR(parse_config("[general]\nrumble = 0.3\n").trigger_effects, 1.0f, 1e-5f); // older files
+}
+
+TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {
+    const char* hardcore = "clutch_sync_time = 0.1\nflywheel = 3.5\ndownshift_time = 0.55\nengine_inertia = 0.2\nstall_lurch = 3.5\nlaunch_assist = false\n";
+    const char* easy = "clutch_sync_time = 0.2\nflywheel = 1\ndownshift_time = 0.15\nengine_inertia = 0.4\nstall_lurch = 1.5\nlaunch_assist = true\nclutchless_shifts = false\n";
+    const auto c = parse_config(std::string("[gearbox]\nclutchless_shifts = true\n[engine]\n") + hardcore + "[keyboard]\nclutch_button_time = 0.15\n" + easy);
+    CHECK(feel_presets()[1].matches(feel_of(c, false)));
+    CHECK(feel_presets()[0].matches(feel_of(c, true)));
+    CHECK_NEAR(feel_of(c, true).clutch_button_time, 0.15f, 1e-6f); // no part of a preset
+    CHECK_NEAR(feel_of(c, false).engine_inertia, feel_of(c, true).engine_inertia, 1e-6f);
+    CHECK(feel_presets()[1].matches(feel_of(parse_config(serialize_config(c)), false)));
+
+    // Hardcore as it was before the lever took time: it gets that too, unless the player has turned it off.
+    const std::string last = "clutchless_shifts = true\n[engine]\nclutch_sync_time = 0.1\nflywheel = 3.5\ndownshift_time = 0.55\nengine_inertia = 0.3\nstall_lurch = 2\nlaunch_assist = false\n";
+    CHECK(feel_presets()[1].matches(feel_of(parse_config("[gearbox]\n" + last), false)));
+    CHECK(!feel_of(parse_config("[gearbox]\nlever_grind = false\n" + last), false).lever_grind);
+
+    const auto own = parse_config(std::string("[gearbox]\nclutchless_shifts = false\n[engine]\n") + hardcore); // changed by the player
+    CHECK_NEAR(own.engine_inertia, 0.2f, 1e-6f);
+    CHECK_NEAR(own.stall_lurch, 3.5f, 1e-6f);
 }

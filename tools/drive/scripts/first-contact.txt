@@ -1,0 +1,7 @@
+; the very first try: a little gas in neutral, then a slow roll and a stop. No place needed.
+name first-contact
+step ready:  clutch in, brake 1                                                max 1
+step rev:    gas 0.4                                                           max 1
+step gear:   gas 0, gear 1                         until gear = 1             max 3
+step roll:   brake 0, revs 35%, clutch out                                     max 2
+step stop:   gas 0, clutch in, brake 0.6           until speed < 0.3          max 10

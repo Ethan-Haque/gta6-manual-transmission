@@ -2,7 +2,7 @@
 
 #include <cctype>
 #include <charconv>
-#include <cstdlib>
+#include <cmath>
 
 namespace ini {
 
@@ -93,10 +93,12 @@ int Document::get_int(std::string_view section, std::string_view key, int fallba
 
 float Document::get_float(std::string_view section, std::string_view key, float fallback) const {
     const auto value = get(section, key);
-    if (!value || value->empty()) return fallback;
-    char* end{};
-    const float parsed = std::strtof(value->c_str(), &end);
-    return end == value->c_str() + value->size() ? parsed : fallback;
+    if (!value) return fallback;
+    std::string_view text = *value;
+    if (text.starts_with('+')) text.remove_prefix(1);
+    float parsed{};
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), parsed);
+    return error == std::errc{} && end == text.data() + text.size() && std::isfinite(parsed) ? parsed : fallback;
 }
 
 bool Document::get_bool(std::string_view section, std::string_view key, bool fallback) const {

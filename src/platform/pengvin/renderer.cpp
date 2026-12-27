@@ -30,7 +30,8 @@ bool upload_fonts(const pengvin_overlay_t& o) {
     g_fonts = o.canvas_create(o.ctx, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
     const auto stride = static_cast<std::uint32_t>(width) * 4u;
     const auto status = g_fonts ? o.canvas_update(o.ctx, g_fonts, pixels, std::size_t{stride} * static_cast<std::size_t>(height), stride) : -1;
-    mtlog::writef("Gauge: %.0f x %.0f, font texture %d x %d: canvas %u, status %d.", o.width, o.height, width, height, g_fonts, status);
+    mtlog::writef("Gauge: %.0f x %.0f, font texture %d x %d (%s): canvas %u, status %d.", o.width, o.height, width, height,
+        ImGui::GetIO().Fonts->Fonts[0]->GetDebugName(), g_fonts, status);
     if (!g_fonts) return false;
     ImGui::GetIO().Fonts->SetTexID(static_cast<ImTextureID>(g_fonts));
     return true;

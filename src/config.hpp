@@ -17,6 +17,7 @@ struct Bindings {
     std::vector<keys::Binding> neutral;
     std::vector<keys::Binding> clutch;
     std::vector<keys::Binding> engine_start;
+    std::vector<keys::Binding> handbrake;  // read only: the game gets it too
     std::array<std::vector<keys::Binding>, 7> gears; // straight into a gear: reverse, then 1 to 6
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;
@@ -67,14 +68,18 @@ struct GameAddresses {
     std::uint32_t entity_handle_offset = 0x9C;
     std::uint32_t gameinput_getter_rva = 0x059258A0; // returns the game's IGameInput
     std::uint32_t gameinput_global_rva = 0x09AB15E8; // where it keeps it
+    std::uint32_t pad_effects_slot_rva = 0x065F1CF0;    // pointer to the function that gets the controller's effects
+    std::uint32_t pad_effects_handler_rva = 0x00C16250; // that function
     std::uint32_t scan_entity_bytes = 0x2000;
     std::uint32_t scan_component_bytes = 0x1000;
 };
 
 struct NativeHashes {
     std::uint64_t player_ped = 0x2DFE46C8D8A0DAA1;        // invoke<Ped>(hash, 0)
-    std::uint64_t vehicle_ped_is_in = 0xE5D157829F6B52FE; // GET_VEHICLE_PED_IS_IN(ped, false)
-    std::uint64_t ped_in_vehicle_seat = 0x011502588BA7C4E6; // GET_PED_IN_VEHICLE_SEAT(veh, -1)
+    std::uint64_t vehicle_ped_is_in = 0xE5D157829F6B52FE; // GET_VEHICLE_PED_IS_USING(ped, false): also while climbing in or out
+    std::uint64_t ped_in_vehicle_seat = 0x8F49AC9944BF22DD; // GET_PED_IN_VEHICLE_SEAT(veh, seat), -1 the driver's
+    std::uint64_t last_ped_in_vehicle_seat = 0x011502588BA7C4E6; // GET_LAST_PED_IN_VEHICLE_SEAT(veh, seat): who left it last
+    std::uint64_t seat_ped_is_using = 0xDDD5FF1AB18934A8; // GET_SEAT_PED_IS_USING(ped) -> i32
     std::uint64_t entity_exists = 0xD1F0E9882BD42914;
     std::uint64_t entity_speed = 0x5ACC207E04945AEF;      // GET_ENTITY_SPEED(entity) m/s
     std::uint64_t set_engine_on = 0x3465D18749B305EB;     // SET_VEHICLE_ENGINE_ON(veh, on, instantly, disableAutoStart)
@@ -83,6 +88,7 @@ struct NativeHashes {
     // From GTA6Master's analysis; names are "likely" or "guess" there, so the engine test checks them.
     std::uint64_t speed_vector = 0x95BE623A0D24F67E;      // GET_ENTITY_SPEED_VECTOR(entity, relative)
     std::uint64_t forward_vector = 0xA44F6468DBED263F;    // GET_ENTITY_FORWARD_VECTOR(entity)
+    std::uint64_t entity_coords = 0x6C660BB25792A0F9;     // GET_ENTITY_COORDS(entity, bool): in the world, unlike the vehicle object's
     std::uint64_t set_velocity = 0x91692E90E3664484;      // SET_ENTITY_VELOCITY(entity, Vector3)
     std::uint64_t in_air = 0xB68DFF497791C813;            // IS_ENTITY_IN_AIR(entity)
     std::uint64_t set_dynamic = 0x09931CBB0403BB8C;       // SET_ENTITY_DYNAMIC(entity, bool): false puts its physics to sleep
@@ -90,18 +96,37 @@ struct NativeHashes {
     // From the VISE project's disassembly of 1.0.2.1.
     std::uint64_t screen_faded_out = 0x20D007B80AB8D37F;  // IS_SCREEN_FADED_OUT()
     std::uint64_t player_dead = 0x98670C68D163C034;       // IS_PLAYER_DEAD(player index)
+    std::uint64_t estimated_max_speed = 0x6EAD60F401AD0CBB; // GET_VEHICLE_ESTIMATED_MAX_SPEED(veh) m/s
+    std::uint64_t vehicle_class = 0xB9A1D69F41F0839E;     // GET_VEHICLE_CLASS(veh) 0..29
+    std::uint64_t indicator_on = 0x72108D977846C5D0;      // (veh, side) -> bool: 1 left, 0 right; from ViceHook's list
+    std::uint64_t entity_model = 0x6DEF2C9A2589560C;      // GET_ENTITY_MODEL(entity) -> u64
     // Named by VISE only; their arguments were read from the game's code.
     std::uint64_t phone_active = 0x7030AF245D52AA90;      // _IS_PED_MOBILE_PHONE_ACTIVE(ped)
     std::uint64_t phone_task = 0x7D0DA88AD501AD08;        // IS_PED_RUNNING_MOBILE_PHONE_TASK(ped, int)
     std::uint64_t phone_state = 0xA0567FFC02A30D36;       // _GET_MOBILE_PHONE_STATE_FOR_PED(ped)
+    // From VISE's list, for game/control_gate.hpp.
+    std::uint64_t interior = 0xA89B909E4BE89767;          // GET_INTERIOR_FROM_ENTITY(entity) -> i32, 0 outside
+    std::uint64_t gameplay_cam = 0xB7CB1BED799F158E;      // IS_GAMEPLAY_CAM_RENDERING()
+    std::uint64_t cinematic_cam = 0xCE552407408387F8;     // IS_CINEMATIC_CAM_RENDERING()
+    std::uint64_t frame_time = 0xEB31C3C7A18DFDD6;        // GET_FRAME_TIME() -> f32, in game time
+    std::uint64_t script_time_scale = 0xAC6FA54338A21472; // _GET_SCRIPT_TIME_SCALE() -> f32
+    // For trans/theft.hpp. The first has no known name: what it reads is in docs/reverse-engineering.md.
+    std::uint64_t needs_keys = 0x4ED3FB8C7EAA94AF;        // (veh) -> bool: it has to be stolen before it starts
+    std::uint64_t engine_running = 0xD33613CFE552CF8A;    // GET_IS_VEHICLE_ENGINE_RUNNING(veh), from VISE's list
 };
 
 // What the controller's buttons are called on the screen. Auto: as on the one that is connected.
 enum class ButtonNames { Auto, Xbox, PlayStation };
 const char* button_names_name(ButtonNames names);
 
+// Looks of the gauge. Auto: by the kind of vehicle, see hud/look.hpp. Race and Minimal are only there to be picked.
+enum class GaugeLook { Auto, Modern, Sport, Muscle, Classic, Eighties, Nineties, Offroad, Truck, Bike, Race, Minimal };
+constexpr int kGaugeLooks = 12;
+const char* gauge_look_name(GaugeLook look);
+
 struct HudConfig {
     bool enabled = true;
+    GaugeLook look = GaugeLook::Auto;
     float x = 0.86f;   // fraction of the game window, top-left of the HUD box
     float y = 0.78f;
     float scale = 1.0f;
@@ -112,7 +137,7 @@ struct HudConfig {
 
 // The settings the keyboard and the controller each have for themselves.
 struct Feel {
-    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{};
+    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{}, lever_grind{};
     float clutch_button_time{}, clutch_sync_time{}, stall_lurch{}, engine_inertia{}, flywheel{}, downshift_time{};
 
     bool operator==(const Feel&) const = default;
@@ -136,13 +161,15 @@ struct Config {
     float flywheel = 1.0f;     // [engine] how hard a downshift without a blip hits, 1: as the game
     float downshift_time = 0.15f; // [engine] seconds the clutch takes to drag the revs up 2000 rpm after a downshift
     float drift_momentum = 0.5f; // [engine] how well revs and wheelspin last off the gas in a slide, 0: as the game
-    float engine_inertia = 0.4f; // [engine] kg m2; heavier: a longer lurch, harder to stall
-    float stall_lurch = 1.5f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
+    float engine_inertia = 0.3f; // [engine] kg m2; heavier: a longer lurch, harder to stall
+    float stall_lurch = 2.0f;  // [engine] how far the car jumps when the clutch is dropped without gas, 1: as in reality
     bool launch_assist = true; // [engine] with gas, the clutch slips as softly as the engine needs
     float rev_rise_time = 0.5f; // [engine] neutral or clutch in: idle to limiter at full throttle, seconds
     float rev_fall_time = 0.9f; // [engine] and back to idle
-    bool per_car_engine = true; // [engine] scale engine_inertia and the rev times to the size of the car's engine
+    bool per_car_engine = true; // [engine] every car has its own engine, clutch and lever, see trans/character.hpp
+    bool real_gears = true;     // [engine] the gears of a real manual box instead of the game's
     float coast_sound = 0.5f;  // [engine] load the engine sound hears off the throttle, 0..1
+    float engine_braking = 1.0f; // [engine] how hard the engine holds the car back off the gas, 0: as the game
     bool hold_gear = true;     // [engine] leave out the game's automatic shifts
     bool rollback = true;      // [engine] no automatic parking brake: the car rolls on hills
     bool burnout = true;       // [engine] brake + throttle at a standstill reach the game together
@@ -150,6 +177,7 @@ struct Config {
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
+    float trigger_effects = 1.0f; // the same in a DualSense's gas trigger, only on PengVIn. 0: the trigger is the game's
     int pengvin_stage = kPengvinStages; // [pengvin] how much of the mod works there, see kPengvinStages
     // The settings named in Feel are those of the device in use; the other device's wait here.
     bool keyboard_active = false; // not saved
@@ -165,9 +193,21 @@ struct Config {
 // Where the game reads the keyboard itself (PengVIn), keys it needs in a car are no defaults, and mt.ini gets a
 // [pengvin] section. Call before anything else here.
 void use_native_keyboard(bool on = true);
+[[nodiscard]] bool on_pengvin() noexcept; // after use_native_keyboard()
 Config default_config();
 Feel feel_of(const Config& config, bool keyboard);
 void set_feel(Config& config, bool keyboard, const Feel& feel);
+
+// How much is done for the player. The car itself, its engine's weight and how it stalls, is the same in all of them.
+struct FeelPreset {
+    const char* name;
+    float clutch_sync_time, stall_lurch, engine_inertia, flywheel, downshift_time;
+    bool launch_assist, clutchless_shifts, lever_grind;
+
+    [[nodiscard]] bool matches(const Feel& feel) const;
+    void apply(Feel& feel) const;
+};
+const std::array<FeelPreset, 2>& feel_presets(); // Easy, which are the defaults, and Hardcore
 // Puts the settings of this device in use.
 void use_device(Config& config, bool keyboard);
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings = nullptr);

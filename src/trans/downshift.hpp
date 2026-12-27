@@ -1,6 +1,7 @@
 #pragma once
 
 #include "trans/free_rev.hpp"
+#include "trans/tyres.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,8 @@ struct DownshiftInput {
     float idle_rpm{};
     float max_rpm{};
     float dt{};
+    float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
+    float driven_rpm{};    // engine speed the driven wheels turn at
 };
 
 struct DownshiftOutput {
@@ -46,11 +49,17 @@ struct DownshiftOutput {
 // Wheels asking for more than this, of the maximum engine speed, are a money shift.
 constexpr float kOverRev = 1.1f;
 
+// The car has been driven in this gear, so that shifting down from it is a downshift: its clutch has caught or is fully in,
+// slipping or not. Never with wheels too fast for the engine: that is a money shift, and letting the clutch out again another.
+inline bool gear_taken(bool joined, bool slipping_freely, float pedal, float wheel_rpm, float max_rpm) {
+    return (joined || (slipping_freely && pedal >= 0.99f)) && std::fabs(wheel_rpm) <= kOverRev * max_rpm;
+}
+
 class DownshiftEngine {
 public:
     DownshiftOutput update(const DownshiftInput& in, const DownshiftConfig& config) {
         const float sum = in.engagement + in.throttle + in.engine_rpm + in.wheel_rpm + in.idle_rpm + in.max_rpm + in.dt +
-            config.time + config.kick;
+            in.road_rpm + in.driven_rpm + config.time + config.kick;
         const float bite = std::clamp(config.bite, 0.0f, 0.9f);
         const float travel = std::clamp((in.engagement - bite) / (1.0f - bite), 0.0f, 1.0f);
         if (!std::isfinite(sum) || !(in.idle_rpm > 0.0f) || !(in.max_rpm > in.idle_rpm) || !(travel > 0.0f)) {
@@ -128,7 +137,7 @@ public:
         const float push_kick = kLaunchPush + (kPush - kLaunchPush) * moving;
         const float torque = 0.5f * std::clamp(config.kick, 0.0f, 10.0f) * share * (speed_ > wheels ? push_kick : 1.0f);
         out.active = true;
-        out.engagement = std::min(grip * torque / kGameClutch, kMaxEngagement);
+        out.engagement = std::min(grip * torque / kGameClutch, kMaxEngagement) * tyres(in, wheels, share * config.kick, dt);
         out.rpm = speed_;
         return out;
     }
@@ -138,6 +147,17 @@ public:
     [[nodiscard]] bool locking() const noexcept { return locking_; }
 
 private:
+    // How much of the kick the tyres take: they slip further for a harder one.
+    float tyres(const DownshiftInput& in, float wheels, float kick, float dt) {
+        if (!(in.road_rpm > 0.0f)) return 1.0f;
+        const float allowed = std::max(kLeastSlip, kSlipPerKick * kick) * in.road_rpm;
+        const bool brakes = speed_ < wheels;
+        // Wheels slower than the engine would be pushed by it, though the car is faster than both.
+        if (brakes && in.driven_rpm <= speed_) return 0.0f;
+        return tyres_.update(brakes ? in.road_rpm - in.driven_rpm : in.driven_rpm - in.road_rpm, allowed, dt);
+    }
+
+    static constexpr float kSlipPerKick = 0.025f, kLeastSlip = 0.01f; // of the road's speed
     static constexpr float kStandardMiss = 2000.0f; // rpm
     static constexpr float kCatchTime = 0.3f;       // seconds with the pedal up until the clutch pulls twice as hard
     static constexpr float kLoad = 0.2f;            // of the engine's free climb, lost with the clutch fully in
@@ -157,6 +177,7 @@ private:
     float speed_{};
     float cut_{};
     float released_{}; // seconds with the pedal up
+    TyreGrip tyres_;
 };
 
 // Misses up to these, of the maximum engine speed: the first takes practice, the second any decent blip.

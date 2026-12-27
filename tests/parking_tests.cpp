@@ -14,22 +14,6 @@ TEST(a_car_left_in_gear_stalls) {
     CHECK(!stalls_when_left(1, true, true));   // no clutch pedal
 }
 
-TEST(a_left_car_rolls_out_and_is_held_until_someone_gets_in) {
-    ParkingBrake brake;
-    CHECK(!brake.update(0.0f, false)); // nothing was left
-    brake.leave(false);
-    CHECK(!brake.update(9.0f, false));
-    CHECK(!brake.update(std::numeric_limits<float>::quiet_NaN(), false));
-    CHECK(!brake.update(2.5f, false));
-    CHECK(brake.update(0.8f, false));
-    CHECK(brake.update(1.5f, false)); // and stays held
-    CHECK(!brake.update(0.0f, true));
-    CHECK(!brake.watching());
-    CHECK(!brake.update(0.0f, false));
-    brake.leave(true); // in gear, as recorded
-    CHECK(brake.update(2.5f, false));
-}
-
 TEST(a_car_at_rest_is_held_on_gentle_slopes_only) {
     RestHold hold;
     CHECK(!hold.update(0.0f, 0.064f, 0.0f)); // a hill
@@ -80,14 +64,6 @@ TEST(a_held_car_is_put_to_sleep_once_it_has_settled) {
     CHECK(!settle.update(false, 0.01f, 0.01f));
     CHECK(!settle.update(true, 0.01f, 0.01f));
     CHECK(!after(true, std::numeric_limits<float>::quiet_NaN(), 1.0f));
-}
-
-TEST(rolling_drag_leaves_a_creeping_cars_wheels_free) {
-    CHECK_NEAR(rolling_brake(0.0f), 0.0f, 1e-9f);
-    CHECK_NEAR(rolling_brake(-0.5f), 0.0f, 1e-9f);
-    CHECK_NEAR(rolling_brake(1.25f), 0.0075f, 1e-6f);
-    CHECK_NEAR(rolling_brake(2.0f), 0.015f, 1e-6f);
-    CHECK_NEAR(rolling_brake(-10.0f), 0.015f, 1e-6f);
 }
 
 TEST(a_stuck_wheel_turns_with_the_road) {

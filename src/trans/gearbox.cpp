@@ -23,7 +23,7 @@ void Gearbox::reset(bool engine_running) {
     fresh_ = true;
     since_clutch_ = 99.0f;
     forget_pending();
-    if (top_speed_ < 0.0f) top_speed_ = config_.top_speed;
+    top_speed_ = config_.top_speed;
 }
 
 int Gearbox::top_gear(const VehicleSnapshot& vehicle) const noexcept {
@@ -43,8 +43,10 @@ float Gearbox::wheel_rpm(float speed, int gear, int top_gear) const noexcept {
 Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready) {
     const int top = top_gear(vehicle);
     // After a shift without the pedal the lever is between two gears, not in a neutral the player asked for.
-    const int from = gear_ != kNeutral ? gear_ : pending_ != kNeutral ? pending_ : missed_from_;
-    int target = gear_;
+    int from = gear_ != kNeutral ? gear_ : pending_ != kNeutral ? pending_ : missed_from_;
+    // After a rushed shift the same tap again means the same gear, and the other way the one it came from.
+    if (rushed_ && ((input.shift_up && pending_ > origin_) || (input.shift_down && pending_ < origin_))) from = origin_;
+    int target = lever_ && pending_ != kNeutral ? pending_ : gear_;
     if (input.neutral) {
         target = kNeutral;
     } else if (input.select != kNoGear) {
@@ -62,6 +64,7 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
     // Already rolling backwards it slips in at any speed.
     if (target == kReverse && gear_ != kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f)
         return Event::TooFastForReverse;
+    if (target != kNeutral && target == pending_ && lever_) return Event::None; // on its way already
     if (target == gear_) {
         forget_pending();
         return Event::None;
@@ -75,6 +78,10 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
         if (!config_.auto_clutch) return try_clutchless(target, input, vehicle);
         auto_clutch_timer_ = config_.auto_clutch_time;
         auto_shift_ = true;
+    }
+    if (target != kNeutral && vehicle.lever_time > 0.0f) {
+        move_lever(target, vehicle.lever_time, true);
+        return Event::None; // it has not gone in yet
     }
     gear_ = target;
     lug_timer_ = 0.0f;
@@ -90,36 +97,74 @@ Event Gearbox::try_clutchless(int target, const DriverInput& input, const Vehicl
     const float wanted = vehicle.gear_rpm[target];
     if (!(wanted > config_.idle_rpm)) return Event::ShiftRefused; // pulling away needs the clutch
     if (wanted > 1.0f) return Event::TooFastForGear;
-    if (gear_ != kNeutral) {
-        if (input.throttle > kClutchlessThrottle) return Event::OnTheGas;
-        origin_ = gear_;
-        gear_ = kNeutral;
-        lug_timer_ = 0.0f;
-    } else if (origin_ == kNeutral) {
-        origin_ = missed_from_;
-    }
+    if (gear_ != kNeutral && input.throttle > kClutchlessThrottle) return Event::OnTheGas;
+    move_lever(target, kClutchlessLever * vehicle.lever_time, false);
+    return Event::None; // it has not gone in yet
+}
+
+void Gearbox::move_lever(int target, float seconds, bool with_clutch) noexcept {
+    if (gear_ != kNeutral) origin_ = gear_;
+    else if (origin_ == kNeutral) origin_ = missed_from_;
+    gear_ = kNeutral;
+    lug_timer_ = 0.0f;
     pending_ = target;
     pending_time_ = 0.0f;
-    return Event::None; // it has not gone in yet
+    lever_ = with_clutch;
+    rushed_ = gap_known_ = false;
+    lever_left_ = std::clamp(seconds, 0.0f, 1.0f); // also NaN: 0
+    lever_grace_ = since_clutch_ + kLeverGrace;    // a shift just after letting go still counts, with a quick lever
+}
+
+bool Gearbox::revs_meet(const VehicleSnapshot& vehicle) noexcept {
+    const float wanted = pending_ > 0 ? vehicle.gear_rpm[pending_] : 0.0f; // reverse always needs the clutch
+    if (stalled_ || !(wanted > 0.0f) || !(vehicle.game_rpm >= 0.0f)) {
+        gap_known_ = false;
+        return false;
+    }
+    const float gap = vehicle.game_rpm - wanted;
+    const bool passed = gap_known_ && (gap > 0.0f) != (gap_ > 0.0f);
+    gap_ = gap;
+    gap_known_ = true;
+    return passed || std::fabs(gap) <= kCleanMatch;
 }
 
 Event Gearbox::update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready) {
     if (missed_from_ != kNeutral && std::fabs(vehicle.speed) < config_.reverse_max_speed) missed_from_ = kNeutral;
     if (pending_ == kNeutral) return Event::None;
+    lever_left_ -= dt;
+    if (lever_) {
+        if (config_.lever_grind && !config_.auto_clutch && since_clutch_ > lever_grace_ && lever_left_ > 0.0f) {
+            lever_ = false;
+            rushed_ = true;
+            return Event::Rushed;
+        }
+        if (lever_left_ > 0.0f) return Event::None;
+        gear_ = pending_;
+        lug_timer_ = 0.0f;
+        if (config_.auto_clutch) auto_clutch_timer_ = config_.auto_clutch_time;
+        forget_pending();
+        return Event::Shifted;
+    }
     if (config_.auto_clutch) {
         forget_pending();
         return Event::None;
     }
     // Pressing the clutch after all puts it in at once.
-    const float wanted = vehicle.gear_rpm[pending_];
-    if (clutch_ready || (wanted > 0.0f && vehicle.game_rpm >= 0.0f && std::fabs(vehicle.game_rpm - wanted) <= kCleanMatch)) {
+    const bool meet = revs_meet(vehicle);
+    if (rushed_) clutch_ready = since_clutch_ <= 0.0f; // pressed again, not still counting from before
+    if (rushed_ && pending_ == kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f) {
+        forget_pending();
+        return Event::None;
+    }
+    if (lever_left_ <= 0.0f && (clutch_ready || meet)) {
         gear_ = pending_;
         lug_timer_ = 0.0f;
         forget_pending();
         return Event::Shifted;
     }
+    if (rushed_) return Event::None;
     pending_time_ += dt;
-    if (pending_time_ < kClutchlessTime) return Event::None;
+    if (pending_time_ < kClutchlessTime || lever_left_ > 0.0f) return Event::None;
     const int origin = origin_;
     forget_pending();
     missed_from_ = origin;
@@ -135,6 +180,10 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     const float pedal = config_.auto_clutch ? 0.0f : std::clamp(input.clutch_pedal, 0.0f, 1.0f);
     const float throttle = std::clamp(input.throttle, 0.0f, 1.0f);
     const int top = top_gear(vehicle);
+    if (vehicle.game_top_gear > 0) { // the box has got fewer gears while driving: a setting was changed
+        gear_ = std::min(gear_, top);
+        pending_ = std::min(pending_, top);
+    }
     if (config_.auto_clutch && fresh_) {
         // No clutch to hold, so the car can wait in gear: first, or what suits the speed it already has.
         gear_ = vehicle.forward < -1.0f ? kNeutral : 1;
@@ -150,7 +199,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     if (input.shift_up || input.shift_down || input.neutral || input.select != kNoGear) out.event = try_shift(input, vehicle, clutch_ready);
     else out.event = update_pending(dt, vehicle, clutch_ready);
 
-    if ((config_.auto_clutch || !config_.stalling) && stalled_) { // found off, or stalled before the setting was changed
+    if ((config_.auto_clutch || !config_.stalling || vehicle.no_engine) && stalled_) { // found off, or stalled before the setting was changed
         stalled_ = false;
         out.event = Event::Started;
     }
@@ -179,7 +228,7 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
         if (auto_open_) auto_pedal = 1.0f;
     }
     const float engagement = gear_ == kNeutral ? 0.0f : 1.0f - std::max(pedal, auto_pedal);
-    const bool stalling = config_.stalling && !config_.auto_clutch;
+    const bool stalling = config_.stalling && !config_.auto_clutch && !vehicle.no_engine;
 
     if (vehicle.engine_simulated) {
         lug_timer_ = 0.0f;
@@ -210,11 +259,12 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
 
     out.gear = gear_;
     out.pending = pending_;
+    out.lever = pending_ != kNeutral && lever_;
     out.engagement = engagement;
     out.rpm = std::clamp(rpm, 0.0f, 1.0f);
     out.auto_shift = auto_shift_;
     out.engine_on = !stalled_;
-    out.shift_light = gear_ > 0 && out.rpm >= config_.shift_light_rpm;
+    out.shift_light = gear_ > 0 && out.rpm >= (vehicle.redline > 0.0f ? vehicle.redline : config_.shift_light_rpm);
     return out;
 }
 

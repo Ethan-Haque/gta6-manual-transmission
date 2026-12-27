@@ -3,12 +3,11 @@
 #include "core/field_spec.hpp"
 
 #include <cstdint>
-#include <string>
 #include <vector>
 
 // Cheat-Engine-style value scanner over copies of the player vehicle's memory: the entity
 // object and every ECS component. Pure logic over byte buffers; the game side only fills
-// snapshots. Used to find the gear, RPM and clutch fields (see docs/reverse-engineering.md).
+// snapshots. Used to find the gear, RPM and clutch fields (see docs/mapping.md).
 namespace re {
 
 struct Region {
@@ -39,7 +38,6 @@ public:
     void clear();
 
     [[nodiscard]] bool active() const noexcept { return active_; }
-    [[nodiscard]] ValueType type() const noexcept { return type_; }
     [[nodiscard]] std::size_t count() const noexcept { return candidates_.size(); }
     [[nodiscard]] const std::vector<Candidate>& candidates() const noexcept { return candidates_; }
     // The value of a candidate in `snapshot`; false if its region is not there.

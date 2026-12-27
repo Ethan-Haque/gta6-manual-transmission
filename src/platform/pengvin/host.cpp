@@ -3,6 +3,7 @@
 #include "core/log.hpp"
 
 #include <atomic>
+#include <cstddef>
 
 namespace pengvin {
 namespace {
@@ -12,6 +13,12 @@ std::atomic<int> g_stage{kLook};
 
 void set_host(const pengvin_host_api_t* host) noexcept { g_host = host; }
 const pengvin_host_api_t& host() noexcept { return *g_host; }
+
+std::uint32_t pad_extras(std::uint32_t slot) noexcept {
+    constexpr auto needed = offsetof(pengvin_host_api_t, input_more) + sizeof(pengvin_input_more_api_t);
+    if (host().size < needed || !host().input_more.pad_extras) return 0;
+    return host().input_more.pad_extras(host().input_more.ctx, slot);
+}
 
 std::string text(pengvin_utf8_t value) {
     return value.data ? std::string(reinterpret_cast<const char*>(value.data), value.len) : std::string{};

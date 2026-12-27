@@ -10,11 +10,21 @@ namespace mtlog {
 namespace {
 std::mutex g_mutex;
 std::FILE* g_file{};
+constexpr std::uintmax_t kLongLog = 1024 * 1024; // bytes
 } // namespace
 
 std::filesystem::path data_directory() {
     static const std::filesystem::path directory = platform::data_directory();
     return directory;
+}
+
+void start() {
+    std::lock_guard lock(g_mutex);
+    const auto path = data_directory() / "mt.log";
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (g_file || error || size < kLongLog) return;
+    platform::replace_file(path, data_directory() / "mt.old.log"); // if it fails the old one goes on
 }
 
 void write(std::string_view message) {

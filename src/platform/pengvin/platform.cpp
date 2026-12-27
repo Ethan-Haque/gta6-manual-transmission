@@ -1,17 +1,14 @@
 #include "core/platform.hpp"
 
-#include "hud/free_fonts.hpp"
 #include "platform/pengvin/host.hpp"
 
+#include <dlfcn.h>
 #include <sys/stat.h>
 
 #include <cerrno>
 #include <chrono>
 
 namespace platform {
-namespace {
-std::filesystem::path mod_directory() { return pengvin::text(pengvin::host().mod_dir); }
-}
 
 std::uint64_t now_ms() noexcept {
     using namespace std::chrono;
@@ -45,25 +42,22 @@ unsigned long replace_file(const std::filesystem::path& fresh, const std::filesy
     return std::rename(fresh.c_str(), path.c_str()) == 0 ? 0 : static_cast<unsigned long>(errno);
 }
 
-std::string font_path(const char* file) {
-    const auto path = mod_directory() / "fonts" / theme::free_font(file);
-    std::error_code error;
-    return std::filesystem::is_regular_file(path, error) ? path.string() : std::string{};
-}
-
-// When the library was written: a build stamp of this file alone would not change with the others.
+// When the library was written: a build stamp of this file alone would not change with the others. Players may
+// install it under any name, so the loader is asked where it is.
 std::string build_time() {
+    Dl_info library{};
     struct stat info{};
     std::tm local{};
     char text[32]{};
-    if (stat((mod_directory() / "libgta6_mt.so").c_str(), &info) == 0 && localtime_r(&info.st_mtime, &local))
+    if (dladdr(reinterpret_cast<const void*>(&build_time), &library) && library.dli_fname &&
+        stat(library.dli_fname, &info) == 0 && localtime_r(&info.st_mtime, &local))
         std::strftime(text, sizeof(text), "%b %d, %H:%M:%S", &local);
     return text;
 }
 
 std::string program() {
     std::error_code error;
-    return "PengVIn, " + std::filesystem::read_symlink("/proc/self/exe", error).string();
+    return "PengVIn, " + std::filesystem::read_symlink("/proc/self/exe", error).filename().string();
 }
 
 } // namespace platform

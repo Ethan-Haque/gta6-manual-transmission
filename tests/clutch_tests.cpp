@@ -193,10 +193,38 @@ TEST(clutch_is_never_stronger_than_the_games_when_pulling_away_or_locked) {
     CHECK(clutch.locked()); // the game knows best
 }
 
-TEST(dead_engine_drags_a_moving_car_but_holds_a_standing_one) {
-    CHECK_NEAR(dead_engine_clutch(1.0f, true), kDeadEngineGrip, 1e-6f);
-    CHECK_NEAR(dead_engine_clutch(0.0f, true), 0.0f, 1e-6f); // pedal pressed: nothing drags
-    CHECK_NEAR(dead_engine_clutch(1.0f, false), 1.0f, 1e-6f);
+TEST(dead_engine_drags_harder_in_higher_gears) {
+    CHECK_NEAR(dead_engine_clutch(1.0f), kDeadEngineGrip, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(0.0f), 0.0f, 1e-6f); // pedal pressed: nothing drags
+    CHECK_NEAR(dead_engine_clutch(1.0f, 2.0f), 2.0f * kDeadEngineGrip, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(1.0f, 9.0f), kDeadEngineMost, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(0.1f, 9.0f), 0.1f, 1e-6f);
+    CHECK_NEAR(dead_engine_clutch(1.0f, std::numeric_limits<float>::quiet_NaN()), kDeadEngineGrip, 1e-6f);
+}
+
+TEST(a_stalled_car_rolls_out_and_is_then_held) {
+    DeadHold hold;
+    float speed = 0.8f, t = 0.0f;
+    for (; !hold.update(1.0f, speed, 0.01f); t += 0.01f) speed -= 2.4f * 0.01f; // the lurch of a supercar
+    CHECK(t > 0.2f);
+    CHECK(t < 0.4f);
+    CHECK(speed < 0.15f);
+    CHECK(hold.update(1.0f, 0.6f, 0.01f));  // does not flicker
+    CHECK(!hold.update(0.0f, 0.0f, 0.01f)); // clutch in: it may roll
+    CHECK(hold.update(1.0f, 0.0f, 0.01f));
+    CHECK(!hold.update(1.0f, 1.2f, 0.01f)); // pushed
+    CHECK(!hold.update(1.0f, 0.9f, 0.01f));
+}
+
+TEST(a_stalled_car_does_not_glide_on) {
+    DeadHold hold;
+    float t = 0.0f;
+    for (; t < 3.0f && !hold.update(1.0f, 0.5f, 0.01f); t += 0.01f) {}
+    CHECK(t > 0.5f);
+    CHECK(t < 1.0f);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!hold.update(1.0f, nan, 0.01f));
+    CHECK(!hold.update(nan, 0.0f, 0.01f));
 }
 
 // Recorded in a drift in 4th: 6390 rpm, 25 below the wheels, and the game still slipped it.
@@ -206,14 +234,15 @@ TEST(met_speeds_keep_the_grip_until_the_game_holds_the_clutch) {
         return clutch.update({1.0f, engine, 5000.0f, 7100.0f, 0.007f, !slipping, slipping}, {});
     };
     for (int i = 0; i < 20; ++i) step(6500.0f, true);
-    for (int i = 0; i < 20; ++i) CHECK(step(5050.0f, true) > 2.0f);
+    // More than the engine makes, but not much: at 2.5 every upshift was a free boost.
+    for (int i = 0; i < 20; ++i) CHECK(step(5050.0f, true) > 1.2f && step(5050.0f, true) < 1.4f);
     CHECK(clutch.joined());
     CHECK(!clutch.locked()); // no rev matching yet
     CHECK_NEAR(step(5000.0f, false), 1.0f, 1e-6f);
     CHECK(clutch.locked());
     CHECK_NEAR(step(5500.0f, true), 1.0f, 1e-6f); // later on it is the game's business
     clutch.meet(); // another model hands over
-    CHECK(step(5050.0f, true) > 2.0f);
+    CHECK(step(5050.0f, true) > 1.2f);
     clutch.lock(); // matched for the player
     CHECK(clutch.locked());
 }
@@ -223,7 +252,7 @@ TEST(met_speeds_when_pulling_away_keep_the_games_strength) {
     clutch.meet();
     CHECK_NEAR(clutch.update({1.0f, 1000.0f, 990.0f, 7100.0f, 0.007f, false, true}, {}), 1.0f, 1e-6f);
     CHECK(clutch.locked());
-    CHECK(clutch.update({1.0f, 3000.0f, 2990.0f, 7100.0f, 0.007f, false, true}, {}) > 2.0f); // and on, once it rolls
+    CHECK(clutch.update({1.0f, 3000.0f, 2990.0f, 7100.0f, 0.007f, false, true}, {}) > 1.2f); // and on, once it rolls
     CHECK(!clutch.locked());
 }
 
@@ -231,4 +260,31 @@ TEST(an_engine_that_is_still_being_started_barely_turns) {
     CHECK(barely_turns(0.0f, 800.0f));
     CHECK(barely_turns(std::numeric_limits<float>::quiet_NaN(), 800.0f));
     CHECK(!barely_turns(780.0f, 800.0f));
+}
+
+// The '85 sedan in third at full gas: 268 Nm, wheels at 1700 rpm. The game's engine step feels an engagement of 1 at most.
+TEST(engine_feels_all_of_a_clutch_stronger_than_the_games) {
+    const auto caught_after = [](bool felt) {
+        SlipClutch clutch;
+        const float peak = 268.0f, inertia = 0.15f, dt = 1.0f / 140.0f, wheels = 1700.0f;
+        float engine = 3570.0f, t = 0.0f;
+        for (; t < 2.0f; t += dt) {
+            const float used = clutch.update({1.0f, engine, wheels, 4800.0f, dt}, {});
+            if (clutch.joined()) break;
+            float speed = engine / 9.5493f;
+            speed += (240.0f - std::min(used, 1.0f) * kFullClutch * peak) / inertia * dt;
+            if (felt) speed = held_back(speed, wheels / 9.5493f, used, peak, inertia, dt);
+            engine = std::min(speed * 9.5493f, 4720.0f);
+        }
+        return t;
+    };
+    CHECK(caught_after(false) > 1.9f); // as recorded
+    CHECK(caught_after(true) < 0.4f);
+}
+
+TEST(held_back_never_passes_the_wheels_and_leaves_a_normal_clutch_alone) {
+    CHECK_NEAR(held_back(300.0f, 200.0f, 1.0f, 268.0f, 0.15f, 0.007f), 300.0f, 1e-3f);
+    CHECK_NEAR(held_back(300.0f, 299.0f, 2.5f, 268.0f, 0.15f, 0.007f), 299.0f, 1e-3f);
+    CHECK_NEAR(held_back(150.0f, 200.0f, 2.5f, 268.0f, 0.15f, 0.007f), 150.0f, 1e-3f); // dragged up: not its business
+    CHECK_NEAR(held_back(300.0f, 200.0f, 2.5f, 268.0f, 0.0f, 0.007f), 300.0f, 1e-3f);
 }

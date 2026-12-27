@@ -4,6 +4,7 @@
 #include <ctime>
 #include <cstdio>
 #include <filesystem>
+#include <span>
 #include <string>
 
 // What differs between the Windows runners and PengVIn, a native Linux program. The implementation is in
@@ -35,8 +36,10 @@ std::filesystem::path data_directory();
 std::FILE* open_log(const std::filesystem::path& path); // for appending
 // Puts `fresh` in the place of `path` in one step. 0, or the system's error code.
 unsigned long replace_file(const std::filesystem::path& fresh, const std::filesystem::path& path);
-std::string font_path(const char* file); // empty if there is no such font
+// A font by the name of its file in Windows: a file there, one inside the library on Linux. Both empty if there is none.
+struct Font { std::string path; std::span<const unsigned char> data; };
+Font font(const char* file);
 std::string build_time();
-std::string program();
+std::string program(); // for the log, which players share: nothing that tells their name
 
 } // namespace platform

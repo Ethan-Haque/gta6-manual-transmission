@@ -1,0 +1,6 @@
+name reverse
+place straight
+step ready:  clutch in, brake 1, gear R            until gear = R             max 3
+step back:   brake 0, revs 40%, clutch out         until speed > 2            max 8
+step stop:   gas 0, clutch in, brake 0.6           until speed < 0.3          max 8
+step rest:   brake 1                                                           max 1

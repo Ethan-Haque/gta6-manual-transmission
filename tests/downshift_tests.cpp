@@ -187,3 +187,11 @@ TEST(upshifts_are_judged_once_when_the_clutch_is_halfway_in) {
     judge.arm();
     CHECK(!judge.update(1.0f, 0.15f, 3000.0f, 900.0f, 850.0f)); // pulling away in second
 }
+
+TEST(a_gear_counts_once_the_pedal_is_up_even_if_the_clutch_slips) {
+    CHECK(gear_taken(true, false, 0.7f, 3000.0f, 4800.0f));
+    CHECK(gear_taken(false, true, 1.0f, 2500.0f, 4800.0f)); // third at full gas, engine at 4700
+    CHECK(!gear_taken(false, true, 0.5f, 2500.0f, 4800.0f));
+    CHECK(!gear_taken(false, false, 1.0f, 2500.0f, 4800.0f)); // a launch or downshift still under way
+    CHECK(!gear_taken(true, true, 1.0f, 6400.0f, 4800.0f)); // a money shift
+}

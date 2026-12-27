@@ -1,5 +1,7 @@
 #pragma once
 
+#include "trans/tyres.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -44,6 +46,8 @@ struct SlipInput {
     float dt{};
     bool stuck{}; // the game says the two sides no longer slip; the speeds alone cannot tell under braking
     bool slipping{}; // the game says they still do, however close the speeds are
+    float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
+    float slide{};         // SlideAmount: in a drift the wheels are meant to spin
 };
 
 // A clutch that slips. The game's one overpowers the engine at around half engagement, so the revs
@@ -77,7 +81,10 @@ public:
         // hold spinning wheels in a high gear, and the game would cut the throttle to match them.
         if (locked_ && !held_ && in.wheel_rpm > kRolling * in.max_rpm) {
             weak_ = false;
-            return full_grip(travel);
+            // Only a little more than the engine makes: all of kMaxGrip here gave the car 6 m/s for nothing (recorded).
+            // Unless the engine gets away again: at full gas it can be stronger than that (recorded: 1.4 s of slipping).
+            const float away = std::clamp((gap / in.max_rpm - kAwayFrom) / (kAwayFull - kAwayFrom), 0.0f, 1.0f);
+            return std::min(full_grip(travel), kHoldGrip + (kMaxGrip - kHoldGrip) * away) * tyres(in);
         }
         if (locked_) {
             weak_ = !held_;
@@ -98,12 +105,14 @@ public:
             grip_ += std::clamp((wanted - closing_) / wanted, -2.0f, 3.0f) * parting * kGripRate * dt;
             // With the pedal up it always catches, whatever the engine does.
             if (pedal >= 0.99f) released_ += dt;
+            // Nor does it wait for the car to get as fast as the engine: the tyres give way (recorded: 1.4 s of slipping).
+            spin_ = kSpinUp * std::max(0.0f, released_ - kSpinFrom);
             grip_ = std::clamp(grip_, std::min(1.0f, kStartGrip + released_ / kCatchTime), kMaxGrip);
         }
         // Pulling away keeps the game's strength, or letting go would stall the engine or spin the wheels.
         // At speed the soft start of the pedal would only give the engine time to flare.
         const bool rolling = in.wheel_rpm > kRolling * in.max_rpm;
-        return std::min(rolling ? full_grip(travel) : std::min(allowed, 1.0f), grip_);
+        return rolling ? std::min(full_grip(travel), grip_) * tyres(in) : std::min({allowed, 1.0f, grip_});
     }
 
     // For shifts that are matched for the player: nothing is left to slip.
@@ -129,6 +138,18 @@ private:
     static constexpr float kRolling = 0.2f;     // of the maximum engine speed
     static constexpr float kSmoothing = 0.02f;  // seconds
 
+    static constexpr float kHoldGrip = 1.3f;    // about 1.1 times the engine's peak torque
+    static constexpr float kAwayFrom = 0.01f, kAwayFull = 0.05f; // of the maximum engine speed, above the wheels
+    static constexpr float kMaySpin = 0.15f;    // of the road's speed: about all that tyres can do
+    static constexpr float kSpinUp = 3.0f;      // of the road's speed more per second, while it does not catch
+    static constexpr float kSpinFrom = 0.1f;    // seconds with the pedal up
+    static constexpr float kDriftSpin = 1.5f;   // the same on top, in a slide
+
+    // The wheels turn faster than the road after an upshift: a clutch stronger than the tyres only spins them.
+    float tyres(const SlipInput& in) {
+        return in.road_rpm > 0.0f ? tyres_.update(in.wheel_rpm - in.road_rpm, (kMaySpin + kDriftSpin * in.slide + spin_) * in.road_rpm, in.dt) : 1.0f;
+    }
+
     static float full_grip(float travel) { return travel * (1.0f + (kMaxGrip - 1.0f) * travel); }
 
     bool locked_{};
@@ -140,14 +161,44 @@ private:
     float closing_{}; // rpm per second
     float last_gap_{};
     float released_{}; // seconds with the pedal up
+    float spin_{};     // what the wheels may do on top by now
+    TyreGrip tyres_;
 };
 
 // A stalled engine in gear drags on a moving car through its compression, but the wheels still turn it over.
-// At full engagement it would lock them. Once the car stands, the clutch holds it.
-constexpr float kDeadEngineGrip = 0.15f;
-inline float dead_engine_clutch(float engagement, bool moving) {
-    return moving ? std::min(engagement, kDeadEngineGrip) : engagement;
+// At full engagement it would lock them. A higher gear passes less of it to the wheels and the car would coast on for long, so
+// there it drags harder. `gearing`: how many times shorter first gear is than this one.
+constexpr float kDeadEngineGrip = 0.15f, kDeadEngineMost = 0.4f;
+inline float dead_engine_clutch(float engagement, float gearing = 1.0f) {
+    const float grip = gearing > 1.0f ? std::min(kDeadEngineGrip * gearing, kDeadEngineMost) : kDeadEngineGrip; // also NaN
+    return std::min(engagement, grip);
 }
+
+// Once the car has all but stopped, the compression holds it. The game's clutch cannot: against an engine at 0 rpm it keeps
+// slipping, and its torque changes sign from step to step, which pushed cars along on locked wheels (recorded: 0.6 m/s on
+// the flat). So the brake holds the car then, with the clutch open. Not sooner, or it cuts off the lurch of a stall.
+class DeadHold {
+public:
+    // Of a car whose engine is dead, in gear. Whether to hold it.
+    bool update(float engagement, float speed, float dt) {
+        speed = std::fabs(speed);
+        if (!(engagement >= kCoupled) || !(speed < kPushed)) { // also NaN
+            release();
+            return false;
+        }
+        slow_ += std::max(dt, 0.0f);
+        on_ = on_ || speed < kStopped || slow_ >= kGlides;
+        return on_;
+    }
+    void release() noexcept { *this = DeadHold{}; }
+
+private:
+    static constexpr float kCoupled = 0.5f;
+    static constexpr float kStopped = 0.15f, kPushed = 1.0f; // m/s
+    static constexpr float kGlides = 0.8f; // seconds: on a hill the drag alone may never stop it
+    bool on_{};
+    float slow_{};
+};
 
 // The starter is still turning it, or it is dead: it cannot hold spinning wheels, nor have its revs judged.
 inline bool barely_turns(float engine_rpm, float idle_rpm) { return !(engine_rpm >= 0.5f * idle_rpm); } // also NaN
@@ -165,6 +216,15 @@ inline float dragged_up(float before, float after, float wheels, float weight) {
 inline float limit_flare(float before, float after, float wheels, float rise) {
     if (!(rise > 0.0f) || !(after > wheels)) return after; // also NaN
     return std::min(after, std::max(before, wheels) + rise);
+}
+
+// The game's engine step knows no engagement above 1. Of a stronger clutch the engine would feel only that much while the
+// wheels get all of it: at full gas it then never comes down to them. This takes off the rest. In rad/s, Nm and kg m2.
+constexpr float kFullClutch = 0.85f; // the game's clutch at full engagement, of the peak torque
+inline float held_back(float speed, float wheels, float engagement, float peak_torque, float inertia, float dt) {
+    const float lost = (engagement - 1.0f) * kFullClutch * peak_torque / inertia * dt;
+    if (!(inertia > 0.0f) || !(lost > 0.0f) || !(speed > wheels)) return speed; // also NaN
+    return std::max(wheels, speed - lost);
 }
 
 } // namespace trans

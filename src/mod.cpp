@@ -1,23 +1,40 @@
 #include "mod.hpp"
 
 #include "core/log.hpp"
+#include "dev/session.hpp"
 #include "core/memory.hpp"
 #include "core/platform.hpp"
+#include "game/control_gate.hpp"
 #include "game/drivetrain.hpp"
 #include "game/entity.hpp"
 #include "game/game_state.hpp"
+#include "game/hook_switch.hpp"
+#include "game/hooks.hpp"
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
+#include "game/trigger_effects.hpp"
+#include "trans/at_wheel.hpp"
+#include "trans/car_catalog.hpp"
 #include "trans/car_feel.hpp"
+#include "trans/gear_set.hpp"
+#include "trans/limited.hpp"
+#include "trans/not_driven.hpp"
+#include "trans/left_steering.hpp"
 #include "trans/parking.hpp"
+#include "trans/redline.hpp"
+#include "trans/handbrake.hpp"
 #include "trans/starter.hpp"
+#include "trans/theft.hpp"
 #include "trans/clutch.hpp"
 #include "trans/downshift.hpp"
 #include "trans/drive_input.hpp"
+#include "trans/engine_brake.hpp"
 #include "trans/pedals.hpp"
 #include "trans/rumble.hpp"
+#include "trans/trigger_feel.hpp"
 #include "trans/slide.hpp"
+#include "input/dpad_hold.hpp"
 #include "input/input.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
@@ -26,6 +43,7 @@
 #include "trans/gearbox.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -34,6 +52,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <utility>
 
 namespace mod {
 namespace {
@@ -43,6 +62,7 @@ using natives::invoke;
 
 constexpr std::size_t kCandidatePreview = 200;
 constexpr float kScanRefreshSeconds = 0.25f;
+constexpr float kGameHolds = 0.2f;     // handbrake the game gives a car; standing on flat ground it is 0.03 at most
 constexpr float kRollingAgainst = 0.2f; // m/s
 constexpr float kAutomapSampleSeconds = 1.0f / 30.0f;
 constexpr float kAutomapResultSeconds = 0.5f;
@@ -62,13 +82,23 @@ re::Scanner g_scanner;
 re::Snapshot g_last_snapshot;
 std::vector<FreezeView> g_freezes;
 bool g_manual_enabled{};
+hooks::Switch g_driving_hooks, g_wheel_hook;
 bool g_phone{};             // the phone is out: the buttons are its own
+game_state::ControlGate g_gate; // whether the game has the controls: a mod shop, a scene, the shot of a crash
+bool g_resume{};            // the player has just got them back
 bool g_stopping{};          // the car was handed back for unloading: do nothing more
 Guid g_vehicle{};
 std::uintptr_t g_vehicle_object{};
 bool g_engine_held_off{};   // we turned the engine off with auto-start disabled
 bool g_power_cut{};         // the power multiplier is below 1 because of us
-bool g_engine_logged{};     // the clutch hook was reported for this car
+bool g_engine_seen{};       // the clutch hook has worked on this car
+bool g_no_reverse{};        // this one has no reverse gear, as bikes
+bool g_engine_dead{};       // it could not be started: the pedals are the game's until it runs
+float g_limited_time{};     // seconds this vehicle has driven without the clutch hook, negative once told
+int g_limited_gears{trans::kLimitedGears};
+bool g_handed{};            // the game drives it, though manual mode is on: see one_speed()
+int g_vehicle_class{-1};    // of this vehicle, negative when unknown
+float g_limited_speed{};    // m/s, top speed of this vehicle while it is limited
 bool g_handbrake_on{};      // we are holding the car with SET_VEHICLE_HANDBRAKE
 std::uintptr_t g_image_base{};
 int g_last_forward_gear{1};
@@ -79,6 +109,7 @@ std::string g_message;
 float g_message_age{99.0f};
 Match g_match{Match::None};
 float g_match_age{99.0f};
+input::DpadHold g_dpad;
 float g_money_shift_age{99.0f};
 std::vector<std::string> g_warnings;
 re::Automapper g_automap;
@@ -95,23 +126,46 @@ int g_pending{};            // gear waiting for matching revs, for recordings
 bool g_burnout_on{};        // SET_VEHICLE_BURNOUT is on because of us
 std::ofstream g_csv;
 float g_csv_time{};
-std::uint32_t g_position_offset{}; // in the vehicle object, 0 until found
-int g_position_tries{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
+trans::TriggerFeel g_trigger; // the gas trigger
+trans::Rumble g_motors; // what the mod asked for last, for the recorder
+dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
 trans::CarFeel g_feel; // of this car
+trans::CarFacts g_facts;
+trans::CarCharacter g_character;
+bool g_character_told{};    // in the log, for this car
+trans::GearSet g_gears;     // the real box in place of the game's, if any
+float g_redline{};          // of this car's own dial, as a share of its engine's range; 0 when it is not known
+int g_game_gears{};         // forward gears of the game's own box, 0 while unknown
 trans::Starter g_starter;
 trans::EngineWatch g_engine_watch;
-trans::ParkingBrake g_parking;
+trans::TheftWatch g_theft;
+trans::Handbrake g_brake;
+trans::HandbrakeMemory<Guid> g_brakes; // of the cars left; those that are on also have the game's handbrake
+bool g_seated{};            // the player has sat at this car's wheel
+bool g_found_stalled{};     // the player left it stalled, and it has not run since
+bool g_taken{};             // somebody else drove this car before the player
 trans::RestHold g_rest;
 bool g_rest_now{};
 trans::Settle g_settle;
+trans::DeadHold g_dead_hold;
 bool g_asleep{};            // we put the car's physics to sleep
-Guid g_left{};            // the car the player got out of
-bool g_left_braked{};
-float g_left_time{};      // seconds since
+// The car the player got out of, worked on while they are on foot.
+struct LeftCar {
+    Guid car{};
+    bool ours{};        // the mod can work it: see handbrake_works()
+    bool engine_dead{}; // it stalled
+    int gear{};
+    int forward_gear{1};
+    float time{};       // seconds since
+    bool ran{};         // the player had its engine running
+};
+LeftCar g_left;
+trans::ClimbingOut g_climbing_out;
+trans::LeftSteering g_left_steering;
 std::filesystem::path g_csv_path;
 
 // --- shared with the overlay thread ---
@@ -125,12 +179,14 @@ Config g_config_shared;
 
 std::filesystem::path config_path() { return mtlog::data_directory() / "mt.ini"; }
 
+void share_config() {
+    std::lock_guard lock(g_config_mutex);
+    g_config_shared = g_config;
+}
+
 void save_config() {
     g_save_in = -1.0f;
-    {
-        std::lock_guard lock(g_config_mutex);
-        g_config_shared = g_config;
-    }
+    share_config();
     // Written beside the old file and then swapped in: a crash halfway must not cost the player their settings.
     const auto path = config_path();
     auto fresh = path;
@@ -152,7 +208,7 @@ void load_config() {
     if (!in) {
         g_config = default_config();
         save_config();
-        mtlog::writef("Wrote default settings to %s.", config_path().string().c_str());
+        mtlog::write("Wrote default settings to mt.ini.");
     } else {
         std::stringstream text;
         text << in.rdbuf();
@@ -160,8 +216,7 @@ void load_config() {
         for (const auto& warning : g_warnings) mtlog::write(warning);
     }
     g_gearbox.set_config(g_config.gearbox);
-    std::lock_guard lock(g_config_mutex);
-    g_config_shared = g_config;
+    share_config();
 }
 
 void notify(std::string text) {
@@ -204,63 +259,211 @@ constexpr std::uint32_t kDrivetrainComponent = 16;
 bool g_drove{}; // the manual gearbox has worked this car
 
 void restore_power();
+void wake_vehicle();
 void release_handbrake();
 void stop_tests(const char* reason);
 
-void release_parked() {
-    if (g_left_braked && g_left.valid() && invoke<bool>(g_config.natives.entity_exists, g_left))
-        invoke<void>(g_config.natives.set_handbrake, g_left, false);
-    g_left_braked = false;
-    g_left = {};
-    g_parking = {};
+void set_game_handbrake(Guid vehicle, bool on) {
+    if (vehicle.valid() && invoke<bool>(g_config.natives.entity_exists, vehicle))
+        invoke<void>(g_config.natives.set_handbrake, vehicle, on);
 }
 
-// The player got out: see parking.hpp.
+// Gives all cars that were left back to the game.
+void release_parked() {
+    for (const auto& car : g_brakes.cars()) if (car.on) set_game_handbrake(car.id, false);
+    g_brakes.clear();
+    g_left = {};
+}
+
+// The game does not step this vehicle's clutch, see limited.hpp. A sleeping car is not stepped either, but it has been before.
+bool limited() { return physics_hook::installed() && !g_engine_seen; }
+
+// Limited, with a single gear, there is nothing to shift. The one known, a crane on tracks, also steers by driving them, in
+// neutral too. So the game keeps such a vehicle to itself.
+bool one_speed() { return limited() && g_limited_gears == 1; }
+
+// A plane, helicopter or boat: the mod does nothing in it.
+bool games_own() { return trans::left_to_game(g_vehicle_class); }
+
+// The handbrake is held in the car's physics: the game's native does not reach them while the mod works the pedals.
+bool handbrake_works() { return !limited() && !g_engine_dead && physics_hook::drive_input_installed(); }
+
+// The game's starter may turn the engine as well as ours.
+bool engine_starting() { return g_starter.cranking() || g_engine_watch.starting(); }
+
+// Nobody if the driver's seat is empty.
+Guid driver_of(Guid vehicle) { return invoke<Guid>(g_config.natives.ped_in_vehicle_seat, vehicle, std::int32_t{-1}); }
+
+void park_left(const char* why) {
+    set_game_handbrake(g_left.car, true);
+    g_brakes.remember(g_left.car, true, g_left.ours, g_left.engine_dead, g_left.ran);
+    mtlog::writef("Handbrake on: %s.", why);
+}
+
+// The player got out: pulls the handbrake of a standing car, and lets a moving one roll out.
 void leave_vehicle() {
-    release_parked();
     if (!g_manual_enabled || !g_drove || !g_vehicle.valid() || !invoke<bool>(g_config.natives.entity_exists, g_vehicle)) return;
     const auto& box = g_config.gearbox;
-    const bool stalls = !g_engine_held_off && trans::stalls_when_left(g_gearbox.gear(), box.stalling, box.auto_clutch);
+    const bool stalls = !g_engine_held_off && !limited() && trans::stalls_when_left(g_gearbox.gear(), box.stalling, box.auto_clutch);
     if (stalls) set_engine(g_vehicle, false, true, false);
-    mtlog::writef("Left the car in gear %d at %.1f m/s%s.", g_gearbox.gear(),
-        invoke<float>(g_config.natives.entity_speed, g_vehicle), stalls ? ": engine off" : "");
-    g_left = g_vehicle;
-    g_left_time = 0.0f;
-    g_parking.leave(g_gearbox.gear() != trans::kNeutral);
+    const float speed = invoke<float>(g_config.natives.entity_speed, g_vehicle);
+    mtlog::writef("Left the car in gear %d at %.1f m/s%s.", g_gearbox.gear(), speed, stalls ? ": engine off" : "");
+    g_left = {g_vehicle, handbrake_works(), stalls || g_engine_held_off || g_found_stalled,
+        g_no_reverse && g_gearbox.gear() == trans::kReverse ? trans::kNeutral : g_gearbox.gear(), g_last_forward_gear, 0.0f, g_theft.ran()};
+    if (!g_left.ours) return; // see watch_parked()
+    if (g_brake.leave(speed)) park_left("got out");
+    else g_brakes.remember(g_vehicle, false, true, g_left.engine_dead, g_left.ran);
 }
 
-void watch_parked(float dt, Guid ped, Guid current) {
-    if (!g_left.valid()) return;
+float heading(Guid car) {
+    const auto forward = invoke<natives::Vec3>(g_config.natives.forward_vector, car);
+    return std::atan2(forward.y, forward.x) * 57.29578f;
+}
+
+// The game goes on to steer a car while the player climbs out and after. It would curve, now and then back over them.
+void straighten_left(bool drives, bool engine_runs, bool pulled, float speed, float dt) {
+    static bool before = false;
+    const auto game = physics_hook::game_inputs();
+    const auto now = physics_hook::steering();
+    if (!drives) g_climbing_out.reset();
+    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
+    const bool left = !g_vehicle.valid() && g_left.car.valid() && g_manual_enabled;
+    const auto vehicle = climbing ? g_vehicle_object : left ? entity::resolve_vehicle(g_left.car) : 0;
+    const float steer = g_left_steering.update(now.steer + now.assist, vehicle != 0, dt);
+    physics_hook::set_steering(vehicle, steer);
+    if (climbing && !before)
+        mtlog::writef("Climbing out at %.1f m/s, steering %.2f%+.2f, heading %.0f: %s.", speed, now.steer, now.assist, heading(g_vehicle),
+            physics_hook::steering_installed() ? "straightening the wheels" : "the game steers, its code for it was not found");
+    before = climbing;
+}
+
+// A car that has to be stolen first is the game's until its engine runs.
+void watch_theft(Guid vehicle) {
     const auto& n = g_config.natives;
-    if (!invoke<bool>(n.entity_exists, g_left)) {
-        g_left_braked = false;
-        release_parked();
+    if (!natives::available(n.needs_keys) || !natives::available(n.engine_running)) return;
+    const bool before = g_theft.locked();
+    g_theft.update(invoke<bool>(n.needs_keys, vehicle), invoke<bool>(n.engine_running, vehicle));
+    if (g_theft.locked() && !before) {
+        g_starter.stop();
+        restore_power();
+        wake_vehicle();
+        mtlog::write("This car has to be stolen first: it is the game's until then.");
+    }
+    if (g_theft.released()) {
+        g_gearbox.reset(true);
+        g_engine_watch.enter(false, true);
+        mtlog::writef("The car is stolen: engine %s.", g_theft.ran() ? "running" : "off");
+    }
+}
+
+// Whether the player can steer once the engine runs. While the game still plays its part of getting in, it may drive but not steer.
+void log_steering(bool drives, float speed, float dt) {
+    static bool ran = false;
+    static int mode = -1;
+    static float left = 0.0f, since = 0.0f;
+    const auto& n = g_config.natives;
+    const bool runs = drives && natives::available(n.engine_running) && invoke<bool>(n.engine_running, g_vehicle);
+    if (runs && !ran) {
+        left = 10.0f;
+        since = 0.0f;
+        mode = -1;
+    }
+    ran = runs;
+    if (!runs || left <= 0.0f) return;
+    left -= dt;
+    since += dt;
+    const auto now = physics_hook::steering();
+    if (now.mode == mode) return;
+    mode = now.mode;
+    mtlog::writef("Steering %.1f s after the start: mode %d (%s), %.2f of stick %.2f, wheels at %.2f rad, %.1f m/s.", since, mode,
+        mode == 2 ? "the player's" : "not the player's", now.steer, physics_hook::game_inputs().stick, now.angle, speed);
+}
+
+// The player sits in a car: the one that was left is on its own from now on.
+void leave_alone(Guid current) {
+    if (!g_left.car.valid()) return;
+    // Out of the mod's neutral it would drive off by itself: the game's gearbox is in a forward gear.
+    if (!(current == g_left.car) && g_brakes.find(g_left.car) != std::optional(true) && invoke<bool>(g_config.natives.entity_exists, g_left.car) &&
+        invoke<float>(g_config.natives.entity_speed, g_left.car) < trans::kStandstillSpeed)
+        park_left("the player drives another car");
+    g_left = {};
+}
+
+void watch_parked(float dt, Guid ped) {
+    const auto& n = g_config.natives;
+    const auto cars = g_brakes.cars(); // a copy: some are forgotten on the way
+    for (const auto& car : cars) {
+        if (!invoke<bool>(n.entity_exists, car.id)) {
+            g_brakes.forget(car.id);
+            continue;
+        }
+        const auto who = driver_of(car.id);
+        if (!who.valid() || who == ped) continue;
+        mtlog::write("Somebody is in a car that was left: its handbrake is theirs.");
+        if (car.on) set_game_handbrake(car.id, false);
+        g_brakes.forget(car.id);
+        if (g_left.car == car.id) g_left = {};
+    }
+    if (!g_left.car.valid()) return;
+    if (!invoke<bool>(n.entity_exists, g_left.car)) {
+        g_left = {};
         return;
     }
-    // While the player climbs out the seat still names them (logged): only VEHICLE_PED_IS_IN tells when they are back.
-    const auto other = [&](std::int32_t seat) {
-        const auto who = invoke<Guid>(n.ped_in_vehicle_seat, g_left, seat);
-        return who.valid() && !(who == ped);
-    };
-    const bool occupied = current == g_left || other(-1);
-    const float speed = invoke<float>(n.entity_speed, g_left);
-    const bool brake = g_parking.update(speed, occupied);
-    if (!g_parking.watching()) {
-        mtlog::write("Somebody is in the car that was left: handbrake off.");
-        release_parked();
-        return;
-    }
-    if (brake && !g_left_braked) {
-        invoke<void>(n.set_handbrake, g_left, true);
-        g_left_braked = true;
-    }
-    const float before = g_left_time;
-    g_left_time += dt;
-    if (g_left_time < 15.0f && static_cast<int>(before) != static_cast<int>(g_left_time)) {
-        const auto object = entity::resolve_vehicle(g_left);
+    const float speed = invoke<float>(n.entity_speed, g_left.car);
+    const bool braked = g_brakes.find(g_left.car) == std::optional(true);
+    // One the mod cannot work would drive off by itself.
+    if (!g_left.ours && !braked && speed < trans::kStandstillSpeed) park_left("a car the mod does not work has stopped");
+    const float before = g_left.time;
+    g_left.time += dt;
+    if (g_config.developer_tools && g_left.time < 15.0f && static_cast<int>(before) != static_cast<int>(g_left.time)) {
+        const auto object = entity::resolve_vehicle(g_left.car);
         const auto p = physics_hook::peek(object ? entity::component(object, kDrivetrainComponent) : 0);
-        mtlog::writef("Left car after %.0f s: %.2f m/s, handbrake %d, game's gear %d, clutch %.2f, throttle %.2f.", g_left_time, speed,
-            g_left_braked, p.gear, p.clutch, p.throttle);
+        const auto engine = physics_hook::engine();
+        const auto steered = physics_hook::steering();
+        mtlog::writef("Left car after %.0f s: %.2f m/s, handbrake %d, stepped %d, input %.2f, game steers %.2f%+.2f in mode %d, wheels at %.2f rad, heading %.0f, game's gear %d, clutch %.2f, throttle %.2f.",
+            g_left.time, speed, braked, engine.live, engine.inputs[3], steered.steer, steered.assist, steered.mode, steered.angle, heading(g_left.car), p.gear, p.clutch, p.throttle);
+    }
+}
+
+// Nobody touches the pedals of the car that was left. Without the mod it would drive off in the game's forward gear.
+physics_hook::Control left_control(float dt) {
+    physics_hook::Control control;
+    const auto object = g_left.car.valid() && g_left.ours ? entity::resolve_vehicle(g_left.car) : 0;
+    if (!object) return control;
+    const auto& n = g_config.natives;
+    const float speed = invoke<float>(n.entity_speed, g_left.car);
+    const bool moving = speed > trans::kStandstillSpeed;
+    control.component = entity::component(object, kDrivetrainComponent);
+    control.vehicle = object;
+    // In gear a dead engine drags on it.
+    const bool open = !g_left.engine_dead || g_left.gear == trans::kNeutral;
+    const bool dead_hold = !open && g_dead_hold.update(1.0f, speed, dt);
+    control.engagement = open || dead_hold ? 0.0f : trans::dead_engine_clutch(1.0f);
+    control.direct_clutch = g_config.direct_clutch && (g_config.hold_gear || g_left.gear != trans::kReverse);
+    control.forward = invoke<natives::Vec3>(n.speed_vector, g_left.car, true).y;
+    control.rev_rise_time = g_config.rev_rise_time;
+    control.rev_fall_time = g_config.rev_fall_time;
+    control.pedals_known = true;
+    control.parked = g_brakes.find(g_left.car) == std::optional(true) || dead_hold;
+    control.free_roll = g_config.rollback && !dead_hold;
+    const float slope = invoke<natives::Vec3>(n.forward_vector, g_left.car).z;
+    control.hold = (g_rest.update(speed, slope, control.engagement) && control.free_roll) || (control.parked && open && !moving);
+    if (g_config.hold_gear) {
+        control.hold_reverse = g_left.gear == trans::kReverse;
+        if (!control.hold_reverse) control.hold_gear = g_left.forward_gear;
+    }
+    return control;
+}
+
+void tell_handbrake(trans::Handbrake::Change change) {
+    using Change = trans::Handbrake::Change;
+    switch (change) {
+    case Change::None: return;
+    case Change::Set: notify("Handbrake on"); mtlog::write("Handbrake on: tap."); return;
+    case Change::Released: notify("Handbrake off"); mtlog::write("Handbrake off: tap."); return;
+    case Change::PulledAway: notify("Handbrake off"); mtlog::write("Handbrake off: pulled away."); return;
+    case Change::FoundOn: mtlog::write("Handbrake on: found parked."); return;
+    case Change::FoundOff: mtlog::write("Handbrake off: found running or rolling."); return;
     }
 }
 
@@ -285,6 +488,21 @@ void release_vehicle() {
     g_engine_held_off = false;
 }
 
+// Somebody else has taken the wheel, the player is still in the car. It must not be stopped and parked once they get out.
+void hand_over() {
+    stop_tests("somebody else drives");
+    g_starter.stop();
+    restore_power();
+    wake_vehicle();
+    release_handbrake();
+    g_brake.release();
+    if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
+    g_engine_held_off = g_engine_dead = false;
+    g_drove = g_seated = false;
+    g_gearbox.reset(true);
+    mtlog::write("Somebody else has taken the wheel: the car is theirs.");
+}
+
 float tick_seconds() {
     const double now = platform::seconds();
     const float dt = g_last_tick != 0.0 ? static_cast<float>(now - g_last_tick) : 0.0f;
@@ -294,6 +512,7 @@ float tick_seconds() {
 
 DriveCut effective_drive_cut() {
     const auto& d = g_config.drivetrain;
+    if (limited() && pad_hook::installed()) return DriveCut::Input;
     switch (d.drive_cut) {
     case DriveCut::Auto:
         if (physics_hook::engine().live) return DriveCut::Physics;
@@ -355,7 +574,8 @@ void claim_wheel(bool driving) {
 constexpr std::uint16_t kGestureButton = 0x0200; // RB: the middle finger, or a weapon's trigger
 
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
-void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f) {
+// `drive` is how much of the gas a limited vehicle gets.
+void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f, float drive = 1.0f) {
     static bool no_gesture = false, starting = false;
     if (!out) {
         no_gesture = starting = false;
@@ -368,7 +588,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     context.gear = out->gear;
     // Only the Input method scales the throttle; others cut drive their own way.
     const auto cut = effective_drive_cut();
-    context.engagement = cut == DriveCut::Input ? out->engagement : 1.0f;
+    context.engagement = cut == DriveCut::Input ? out->engagement * drive : 1.0f;
     context.forward = invoke<natives::Vec3>(g_config.natives.speed_vector, g_vehicle, true).y;
     context.allow_burnout = g_config.burnout && cut == DriveCut::Physics && out->engagement > 0.5f;
     context.free_engine = cut == DriveCut::Physics && out->engagement < 0.05f;
@@ -391,7 +611,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     for (const auto& gear : b.gears) hide(gear);
     if (pedal) hide(b.clutch);
     // There is only something to start while the engine is dead. The press that starts it is not for the game either.
-    starting = pedal && (!out->engine_on || (starting && held(b.engine_start)));
+    starting = pedal && (!out->engine_on || g_engine_watch.stopped() || (starting && held(b.engine_start)));
     if (starting) hide(b.engine_start);
     // Working the clutch must not insult anyone. Pressed then, it stays blocked until it is let go.
     no_gesture = pedal && (clutch_pedal > 0.5f || (no_gesture && (pad_hook::latest().buttons & kGestureButton)));
@@ -401,8 +621,8 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     hidden.right_trigger = pedal && binds(b.clutch, keys::Kind::PadRightTrigger);
     pad_hook::set_routing(true, context, hidden);
     // Rolling the wrong way, the simulated brake slows the car smoothly; the handbrake only holds it.
-    const bool want = pad_hook::wants_handbrake() &&
-        !(cut == DriveCut::Physics && physics_hook::drive_input_installed() && speed > trans::kStandstillSpeed);
+    const bool want = g_brake.on() || (pad_hook::wants_handbrake() &&
+        !(cut == DriveCut::Physics && physics_hook::drive_input_installed() && speed > trans::kStandstillSpeed));
     if (want != g_handbrake_on) {
         invoke<void>(g_config.natives.set_handbrake, g_vehicle, want);
         g_handbrake_on = want;
@@ -473,15 +693,27 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     const auto& d = g_config.drivetrain;
     if (out.gear > 0) g_last_forward_gear = out.gear;
     // Neutral keeps a forward gear selected with the clutch open, as manual mods for RAGE do.
+    const auto engine = physics_hook::engine();
+    if (engine.live) g_no_reverse = engine.reverse_index < 0;
+    const int reverse = engine.live ? engine.reverse_index : g_no_reverse ? -1 : 0;
+    // The game looks its gear up in a table, which may be shorter than the box of ours.
     const int game_gear = out.gear == trans::kReverse ? d.reverse_gear_value
-        : out.gear == trans::kNeutral ? g_last_forward_gear : out.gear;
+        : trans::gear_index(trans::game_gear(out.gear == trans::kNeutral ? g_last_forward_gear : out.gear, g_game_gears), reverse);
     // Writing both current and next gear each frame stops the automatic box from shifting.
-    if (d.gear) drivetrain::write(g_vehicle_object, *d.gear, game_gear);
-    for (const auto& copy : d.gear_copies) drivetrain::write(g_vehicle_object, copy, game_gear);
-    if (d.next_gear) drivetrain::write(g_vehicle_object, *d.next_gear, game_gear);
+    if (!limited() && !(g_no_reverse && out.gear == trans::kReverse)) {
+        if (d.gear) drivetrain::write(g_vehicle_object, *d.gear, game_gear);
+        for (const auto& copy : d.gear_copies) drivetrain::write(g_vehicle_object, copy, game_gear);
+        if (d.next_gear) drivetrain::write(g_vehicle_object, *d.next_gear, game_gear);
+    }
     apply_drive_cut(out.engagement);
 
     switch (out.event) {
+    case trans::Event::Shifted:
+        if (out.gear != trans::kNeutral && g_config.per_car_engine) {
+            const auto& c = trans::character(g_character.kind);
+            g_rumble.gear_in(c.thunk, c.click);
+        }
+        break;
     case trans::Event::Stalled:
         g_rumble.stall();
         g_starter.stop();
@@ -493,6 +725,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     case trans::Event::Started:
         set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
+        g_engine_dead = false;
         if (physics_hook::engine().live) g_starter.begin();
         notify("Starting...");
         mtlog::writef("Starting the engine: gear %d, clutch %.2f.", out.gear, 1.0f - out.engagement);
@@ -502,6 +735,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
     case trans::Event::OnTheGas: notify("Clutch, or lift off the gas!"); break;
     case trans::Event::TooFastForGear: notify("Too fast for that gear"); break;
     case trans::Event::Ground: g_rumble.grind(true); notify("Missed it: revs did not match"); break;
+    case trans::Event::Rushed: g_rumble.rushed(); notify("Too quick: match the revs, or press the clutch again"); break;
     case trans::Event::StartRefused: notify("Clutch in or neutral to start"); break;
     default: break;
     }
@@ -523,8 +757,6 @@ bool open_csv(const std::string& name) {
     g_csv_path = mtlog::data_directory() / name;
     g_csv.open(g_csv_path, std::ios::trunc);
     g_csv_time = 0.0f;
-    g_position_offset = 0;
-    g_position_tries = 0;
     if (!g_csv) { notify("Could not write the test file"); return false; }
     g_csv << "t,phase,manual,mod_gear,engagement,pad,rt,lt,game_gear,next_gear,speed,"
              "rel_x,rel_y,rel_z,vel_x,vel_y,vel_z,fwd_x,fwd_y,fwd_z,in_air,throttle_field,"
@@ -537,14 +769,14 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake";
     g_csv << '\n';
     return true;
 }
 
 // One row per frame, read before the mod writes anything: a field we wrote last frame that
 // still holds our value was not overwritten by the game.
-void write_csv_row(float dt, float speed) {
+void write_csv_row(float dt, float speed, bool handbrake_held) {
     if (!g_csv.is_open() || !g_vehicle_object) return;
     g_csv_time += dt;
     const auto& n = g_config.natives;
@@ -583,19 +815,48 @@ void write_csv_row(float dt, float speed) {
     g_csv << ',' << e.simulated << ',' << e.died << ',' << pad_hook::player_throttle()
           << ',' << e.downshift << ',' << e.shift_miss << ',' << g_slide_now << ',' << e.slide_hold << ',' << e.slipping
           << ',' << e.money_shifts << ',' << g_pending << ',' << g_rest_now << ',' << e.sim_throttle;
-    if (!g_position_offset && g_position_tries < 30) {
-        ++g_position_tries;
-        g_position_offset = entity::find_position(g_vehicle_object, forward);
-        if (g_position_offset) mtlog::writef("Position of the car: e+0x%X.", g_position_offset);
-        else if (g_position_tries == 30) mtlog::write("Position of the car not found.");
-    }
-    natives::Vec3 position{-99.0f, -99.0f, -99.0f};
-    if (g_position_offset && !memory::read(g_vehicle_object + g_position_offset, position)) position = {-99.0f, -99.0f, -99.0f};
+    const auto position = invoke<natives::Vec3>(n.entity_coords, g_vehicle, true);
     const auto digits = g_csv.precision(9); // millimetres, kilometres from the origin
     vec(position);
     g_csv.precision(digits);
-    g_csv << ',' << g_asleep;
+    g_csv << ',' << g_asleep << ',' << g_brake.on() << ',' << handbrake_held;
+    const auto& c = g_driver.controls();
+    g_csv << ',' << (g_driver.driving() ? g_driver.step_name() : "drive") << ',' << c.steer << ',' << c.clutch;
+    const auto digits_of_clock = g_csv.precision(14); // milliseconds, to find a frame of a film
+    g_csv << ',' << std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    g_csv.precision(digits_of_clock);
+    const auto game_motors = pad_hook::game_rumble();
+    g_csv << ',' << game_motors.low << ',' << game_motors.high << ',' << g_motors.low << ',' << g_motors.high;
+    g_csv << ',' << e.engine_brake;
     g_csv << '\n';
+}
+
+// What the game tells about a vehicle the player got into, for limited() and the log.
+void look_at_vehicle() {
+    const auto& n = g_config.natives;
+    const auto number = [](std::uint32_t offset) {
+        return static_cast<int>(drivetrain::read(g_vehicle_object, {false, kDrivetrainComponent, offset, ValueType::I32}).value_or(-99.0));
+    };
+    const int count = number(0xE4);
+    const float estimate = natives::available(n.estimated_max_speed) ? invoke<float>(n.estimated_max_speed, g_vehicle) : -1.0f;
+    const int reverse = number(0xF4);
+    g_facts = {};
+    g_facts.vehicle_class = g_vehicle_class;
+    g_facts.model = natives::available(n.entity_model) ? invoke<std::uint64_t>(n.entity_model, g_vehicle) : 0;
+    g_limited_gears = trans::limited_gears(count, reverse);
+    g_limited_speed = trans::limited_top_speed(estimate, g_config.gearbox.top_speed);
+    mtlog::writef("Vehicle: class %d, top speed %.1f m/s, %d gears in all, reverse at %d.", g_vehicle_class, estimate, count, reverse);
+}
+
+// Told once per vehicle. Not at a standstill: a car that is asleep is not stepped either.
+void notice_limited(float dt, float speed, int gear) {
+    if (!limited()) g_limited_time = 0.0f;
+    else if (g_limited_time >= 0.0f && speed > 2.0f && (g_limited_time += dt) >= 1.0f) {
+        g_limited_time = -1.0f;
+        notify(g_handed ? "One gear: the game drives this vehicle" : "Limited manual: no engine data for this vehicle");
+        mtlog::writef("The game does not step this vehicle's clutch: limited to %d gears and %.1f m/s (gear %d, %.1f m/s).",
+            g_limited_gears, g_limited_speed, gear, speed);
+    }
 }
 
 void set_burnout(bool on) {
@@ -610,11 +871,16 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     if (g_rumble_time >= 0.0f) { // the test
         g_rumble_time += dt;
         if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
-        pad_hook::set_rumble(0.8f, 0.8f);
+        g_motors = {0.8f, 0.8f};
+        pad_hook::set_rumble(g_motors.low, g_motors.high);
+        trigger_effects::set({6, 30});
         return;
     }
     if (!out) {
         g_rumble.reset();
+        g_trigger.reset();
+        trigger_effects::release();
+        g_motors = {};
         pad_hook::set_rumble(0.0f, 0.0f);
         return;
     }
@@ -627,8 +893,15 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.idle_rpm = engine.idle_rpm;
     in.max_rpm = engine.max_rpm;
     in.in_gear = out->gear != trans::kNeutral && !g_config.gearbox.auto_clutch;
-    const auto motors = g_rumble.update(in, g_config.rumble, dt);
-    pad_hook::set_rumble(motors.low, motors.high);
+    in.slipping = engine.slipping;
+    pad_hook::watch_game_rumble();
+    const auto game = pad_hook::game_rumble();
+    in.game_rumbling = std::max(game.low, game.high) > 0.01f;
+    g_motors = g_rumble.update(in, g_config.rumble, dt);
+    pad_hook::set_rumble(g_motors.low, g_motors.high);
+    const auto effect = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects);
+    if (g_config.trigger_effects > 0.0f && !g_config.keyboard_active) trigger_effects::set(effect);
+    else trigger_effects::release();
 }
 
 // Ends a test or recording and undoes everything it applied. `reason` is null when it finished.
@@ -649,7 +922,7 @@ void stop_tests(const char* reason) {
     const char* what = was_probe ? "Engine test" : "Recording";
     notify(std::string(what) + (reason ? " stopped: " : " finished") + (reason ? reason : ""));
     mtlog::writef("%s %s%s. Data: %s", what, reason ? "stopped: " : "finished", reason ? reason : "",
-        g_csv_path.string().c_str());
+        g_csv_path.filename().string().c_str());
 }
 
 void run_probe(float dt, float speed) {
@@ -699,10 +972,46 @@ std::string engine_status(const physics_hook::Engine& engine) {
     return text;
 }
 
+void see_engine(const physics_hook::Engine& engine) {
+    if (g_engine_seen || !engine.live) return;
+    g_engine_seen = true;
+    mtlog::writef("Clutch hook is live on this car: %s.", engine_status(engine).c_str());
+}
+
+// What this car is like, once the game has told enough about it.
+void know_car(const physics_hook::Engine& engine) {
+    if (!engine.live || engine.game_gears <= 0) return;
+    g_game_gears = engine.game_gears;
+    g_facts.max_rpm = engine.max_rpm;
+    g_facts.peak_torque = g_peak_torque.update(engine.peak_torque);
+    g_facts.gears = engine.game_gears;
+    g_facts.no_reverse = engine.reverse_index < 0;
+    if (!g_character_told) g_character = trans::character_of(g_facts); // not again: its numbers change a little while it drives
+    g_feel = g_config.per_car_engine ? trans::car_feel(g_character.kind, g_facts.peak_torque, g_facts.max_rpm) : trans::CarFeel{};
+    g_redline = trans::redline_share(g_character.redline, engine.max_rpm);
+    g_gears = g_config.real_gears && g_config.hold_gear
+        ? trans::fit_gears(g_character.kind, g_character.gears, engine.game_first, engine.game_top, g_redline) : trans::GearSet{};
+    if (g_gears.count > 0) g_last_forward_gear = std::min(g_last_forward_gear, g_gears.count);
+    if (g_character_told) return;
+    g_character_told = true;
+    mtlog::writef("Model %016llX is a %s%s: engine x%.2f, revs x%.2f up and x%.2f down, lever %.2f s.", static_cast<unsigned long long>(g_facts.model),
+        trans::character(g_character.kind).name, g_character.known ? "" : " by its numbers", g_feel.inertia, g_feel.rev_time, g_feel.fall_time, g_feel.lever);
+    std::string gears;
+    char text[16];
+    for (int i = 1; i <= g_gears.count; ++i) {
+        std::snprintf(text, sizeof(text), " %.2f", g_gears.ratio[i]);
+        gears += text;
+    }
+    mtlog::writef("Its box: %d gears, %.2f to %.2f, in the game;%s.", engine.game_gears, engine.game_first, engine.game_top,
+        g_gears.count > 0 ? gears.c_str() : " kept");
+    if (g_redline > 0.0f) mtlog::writef("Its redline: %.0f of %.0f rpm.", g_character.redline, engine.max_rpm);
+}
+
 std::string test_status() {
     char text[96]{};
     if (g_probe_running)
         std::snprintf(text, sizeof(text), "Engine test: %s. Hands off.", re::probe_phase_name(g_probe.phase()));
+    else if (g_driver.busy()) return g_driver.status_line();
     else if (g_csv.is_open())
         std::snprintf(text, sizeof(text), "Recording: %.0f s left. Drive and shift.", g_record_left);
     return text;
@@ -719,8 +1028,7 @@ void refresh_scan(float dt) {
 void config_changed() {
     g_gearbox.set_config(g_config.gearbox);
     g_save_in = 1.0f;
-    std::lock_guard lock(g_config_mutex);
-    g_config_shared = g_config;
+    share_config();
 }
 
 void set_manual(bool on) {
@@ -731,7 +1039,9 @@ void set_manual(bool on) {
     g_config.enabled = on;
     if (!on) {
         restore_power();
+        g_brake.release();
         route_input(nullptr, 0.0f);
+        release_parked();
         if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
         g_engine_held_off = false;
     } else {
@@ -761,11 +1071,11 @@ void run_dev_action(const menu::DevAction& action) {
     }
 }
 
-// Holding View in a car gives the game its own buttons, and starts the menu's combos. On foot and with the phone out
+// Holding View in a car gives the game its own buttons, and starts the menu's combos. On foot, in a plane and with the phone out
 // it is the game's, so those combos do not work there.
 void update_layer(menu::Input& input, bool in_world) {
     const auto& b = g_config.bindings;
-    const bool active = in_world && g_vehicle.valid() && !g_phone && !g_menu.listening();
+    const bool active = in_world && g_vehicle.valid() && !games_own() && !g_phone && !g_menu.listening();
     const auto layer = keys::pad_buttons(b.game_buttons);
     std::uint16_t chords{};
     const auto add = [&](std::uint16_t& combo, const std::vector<keys::Binding>& list, bool used) {
@@ -794,6 +1104,20 @@ void update_menu(const menu::Input& input, float dt, bool allowed) {
         config_changed();
     }
     if (g_save_in >= 0.0f && ((g_save_in -= dt) <= 0.0f || (was_open && !g_menu.is_open()))) save_config();
+}
+
+// With manual mode off the game gets its own code back, except for what the menu needs. The wheel hook also serves the
+// menu: to bind the wheel, and to know the button presses that a runner makes of it.
+void switch_hooks(float dt) {
+    if (!hooks::switchable()) return;
+    const auto driving = g_driving_hooks.update(g_manual_enabled, dt);
+    const auto wheel = g_wheel_hook.update(g_manual_enabled || g_menu.is_open(), dt);
+    if (!driving && !wheel) return;
+    bool ok = !driving || physics_hook::set_driving(*driving);
+    ok = (!wheel || wheel::set_enabled(*wheel)) && ok;
+    ok = hooks::apply() && ok;
+    if (driving) mtlog::writef("Driving hooks %s%s.", *driving ? "in" : "out", ok ? "" : ": failed");
+    if (!ok && driving && *driving) physics_hook::drop_driving();
 }
 
 // Told once, the first time the player sits in a car.
@@ -835,18 +1159,90 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
     return tip;
 }
 
-// In the pause menu, a loading screen, a fade or after dying nothing of the mod shows.
+// The game shows these for as long as the button is held: left the car, up the people around, down the couple, right
+// the view. The phone has its buttons there the whole time it is out, and the D-pad only moves around in it.
+CornerMenu corner_menu() {
+    using Dpad = input::DpadHold;
+    if (g_phone) return CornerMenu::Phone;
+    const auto open = g_dpad.open();
+    return open & Dpad::kUp ? CornerMenu::People : open & Dpad::kDown ? CornerMenu::Couple : open & Dpad::kRight ? CornerMenu::View
+        : open & Dpad::kLeft ? CornerMenu::Car : CornerMenu::None;
+}
+
+// Asked of the game, as it may also switch them off by itself.
+void read_indicators(HudState& hud) {
+    const auto native = g_config.natives.indicator_on;
+    if (!hud.visible || !natives::available(native)) return;
+    hud.indicator_left = invoke<bool>(native, g_vehicle, true);
+    hud.indicator_right = invoke<bool>(native, g_vehicle, false);
+    static bool left = false, right = false;
+    if (left == hud.indicator_left && right == hud.indicator_right) return;
+    left = hud.indicator_left;
+    right = hud.indicator_right;
+    mtlog::writef("Indicators: left %s, right %s.", left ? "on" : "off", right ? "on" : "off");
+}
+
+// What the test driver works with. Its presses go through the controller hook and reach the gearbox like the player's.
+void run_driver(float dt, float speed, bool in_world, bool paused = false) {
+    dev::Scene scene;
+    scene.ped = invoke<Guid>(g_config.natives.player_ped, std::int32_t{0});
+    scene.vehicle = g_vehicle;
+    scene.object = g_vehicle_object;
+    const auto engine = physics_hook::engine();
+    scene.driving = g_manual_enabled && g_vehicle_object && g_drove && !limited() && !g_handed && !g_automap.active() && !g_probe_running;
+    scene.in_world = in_world;
+    scene.paused = paused;
+    scene.menu_open = g_menu.is_open();
+    scene.phone = g_phone;
+    scene.engine_runs = !g_gearbox.stalled() && engine.live && engine.rpm > 0.7f * engine.idle_rpm;
+    if (g_vehicle_object) scene.forward = invoke<natives::Vec3>(g_config.natives.forward_vector, g_vehicle);
+    auto& car = scene.car;
+    const float level = std::hypot(scene.forward.x, scene.forward.y);
+    if (level > 0.01f) {
+        car.ahead_x = scene.forward.x / level;
+        car.ahead_y = scene.forward.y / level;
+    }
+    car.speed = speed;
+    car.rpm = engine.rpm;
+    car.wheel_rpm = engine.wheel_rpm;
+    car.max_rpm = engine.max_rpm;
+    car.engagement = g_last_engagement;
+    car.gear = g_gearbox.gear();
+    car.going_in = g_pending;
+    car.stalled = g_gearbox.stalled();
+    g_driver.tick(dt, scene, g_config);
+}
+
+// Every test starts alike: in neutral, engine on, handbrake off.
+void prepare_drive() {
+    stop_tests("test driver");
+    wake_vehicle();
+    g_starter.stop();
+    g_brake.release();
+    g_gearbox.reset(true);
+    set_engine(g_vehicle, true, true, false);
+    g_engine_held_off = false;
+}
+
+bool record_drive(const std::string& name) {
+    if (!open_csv(name)) return false;
+    g_record_left = 600.0f; // the driver ends it
+    return true;
+}
+
+// In the pause menu, a loading screen, a fade, after dying or while the game has the controls nothing of the mod shows.
 void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
     g_hud.visible = false;
+    g_hud.corner = CornerMenu::None;
     g_hud.menu = {};
     g_hud.status_card = false;
     g_hud.hint.clear();
     g_hud.lesson = {};
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::string hint, menu::Lesson::Tip lesson) {
-    const auto engine = physics_hook::engine();
+// What the developer pages and the status card show. Not for every tick: it is only gathered while one of them is open.
+DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is_driver) {
     DebugState debug;
     debug.natives_ready = natives::ready();
     debug.handler_count = natives::handler_count();
@@ -869,7 +1265,6 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
         }
     }
     debug.scan_active = g_scanner.active();
-    debug.scan_type = g_scanner.type();
     debug.scan_count = g_scanner.count();
     for (const auto& region : g_last_snapshot) debug.snapshot_bytes += region.bytes.size();
     const auto& candidates = g_scanner.candidates();
@@ -882,31 +1277,46 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, std::
     debug.config_warnings = g_warnings;
     debug.automap_active = g_automap.active();
     debug.automap = g_automap_result;
-    debug.test_status = test_status();
-    debug.build_time = platform::build_time();
+    static const std::string build_time = platform::build_time();
+    debug.build_time = build_time;
+    return debug;
+}
+
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool handbrake_held, std::string hint, menu::Lesson::Tip lesson) {
+    const auto engine = physics_hook::engine();
+    auto status = test_status();
+    DebugState debug;
+    if (g_menu.is_open() || g_automap.active() || !status.empty()) debug = gather_debug(engine, speed, is_driver);
+    debug.test_status = std::move(status);
 
     HudState hud;
     hud.menu = g_menu.view(g_config, debug);
     hud.status_card = debug.automap_active || !debug.test_status.empty();
     hud.hint = std::move(hint);
     hud.lesson = std::move(lesson);
-    hud.manual_enabled = g_manual_enabled;
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
-    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled;
+    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
     hud.speed = speed;
+    hud.vehicle = g_vehicle.high ^ g_vehicle.low;
+    hud.vehicle_class = g_vehicle_class;
+    hud.corner = corner_menu();
+    read_indicators(hud);
+    hud.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
     hud.message = g_message;
     hud.message_age = g_message_age;
     hud.match = g_match;
     hud.match_age = g_match_age;
-    hud.drive_cut = debug.drive_cut;
     if (out) {
-        hud.gear = out->gear;
+        hud.gear = out->lever ? out->pending : out->gear; // not through N on the way
         hud.rpm = out->rpm;
         hud.engagement = out->engagement;
         hud.stalled = !out->engine_on;
         hud.shift_light = out->shift_light;
-        if (engine.live) hud.engine_rpm = engine.rpm;
+        if (handbrake_works() && g_brake.state() != trans::Handbrake::State::Unknown)
+            hud.handbrake = g_brake.on() || handbrake_held ? HandbrakeLamp::On : HandbrakeLamp::Off;
         if (engine.live) hud.max_rpm = engine.max_rpm;
+        hud.no_reverse = g_no_reverse;
+        if (engine.live) hud.forward_gears = engine.game_gears;
         if (engine.live && engine.max_rpm > 0.0f && out->gear != trans::kNeutral && out->engagement < 0.95f && speed > 2.0f &&
             !g_config.gearbox.auto_clutch)
             hud.match_rpm = engine.wheel_rpm / engine.max_rpm;
@@ -946,42 +1356,93 @@ void update_activity(Guid ped) {
     mtlog::writef("Activity: phone active %d, task %d, state %d.", now.active, now.task, now.phone);
 }
 
+// Reads who has the controls, and steps back when it is the game. True while it is.
+bool watch_control(float dt, bool handbrake) {
+    const auto& n = g_config.natives;
+    const Guid ped = invoke<Guid>(n.player_ped, std::int32_t{0});
+    if (!ped.valid() || !invoke<bool>(n.entity_exists, ped)) return g_gate.taken(); // the player is not in the world yet
+    game_state::Signals now;
+    if (natives::available(n.interior)) now.interior = invoke<std::int32_t>(n.interior, ped) > 0;
+    // With manual mode off the hook that sees these is not in, and the last ones may be old.
+    const auto inputs = physics_hook::game_inputs();
+    now.car_held = g_manual_enabled && g_vehicle_object && inputs.throttle == 0.0f && inputs.brake == 0.0f && inputs.handbrake > kGameHolds;
+    now.handbrake = handbrake;
+    if (natives::available(n.gameplay_cam)) now.gameplay_cam = invoke<bool>(n.gameplay_cam);
+    if (natives::available(n.cinematic_cam)) now.cinematic_cam = invoke<bool>(n.cinematic_cam);
+    if (natives::available(n.frame_time)) now.frame_time = invoke<float>(n.frame_time);
+    const bool before = g_gate.taken();
+    const bool taken = g_gate.update(now, dt);
+    if (taken && !before) {
+        stop_tests("the game has the controls");
+        g_starter.stop();
+        restore_power();
+        wake_vehicle();
+    }
+    if (before && !taken) g_resume = true;
+
+    struct State {
+        bool interior{}, held{}, gameplay{}, cinematic{}, slow{}, taken{};
+        bool operator==(const State&) const = default;
+    };
+    static std::optional<State> last;
+    const State state{now.interior, now.car_held, now.gameplay_cam, now.cinematic_cam, g_gate.slow(), taken};
+    if (last && *last == state) return taken;
+    last = state;
+    const float script = natives::available(n.script_time_scale) ? invoke<float>(n.script_time_scale) : -1.0f;
+    mtlog::writef("Control: interior %d, car held %d (handbrake %.2f), gameplay cam %d, cinematic cam %d, time %s (slowest x%.2f, script x%.2f) -> %s.", state.interior, state.held, inputs.handbrake,
+        state.gameplay, state.cinematic, state.slow ? "slow" : "normal", g_gate.slowest(), script, taken ? "the game's" : "the player's");
+    return taken;
+}
+
 void tick() {
     game_state::ticked();
     const float dt = tick_seconds();
     g_message_age += dt;
     g_match_age += dt;
+    g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
 
     // Presses made in the pause menu are read here too, so that none of them counts as new afterwards.
     auto frame = g_poller.poll(g_config, dt, g_menu.captured(), g_menu.listening());
+    if (g_driver.driving()) {
+        frame.keyboard = g_driver.keyboard();
+        frame.key_throttle = frame.keyboard && frame.driver.throttle > 0.0f;
+    }
     if (frame.keyboard != g_config.keyboard_active) {
         use_device(g_config, frame.keyboard);
         g_gearbox.set_config(g_config.gearbox);
         mtlog::writef("Driving with the %s.", frame.keyboard ? "keyboard" : "controller");
-        std::lock_guard lock(g_config_mutex);
-        g_config_shared = g_config;
+        share_config();
     }
     const float raw_throttle = frame.driver.throttle;
     const bool playstation = g_config.button_names == ButtonNames::PlayStation ||
         (g_config.button_names == ButtonNames::Auto && input::playstation_pad());
     if (playstation != keys::playstation_names()) mtlog::writef("Button names: %s.", playstation ? "PlayStation" : "Xbox");
     keys::use_playstation_names(playstation);
-    const bool paused = game_state::paused();
+    // A pause shows by the car's physics standing still, as it does while the test driver holds the car to move it.
+    const bool paused = game_state::paused() && !g_driver.travelling();
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
+    // The world goes on, but the car, the buttons and the screen are the game's.
+    const bool taken = !paused && watch_control(dt, frame.handbrake);
+    const bool in_play = in_world && !taken;
     const bool rebinding = g_menu.listening();
-    update_layer(frame.menu, in_world);
-    update_menu(frame.menu, dt, in_world && !g_without_menu);
+    update_layer(frame.menu, in_play);
+    update_menu(frame.menu, dt, in_play && !g_without_menu);
     if (rebinding || g_menu.listening()) { // these presses are for the menu, whatever they are bound to
         const float throttle = frame.driver.throttle;
         frame.driver = {};
         frame.driver.throttle = throttle;
         frame.toggle_mod = false;
+        frame.handbrake = false;
     }
     if (paused) {
+        g_driver.stop("the game is paused");
+        // Beside a sleeping electric car nothing is simulated, which looks like a pause: moving the car or making another ends it. Nothing is driven meanwhile.
+        if (g_config.developer_tools) run_driver(dt, 0.0f, false, !invoke<bool>(g_config.natives.screen_faded_out) &&
+            !invoke<bool>(g_config.natives.player_dead, std::int32_t{0}));
         g_rumble_time = -1.0f;
         update_rumble(nullptr, dt);
         g_message_age -= dt;
@@ -991,11 +1452,12 @@ void tick() {
         publish_hidden();
         return;
     }
-    if (frame.toggle_mod) {
+    if (frame.toggle_mod && !taken) {
         set_manual(!g_manual_enabled);
         config_changed();
         notify(g_manual_enabled ? "Manual transmission ON" : "Manual transmission OFF");
     }
+    switch_hooks(dt);
 
     if (!pad_hook::installed())
         pad_hook::install(g_image_base, g_config.game.gameinput_getter_rva, g_config.game.gameinput_global_rva);
@@ -1012,48 +1474,90 @@ void tick() {
     // The poller has seen these presses, so the B that puts the phone away does not shift afterwards.
     if (g_phone) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
     if (g_phone) frame.driver.select = trans::kNoGear;
-    // GET_PED_IN_VEHICLE_SEAT is only "likely" identified for this build, and GTA 6 may number
-    // the driver's seat differently, so accept seat -1 or 0. (Only whole GUIDs are compared:
-    // the low half is shared by every entity.) In Scarlett 1.0.2.1 under VODKA it returns
-    // nothing for any seat, so when both are empty the native is unusable: assume the driver.
+    if (g_phone) frame.handbrake = false;
+    // (Only whole GUIDs are compared: the low half is shared by every entity.)
+    static bool was_driver = false;
     bool is_driver = false;
-    Guid seat_driver{}, seat_zero{};
+    Guid driver{}, last_driver{}; // the last one is who left the seat last: nobody in a car that spawned with its driver
+    int own_seat = -1;
     if (vehicle.valid()) {
-        seat_driver = invoke<Guid>(n.ped_in_vehicle_seat, vehicle, std::int32_t{-1});
-        seat_zero = invoke<Guid>(n.ped_in_vehicle_seat, vehicle, std::int32_t{0});
-        auto same = [&](const Guid& g) { return g.valid() && g == ped; };
-        is_driver = same(seat_driver) || same(seat_zero) || (!seat_driver.valid() && !seat_zero.valid());
+        driver = driver_of(vehicle);
+        last_driver = invoke<Guid>(n.last_ped_in_vehicle_seat, vehicle, std::int32_t{-1});
+        if (natives::available(n.seat_ped_is_using)) own_seat = invoke<std::int32_t>(n.seat_ped_is_using, ped);
+        is_driver = trans::at_wheel(driver, ped, Guid{}, own_seat);
     }
 
-    if (!(vehicle == g_vehicle)) {
+    const bool entered = !(vehicle == g_vehicle);
+    if (entered) {
         if (vehicle.valid()) {
-            mtlog::writef("Entered vehicle %016llX:%016llX. Player %016llX:%016llX, seat -1 %016llX:%016llX, "
-                          "seat 0 %016llX:%016llX -> driver: %s",
-                vehicle.high, vehicle.low, ped.high, ped.low, seat_driver.high, seat_driver.low,
-                seat_zero.high, seat_zero.low, is_driver ? "yes" : "no");
+            mtlog::writef("Entered vehicle %016llX:%016llX. Player %016llX:%016llX in seat %d, at the wheel %016llX:%016llX, before %016llX:%016llX -> driver: %s",
+                vehicle.high, vehicle.low, ped.high, ped.low, own_seat, driver.high, driver.low, last_driver.high, last_driver.low,
+                is_driver ? "yes" : "no");
         }
         release_vehicle();
         g_vehicle = vehicle;
         g_drove = false;
+        g_seated = g_taken = g_found_stalled = false;
+        g_brake.enter(std::nullopt);
+        if (vehicle.valid()) leave_alone(vehicle);
         g_scanner.clear();
         g_last_snapshot.clear();
         g_freezes.clear();
         g_gearbox.reset(true);
         g_engine_watch = {};
+        g_theft = {};
         g_last_forward_gear = 1;
-        g_engine_logged = false;
+        g_engine_seen = false;
+        g_engine_dead = false;
+        g_no_reverse = false;
+        // Known before anything below touches the vehicle.
+        g_vehicle_class = vehicle.valid() && natives::available(n.vehicle_class) ? invoke<std::int32_t>(n.vehicle_class, vehicle) : -1;
+        if (games_own()) mtlog::write("A plane, helicopter or boat: it is the game's.");
+        g_limited_time = 0.0f;
+        physics_hook::set_control({}); // or the last car's engine would pass for this one's
         g_peak_torque.reset();
+        g_feel = {};
+        g_character = {};
+        g_character_told = false;
+        g_gears = {};
+        g_redline = 0.0f;
+        g_game_gears = 0;
         if (g_automap.active()) {
             g_automap.stop();
             g_automap_result = {};
             notify("Auto-map stopped: vehicle changed");
         }
     }
-    watch_parked(dt, ped, vehicle);
+    if (!entered && vehicle.valid() && is_driver != was_driver)
+        mtlog::writef("Driver: %s. At the wheel %016llX:%016llX, player in seat %d.", is_driver ? "yes" : "no", driver.high, driver.low, own_seat);
+    was_driver = is_driver;
+    if (g_seated && driver.valid() && !(driver == ped)) hand_over();
+    if (is_driver && last_driver.valid() && !(last_driver == ped) && !g_taken) {
+        g_taken = true;
+        mtlog::write("Somebody else drove this car before.");
+    }
+    watch_parked(dt, ped);
+    if (is_driver && !g_seated && !games_own()) {
+        g_seated = true;
+        g_found_stalled = g_brakes.left_stalled(vehicle);
+        g_engine_watch.enter(!g_found_stalled);
+        g_theft.enter(g_brakes.has_run(vehicle));
+        const auto left = g_brakes.take(vehicle);
+        g_brake.enter(left);
+        g_handbrake_on = left == std::optional(true); // the game still has it on, until route_input() knows better
+        if (!g_handbrake_on) set_game_handbrake(vehicle, false);
+        if (left) mtlog::writef("The handbrake is %s, as it was left.", *left ? "on" : "off");
+    }
+    if (is_driver && !games_own()) watch_theft(vehicle);
+    const bool resolved = g_vehicle_object != 0 && !entered;
     g_vehicle_object = vehicle.valid() ? entity::resolve_vehicle(vehicle) : 0;
+    if (g_vehicle_object && !resolved) look_at_vehicle();
+    physics_hook::watch_inputs(g_vehicle_object);
 
     const float speed = g_vehicle_object ? invoke<float>(n.entity_speed, vehicle) : 0.0f;
-    write_csv_row(dt, speed);
+    if (g_config.developer_tools) run_driver(dt, speed, in_play);
+    else g_driver.stop("developer tools off");
+    write_csv_row(dt, speed, frame.handbrake);
     if (g_csv.is_open() && !g_probe_running) {
         g_record_left -= dt;
         if (g_record_left <= 0.0f) stop_tests(nullptr);
@@ -1067,21 +1571,37 @@ void tick() {
     // Until the gear field is mapped the game's automatic box is in charge, so the gearbox
     // (and its stalling) stays off; the gauge says so.
     // While auto-mapping the game's automatic box must shift on its own, so the gearbox is off.
-    if (is_driver && g_vehicle_object && g_manual_enabled && d.gear && !g_automap.active() && !g_probe_running) {
+    const bool manual = is_driver && g_vehicle_object && g_manual_enabled && d.gear && !g_automap.active() && !g_probe_running && !taken &&
+        !g_theft.locked() && !games_own();
+    const float game_dt = dt * g_gate.time_scale(); // what the car goes through takes as long as the world does
+    if (manual && one_speed()) see_engine(physics_hook::engine()); // an ordinary car with one gear is the mod's from here on
+    g_handed = manual && one_speed();
+    if (g_handed) notice_limited(dt, speed, 1);
+    // Without the gearbox the car is the game's. After a scene it is still parked.
+    if (is_driver && g_vehicle_object && (!manual || g_handed) && !taken && !g_theft.locked()) g_brake.release();
+    if (manual && std::exchange(g_resume, false) && (g_gate.after_scene() || speed < trans::kStandstillSpeed))
+        g_gearbox.reset(!g_gearbox.stalled()); // in gear it would stall at once
+    if (manual && !g_handed) {
         trans::VehicleSnapshot state;
         state.speed = speed;
         state.forward = invoke<natives::Vec3>(n.speed_vector, vehicle, true).y;
         const auto engine = physics_hook::engine();
-        g_feel = g_config.per_car_engine && engine.live
-            ? trans::car_feel(g_peak_torque.update(engine.peak_torque), engine.max_rpm) : trans::CarFeel{};
+        know_car(engine);
+        state.lever_time = g_feel.lever;
+        state.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
         if (engine.live && engine.max_rpm > 0.0f) {
             state.game_rpm = engine.rpm / engine.max_rpm;
-            if (!d.top_gear && engine.top_gear > 0) state.game_top_gear = engine.top_gear;
+            if (g_gears.count > 0) state.game_top_gear = g_gears.count;
+            else if (!d.top_gear && engine.game_gears > 0) state.game_top_gear = engine.game_gears;
             state.wheel_rpm = engine.wheel_rpm / engine.max_rpm;
-            switch (g_starter.update(engine.rpm, engine.idle_rpm, dt)) {
+            switch (g_starter.update(engine.rpm, engine.idle_rpm, game_dt)) {
             case trans::Starter::Result::Again:
                 set_engine(g_vehicle, true, false, false);
                 mtlog::writef("The engine does not run after %.1f s: asked again.", g_starter.time());
+                break;
+            case trans::Starter::Result::Instantly:
+                set_engine(g_vehicle, true, true, false);
+                mtlog::write("The engine still does not run: asked without the starter.");
                 break;
             case trans::Starter::Result::Running:
                 notify("Engine started");
@@ -1089,11 +1609,16 @@ void tick() {
                 break;
             case trans::Starter::Result::GaveUp:
                 g_engine_watch.give_up();
-                mtlog::write("The engine did not start.");
+                g_engine_dead = true;
+                // Without stalling the gearbox would start it again at once, for ever.
+                if (g_config.gearbox.stalling && !g_config.gearbox.auto_clutch) g_gearbox.set_running(false);
+                notify("This engine does not start");
+                mtlog::write("The engine did not start: the pedals are the game's until it runs.");
                 break;
             default: break;
             }
-            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), dt);
+            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), game_dt, driver == ped);
+            if (g_engine_watch.running()) g_engine_dead = g_found_stalled = false;
             if (g_engine_watch.off() || (g_engine_watch.stopped() && frame.driver.engine_start)) {
                 g_gearbox.set_running(false);
                 notify("ENGINE OFF  -  clutch in + start");
@@ -1101,41 +1626,62 @@ void tick() {
             } else if (g_gearbox.stalled() && !g_engine_held_off && g_engine_watch.running()) {
                 g_gearbox.set_running(true);
                 mtlog::write("The game has started the engine.");
+            } else if (const auto& box = g_config.gearbox; g_engine_watch.wants_start() && (box.auto_clutch || !box.stalling ||
+                g_gearbox.gear() == trans::kNeutral || frame.driver.clutch_pedal >= box.clutch_shift_threshold)) {
+                // In gear with the clutch out it would jump and stall.
+                set_engine(g_vehicle, true, false, false);
+                g_starter.begin();
+                notify("Starting...");
+                mtlog::writef("Starting the parked car's engine: gear %d, clutch %.2f.", g_gearbox.gear(), frame.driver.clutch_pedal);
             }
             // While the starter turns it there is nothing to stall yet.
-            state.engine_simulated = engine.simulated || engine.own_stall || g_starter.cranking();
-            state.engine_died = engine.died && !g_starter.cranking();
+            state.engine_simulated = engine.simulated || engine.own_stall || engine_starting();
+            state.engine_died = engine.died && !engine_starting();
             for (int i = 1; i <= trans::kMaxGears; ++i) state.gear_rpm[i] = engine.gear_rpm[i] / engine.max_rpm;
             state.free_revs = g_config.direct_clutch && g_config.slip_clutch && pad_hook::latest().present;
-            if (!g_engine_logged) {
-                g_engine_logged = true;
-                mtlog::writef("Clutch hook is live on this car: %s.", engine_status(engine).c_str());
-            }
+            see_engine(engine);
+        } else if (limited()) {
+            state.no_engine = true;
+            if (!d.top_gear) state.game_top_gear = g_limited_gears;
+            // The gauge shows how much of the gear is used.
+            const int gear = g_gearbox.gear();
+            if (gear != trans::kNeutral)
+                state.wheel_rpm = speed * static_cast<float>(g_limited_gears) /
+                    (g_limited_speed * static_cast<float>(gear == trans::kReverse ? 1 : gear));
         } else if (d.rpm) {
             if (const auto rpm = drivetrain::read(g_vehicle_object, *d.rpm))
                 state.game_rpm = static_cast<float>(*rpm) * d.rpm_scale;
         }
-        if (d.top_gear) {
+        if (d.top_gear && g_gears.count == 0) {
             if (const auto top = drivetrain::read(g_vehicle_object, *d.top_gear)) state.game_top_gear = static_cast<int>(*top);
         }
-        out = g_gearbox.update(dt, frame.driver, state);
+        out = g_gearbox.update(game_dt, frame.driver, state);
         g_drove = true;
         // The real engine speed holds with the clutch open too: no need to estimate it.
         if (engine.live && out->engine_on) {
             out->rpm = std::clamp(state.game_rpm, 0.0f, 1.0f);
-            out->shift_light = out->gear > 0 && out->rpm >= g_config.gearbox.shift_light_rpm;
+            out->shift_light = out->gear > 0 && out->rpm >= state.redline;
         }
         g_last_engagement = out->engagement;
         g_pending = out->pending;
         judge_shift(engine);
         notice_money_shift(engine);
         apply_gearbox_output(*out);
+        notice_limited(dt, speed, out->gear);
+        if (handbrake_works()) {
+            if (engine.live) tell_handbrake(g_brake.find(engine.rpm, engine.idle_rpm, g_taken));
+            tell_handbrake(g_brake.update({frame.handbrake, out->gear != trans::kNeutral, out->engine_on && !engine_starting(), speed,
+                out->engagement, g_config.clutch_bite, raw_throttle, pad_hook::player_brake()}, game_dt));
+        } else if (g_engine_dead) {
+            g_brake.release();
+        }
     }
     const auto along = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true) : natives::Vec3{};
     const float forward = along.y;
     g_slide_now = g_slide.update(along.x, along.y, out && out->gear > 0, dt);
     // Only while the manual gearbox is working this car; otherwise the game's clutch is its own.
     physics_hook::Control control;
+    bool dead_hold = false; // stalled in gear, the car stands: the brake does what the engine's compression would
     if (out) {
         control.component = entity::component(g_vehicle_object, kDrivetrainComponent);
         control.vehicle = g_vehicle_object;
@@ -1145,15 +1691,22 @@ void tick() {
         control.direct_clutch = g_config.direct_clutch && (g_config.hold_gear || out->gear != trans::kReverse);
         control.slip_clutch = control.direct_clutch && g_config.slip_clutch && !out->auto_shift;
         if (!out->engine_on && control.direct_clutch) {
-            control.engagement = trans::dead_engine_clutch(out->engagement, speed > trans::kStandstillSpeed);
+            // While the starter turns it the car is let go.
+            if (handbrake_works() && !engine_starting()) dead_hold = g_dead_hold.update(out->engagement, speed, game_dt);
+            else g_dead_hold.release();
+            const auto engine = physics_hook::engine();
+            const float here = out->gear > 0 && out->gear <= trans::kMaxGears ? engine.gear_rpm[out->gear] : 0.0f;
+            control.engagement = dead_hold ? 0.0f
+                : trans::dead_engine_clutch(out->engagement, here > 0.0f ? engine.gear_rpm[1] / here : 1.0f);
             control.slip_clutch = false; // exactly this grip
-        } else if (g_starter.cranking() && control.direct_clutch) {
+        } else if (engine_starting() && control.direct_clutch) {
             // Let out early it would hold the engine against the starter; at speed it drags as a stalled one does.
-            control.engagement = speed > trans::kStandstillSpeed ? trans::dead_engine_clutch(out->engagement, true) : 0.0f;
+            control.engagement = speed > trans::kStandstillSpeed ? trans::dead_engine_clutch(out->engagement) : 0.0f;
             control.slip_clutch = false;
         }
+        if (out->engine_on) g_dead_hold.release();
         control.clutch_bite = g_config.clutch_bite;
-        control.clutch_sync_time = g_config.clutch_sync_time;
+        control.clutch_sync_time = g_config.clutch_sync_time * g_feel.grab;
         const bool pedal = !g_config.gearbox.auto_clutch;
         control.stalling = pedal && g_config.gearbox.stalling;
         control.launch_assist = !pedal || g_config.launch_assist;
@@ -1162,15 +1715,23 @@ void tick() {
         control.stall_lurch = g_config.stall_lurch;
         control.rolling_against = out->gear == trans::kReverse ? forward > kRollingAgainst : forward < -kRollingAgainst;
         control.coast_sound = g_config.coast_sound;
-        control.flywheel = g_config.flywheel;
-        control.downshift_time = g_config.downshift_time;
+        if (g_character.kind != trans::Kind::Electric && !limited())
+            control.engine_brake = std::clamp(g_config.engine_braking, 0.0f, 2.0f) * trans::kEngineBrakeShare * g_facts.peak_torque;
+        control.flywheel = g_config.flywheel * g_feel.kick;
+        control.downshift_time = g_config.downshift_time * g_feel.drag;
         control.slide = g_slide_now;
         control.drift_momentum = g_config.drift_momentum;
         control.forward = forward;
         control.rev_rise_time = g_config.rev_rise_time * g_feel.rev_time;
         control.rev_fall_time = g_config.rev_fall_time * g_feel.fall_time;
-        control.free_roll = rolls_freely(*out, speed);
+        // Stalled, it rolls out against the engine: the game's parking brake would cut the lurch off.
+        const bool rolls_out = g_config.rollback && !out->engine_on && control.direct_clutch && !dead_hold;
+        control.free_roll = rolls_freely(*out, speed) || rolls_out;
         g_rest_now = g_rest.update(speed, invoke<natives::Vec3>(n.forward_vector, vehicle).z, control.engagement) && control.free_roll;
+        control.parked = g_brake.holds() || dead_hold;
+        control.pulled = frame.handbrake;
+        // On any slope then.
+        if (g_brake.on() && !dead_hold && control.engagement < 0.05f && speed < trans::kStandstillSpeed) g_rest_now = true;
         control.hold = g_rest_now;
         control.brake = pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
@@ -1182,15 +1743,27 @@ void tick() {
         if (g_config.hold_gear) {
             control.hold_reverse = out->gear == trans::kReverse;
             if (!control.hold_reverse) control.hold_gear = g_last_forward_gear;
+            control.gears = g_gears;
+        }
+        // The engine would push a vehicle without reverse forwards. With the clutch open only the game moves it back.
+        if (g_no_reverse && out->gear == trans::kReverse) control.engagement = 0.0f;
+        if (limited() || g_engine_dead) control.vehicle = 0; // the game's own inputs, with its speed limit and parking brake
+        if (limited()) {
+            control.free_roll = control.hold = g_rest_now = false;
+            control.hold_reverse = false;
+            control.hold_gear = 0;
+            control.gears = {};
         }
     }
+    if (g_handed) control.component = entity::component(g_vehicle_object, kDrivetrainComponent); // only to see whether it is stepped
     if (!out) {
-        g_rest.release();
+        if (!vehicle.valid() && g_left.car.valid() && g_manual_enabled) control = left_control(game_dt);
+        else g_rest.release();
         g_rest_now = false;
     }
     // Asleep the starter turns slowly or not at all.
-    const bool may_sleep = g_rest_now && !g_starter.cranking() && !g_engine_watch.waiting();
-    if (g_settle.update(may_sleep, speed, dt) && natives::available(n.set_dynamic)) {
+    const bool may_sleep = (g_rest_now || dead_hold) && !engine_starting() && !g_engine_watch.waiting() && !g_engine_watch.turning();
+    if (g_settle.update(may_sleep, speed, game_dt) && natives::available(n.set_dynamic)) {
         invoke<void>(n.set_dynamic, vehicle, false);
         if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);
         g_asleep = true;
@@ -1198,10 +1771,17 @@ void tick() {
         wake_vehicle();
     }
     physics_hook::set_control(control);
-    update_rumble(out && in_world ? &*out : nullptr, dt);
+    straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
+    log_steering(is_driver && g_vehicle_object != 0, speed, dt);
+    update_rumble(out && in_play ? &*out : nullptr, dt);
     pad_hook::set_keyboard(frame.keyboard);
-    pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle);
-    if (!g_probe_running) route_input(out ? &*out : nullptr, speed, frame.driver.clutch_pedal); // the test works the handbrake itself
+    pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle && !games_own());
+    float drive = 1.0f;
+    if (out && limited())
+        drive = trans::cap_drive(out->gear == trans::kReverse ? -forward : forward,
+            trans::gear_cap(g_limited_speed, out->gear, g_limited_gears));
+    if (!g_probe_running) // the test works the handbrake itself
+        route_input(out && !g_engine_dead ? &*out : nullptr, speed, frame.driver.clutch_pedal, drive);
     claim_wheel(out.has_value());
     if (g_vehicle_object) {
         for (const auto& f : g_freezes) drivetrain::write(g_vehicle_object, f.spec, f.value);
@@ -1221,15 +1801,30 @@ void tick() {
             g_automap_result = g_automap.result();
         }
     }
-    if (in_world) {
+    if (in_play) {
         const auto* gearbox = out ? &*out : nullptr;
         auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
         std::string hint;
-        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object);
-        publish(gearbox, speed, is_driver, std::move(hint), std::move(lesson));
+        if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
+        publish(gearbox, speed, is_driver, frame.handbrake, std::move(hint), std::move(lesson));
     } else {
         publish_hidden();
     }
+}
+
+// The tick keeps faulting: everything that would go on without it goes back to the game. No natives, they may be the cause.
+void give_up() {
+    g_stopping = true;
+    physics_hook::set_control({});
+    pad_hook::set_routing(false, {}, {});
+    pad_hook::set_override(false, 0.0f);
+    pad_hook::release_virtual();
+    pad_hook::set_captured(0);
+    pad_hook::set_layer({});
+    wheel::claim(0);
+    publish_hidden();
+    trigger_effects::release();
+    pad_hook::set_rumble(0.0f, 0.0f); // last: it calls into the game
 }
 
 } // namespace
@@ -1247,25 +1842,35 @@ const char* field_name(Field field) {
 }
 
 void begin() {
-    mtlog::writef("---- GTA 6 Manual Transmission starting (built %s) ----", platform::build_time().c_str());
+    mtlog::start();
+    mtlog::writef("---- GTA 6 Manual Transmission " MT_VERSION " starting (built %s) ----", platform::build_time().c_str());
     mtlog::writef("Runner: %s", platform::program().c_str());
     load_config();
     g_manual_enabled = g_config.enabled;
+    g_driver.set_host({prepare_drive, record_drive, [] { stop_tests(nullptr); }, [] {
+        g_gearbox.reset(!g_gearbox.stalled());
+        g_brake.enter(true);
+    }});
 }
 
 bool install(const memory::Image& image) {
     mtlog::writef("Game image at 0x%llX.", static_cast<unsigned long long>(image.base));
     g_image_base = image.base;
     if (!entity::initialize(image, g_config.game)) mtlog::write("Vehicle resolver unavailable; the mod will stay idle.");
-    if (!natives::initialize(image, &tick)) return false;
+    if (!natives::initialize(image, &tick, &give_up)) return false;
     if (!physics_hook::install(image)) mtlog::write("Neutral and clutch will cut the throttle instead of freeing the engine.");
     if (!wheel::install()) mtlog::write("The mouse wheel cannot shift.");
+    g_driving_hooks = g_wheel_hook = hooks::Switch(g_manual_enabled);
+    physics_hook::set_driving(g_manual_enabled);
+    wheel::set_enabled(g_manual_enabled);
+    if (!hooks::apply()) return false; // the tick runs from here on
     mtlog::write("Ready. The menu opens in the game.");
     return true;
 }
 
 void hand_back() {
     queue([] {
+        g_driver.stop("mod unloaded");
         stop_tests("mod unloaded");
         g_rumble_time = -1.0f;
         update_rumble(nullptr, 0.0f);
@@ -1450,7 +2055,10 @@ void engine_test_start() {
 }
 
 void test_stop() {
-    queue([] { stop_tests("stopped by you"); });
+    queue([] {
+        g_driver.stop("stopped by you");
+        stop_tests("stopped by you");
+    });
 }
 
 void reload_config() {

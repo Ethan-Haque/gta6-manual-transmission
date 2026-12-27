@@ -38,7 +38,6 @@ struct DebugState {
     std::string field_specs[kFieldCount];
     std::string drive_cut;   // method in use
     bool scan_active{};
-    ValueType scan_type{ValueType::F32};
     std::size_t scan_count{};
     std::size_t snapshot_bytes{};
     std::vector<CandidateView> candidates; // first 200

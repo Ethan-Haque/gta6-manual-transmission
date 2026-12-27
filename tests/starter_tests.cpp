@@ -18,13 +18,16 @@ TEST(starter_cranks_until_the_engine_idles) {
 TEST(starter_asks_again_and_gives_up_in_the_end) {
     Starter s;
     s.begin();
-    int again = 0, gave_up = 0;
+    int again = 0, instantly = 0, gave_up = 0;
     for (int i = 0; i < 100; ++i) {
         const auto result = s.update(0.0f, 650.0f, 0.1f);
         again += result == Starter::Result::Again;
+        instantly += result == Starter::Result::Instantly;
+        CHECK(gave_up == 0 || result == Starter::Result::None);
         gave_up += result == Starter::Result::GaveUp;
     }
     CHECK_EQ(again, 3);
+    CHECK_EQ(instantly, 1);
     CHECK_EQ(gave_up, 1);
     CHECK(!s.cranking());
     s.begin(); // and starts afresh
@@ -70,4 +73,76 @@ TEST(without_stalling_an_engine_that_is_off_starts_by_itself) {
     trans::Gearbox box(config);
     box.set_running(false);
     CHECK(box.update(0.016f, {}, {}).event == trans::Event::Started);
+}
+
+TEST(the_game_has_time_to_start_the_engine_while_the_player_gets_in) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 31; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.off() && watch.waiting() && watch.starting());
+    watch.update(400.0f, 800.0f, true, false, 0.1f); // it turns: nothing to stall yet
+    CHECK(watch.starting());
+    watch.update(800.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.running() && !watch.starting());
+    watch.update(400.0f, 800.0f, true, false, 0.1f); // from now on it can stall
+    CHECK(!watch.starting());
+    for (int i = 0; i < 12; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off()); // and is soon known to be off
+}
+
+TEST(an_engine_the_game_leaves_off_is_off_in_the_end) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 37; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off() && !watch.starting());
+    watch.update(300.0f, 800.0f, false, false, 0.1f); // started late after all: the car must stay awake for it
+    CHECK(watch.turning() && !watch.starting());
+    watch.enter(false); // left stalled by the player: nobody starts it
+    for (int i = 0; i < 12; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off());
+}
+
+TEST(a_parked_car_starts_once_the_player_sits) {
+    trans::EngineWatch watch;
+    watch.enter(true);
+    for (int i = 0; i < 80; ++i) { // a long climb in
+        watch.update(0.0f, 800.0f, true, false, 0.1f, false);
+        CHECK(!watch.wants_start() && !watch.off() && watch.starting());
+    }
+    for (int i = 0; i < 4; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.wants_start()); // the game may do it
+    for (int i = 0; i < 2; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.wants_start() && !watch.off());
+    watch.update(0.0f, 800.0f, true, true, 0.1f); // the starter turns
+    CHECK(!watch.wants_start());
+    watch.give_up();
+    for (int i = 0; i < 20; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(!watch.wants_start());
+}
+
+TEST(a_car_left_stalled_or_running_is_not_started) {
+    trans::EngineWatch watch;
+    watch.enter(false);
+    for (int i = 0; i < 20; ++i) {
+        watch.update(0.0f, 800.0f, true, false, 0.1f);
+        CHECK(!watch.wants_start());
+    }
+    CHECK(watch.off());
+    watch.enter(true);
+    watch.update(800.0f, 800.0f, true, false, 0.1f);
+    for (int i = 0; i < 20; ++i) { // the game switches it off while the player climbs out
+        watch.update(0.0f, 800.0f, true, false, 0.1f, false);
+        CHECK(!watch.wants_start() && !watch.off());
+    }
+}
+
+TEST(after_a_hotwiring_only_the_game_starts_the_engine) {
+    trans::EngineWatch watch;
+    watch.enter(false, true);
+    for (int i = 0; i < 34; ++i) {
+        watch.update(0.0f, 800.0f, true, false, 0.1f);
+        CHECK(!watch.wants_start() && !watch.off() && watch.starting());
+    }
+    for (int i = 0; i < 3; ++i) watch.update(0.0f, 800.0f, true, false, 0.1f);
+    CHECK(watch.off() && !watch.wants_start()); // then the player may
 }

@@ -3,6 +3,8 @@
 #include "core/ini.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <sstream>
 
@@ -15,9 +17,9 @@ std::string hex(std::uint64_t value) {
 }
 
 std::string number(float value) {
-    char text[32];
-    std::snprintf(text, sizeof(text), "%g", value);
-    return text;
+    char text[32]; // not printf: its decimal point is the host program's
+    const auto end = std::to_chars(text, text + sizeof(text), value, std::chars_format::general, 6).ptr;
+    return {text, end};
 }
 
 void read_bindings(const ini::Document& doc, const char* key, std::vector<keys::Binding>& out,
@@ -105,6 +107,24 @@ const char* button_names_name(ButtonNames names) {
     return names == ButtonNames::Xbox ? "xbox" : names == ButtonNames::PlayStation ? "playstation" : "auto";
 }
 
+const char* gauge_look_name(GaugeLook look) {
+    switch (look) {
+    case GaugeLook::Modern: return "modern";
+    case GaugeLook::Sport: return "sport";
+    case GaugeLook::Muscle: return "muscle";
+    case GaugeLook::Classic: return "classic";
+    case GaugeLook::Eighties: return "80s";
+    case GaugeLook::Nineties: return "90s";
+    case GaugeLook::Offroad: return "offroad";
+    case GaugeLook::Truck: return "truck";
+    case GaugeLook::Bike: return "bike";
+    case GaugeLook::Race: return "race";
+    case GaugeLook::Minimal: return "minimal";
+    case GaugeLook::Auto: break;
+    }
+    return "auto";
+}
+
 std::vector<FieldSpec> parse_field_list(std::string_view text, std::vector<std::string>* warnings) {
     std::vector<FieldSpec> specs;
     while (!text.empty()) {
@@ -130,8 +150,8 @@ std::string format_field_list(const std::vector<FieldSpec>& specs) {
 namespace {
 Feel active_feel(const Config& c) {
     const auto& g = c.gearbox;
-    return {g.auto_clutch, g.stalling, g.clutchless_shifts, c.launch_assist, c.clutch_button_time, c.clutch_sync_time,
-        c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
+    return {g.auto_clutch, g.stalling, g.clutchless_shifts, c.launch_assist,
+        g.lever_grind, c.clutch_button_time, c.clutch_sync_time, c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
 }
 } // namespace
 
@@ -146,6 +166,7 @@ void set_feel(Config& c, bool keyboard, const Feel& f) {
     c.gearbox.stalling = f.stalling;
     c.gearbox.clutchless_shifts = f.clutchless_shifts;
     c.launch_assist = f.launch_assist;
+    c.gearbox.lever_grind = f.lever_grind;
     c.clutch_button_time = f.clutch_button_time;
     c.clutch_sync_time = f.clutch_sync_time;
     c.stall_lurch = f.stall_lurch;
@@ -153,6 +174,47 @@ void set_feel(Config& c, bool keyboard, const Feel& f) {
     c.flywheel = f.flywheel;
     c.downshift_time = f.downshift_time;
 }
+
+bool FeelPreset::matches(const Feel& f) const {
+    const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
+    return same(f.clutch_sync_time, clutch_sync_time) && same(f.stall_lurch, stall_lurch) && same(f.engine_inertia, engine_inertia) &&
+        same(f.flywheel, flywheel) && same(f.downshift_time, downshift_time) && f.launch_assist == launch_assist &&
+        f.clutchless_shifts == clutchless_shifts && f.lever_grind == lever_grind;
+}
+
+void FeelPreset::apply(Feel& f) const {
+    f.clutch_sync_time = clutch_sync_time;
+    f.stall_lurch = stall_lurch;
+    f.engine_inertia = engine_inertia;
+    f.flywheel = flywheel;
+    f.downshift_time = downshift_time;
+    f.launch_assist = launch_assist;
+    f.clutchless_shifts = clutchless_shifts;
+    f.lever_grind = lever_grind;
+}
+
+const std::array<FeelPreset, 2>& feel_presets() {
+    static const Config d;
+    static const std::array<FeelPreset, 2> list{{
+        {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist, d.gearbox.clutchless_shifts, d.gearbox.lever_grind},
+        {"Hardcore", 0.1f, d.stall_lurch, d.engine_inertia, 3.5f, 0.55f, false, true, true}}};
+    return list;
+}
+
+namespace {
+// What the presets were when the car's engine still differed between them. Whoever had one of them gets the new one.
+// `lever_known`: the file says what a rushed shift does. One from before that has a preset if everything else fits.
+void renew_preset(Feel& f, bool lever_known) {
+    const FeelPreset kOld[]{{"Easy", 0.2f, 1.5f, 0.4f, 1.0f, 0.15f, true, false, f.lever_grind}, {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true, f.lever_grind}};
+    for (std::size_t i = 0; i < 2; ++i) {
+        Feel guess = f;
+        guess.lever_grind = feel_presets()[i].lever_grind;
+        if (!kOld[i].matches(f) && (lever_known || !feel_presets()[i].matches(guess))) continue;
+        feel_presets()[i].apply(f);
+        return;
+    }
+}
+} // namespace
 
 void use_device(Config& c, bool keyboard) {
     if (keyboard == c.keyboard_active) return;
@@ -163,6 +225,7 @@ void use_device(Config& c, bool keyboard) {
 }
 
 void use_native_keyboard(bool on) { g_native_keyboard = on; }
+bool on_pengvin() noexcept { return g_native_keyboard; }
 
 Config default_config() {
     Config config;
@@ -177,6 +240,7 @@ Config default_config() {
     b.neutral = keys::parse_list("Z");
     b.clutch = keys::parse_list("LSHIFT, PAD_LB");
     b.engine_start = keys::parse_list("X, PAD_RIGHT");
+    b.handbrake = keys::parse_list("SPACE, PAD_A");
     b.throttle = keys::parse_list("W, PAD_RT");
     b.open_menu = keys::parse_list("F4");
     b.open_menu_pad = keys::parse_list("PAD_BACK, PAD_Y");
@@ -204,6 +268,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
+    c.trigger_effects = doc.get_float("general", "trigger_effects", c.trigger_effects);
     c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
@@ -223,6 +288,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         c.bindings.clutch = now.clutch;
         c.bindings.engine_start = now.engine_start;
     }
+    read_bindings(doc, "handbrake", c.bindings.handbrake, warnings);
     read_bindings(doc, "throttle", c.bindings.throttle, warnings);
     read_bindings(doc, "toggle_mod", c.bindings.toggle_mod, warnings);
     read_bindings(doc, "toggle_panel", c.bindings.toggle_panel, warnings);
@@ -252,6 +318,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.auto_clutch = doc.get_bool("gearbox", "auto_clutch", g.auto_clutch);
     g.stalling = doc.get_bool("gearbox", "stalling", g.stalling);
     g.clutchless_shifts = doc.get_bool("gearbox", "clutchless_shifts", g.clutchless_shifts);
+    g.lever_grind = doc.get_bool("gearbox", "lever_grind", g.lever_grind);
     g.clutch_shift_threshold = doc.get_float("gearbox", "clutch_shift_threshold", g.clutch_shift_threshold);
     g.stall_engagement = doc.get_float("gearbox", "stall_engagement", g.stall_engagement);
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
@@ -302,7 +369,9 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         c.rev_fall_time = Config{}.rev_fall_time;
     }
     c.per_car_engine = doc.get_bool("engine", "per_car_engine", c.per_car_engine);
+    c.real_gears = doc.get_bool("engine", "real_gears", c.real_gears);
     c.coast_sound = doc.get_float("engine", "coast_sound", c.coast_sound);
+    c.engine_braking = doc.get_float("engine", "engine_braking", c.engine_braking);
     c.hold_gear = doc.get_bool("engine", "hold_gear", c.hold_gear);
     c.rollback = doc.get_bool("engine", "rollback", c.rollback);
     c.burnout = doc.get_bool("engine", "burnout", c.burnout);
@@ -329,6 +398,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u32(doc, "game", "entity_handle_offset", a.entity_handle_offset);
     read_u32(doc, "game", "gameinput_getter_rva", a.gameinput_getter_rva);
     read_u32(doc, "game", "gameinput_global_rva", a.gameinput_global_rva);
+    read_u32(doc, "game", "pad_effects_slot_rva", a.pad_effects_slot_rva);
+    read_u32(doc, "game", "pad_effects_handler_rva", a.pad_effects_handler_rva);
     read_u32(doc, "game", "scan_entity_bytes", a.scan_entity_bytes);
     read_u32(doc, "game", "scan_component_bytes", a.scan_component_bytes);
 
@@ -336,6 +407,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "player_ped", n.player_ped);
     read_u64(doc, "natives", "vehicle_ped_is_in", n.vehicle_ped_is_in);
     read_u64(doc, "natives", "ped_in_vehicle_seat", n.ped_in_vehicle_seat);
+    read_u64(doc, "natives", "last_ped_in_vehicle_seat", n.last_ped_in_vehicle_seat);
+    read_u64(doc, "natives", "seat_ped_is_using", n.seat_ped_is_using);
     read_u64(doc, "natives", "entity_exists", n.entity_exists);
     read_u64(doc, "natives", "entity_speed", n.entity_speed);
     read_u64(doc, "natives", "set_engine_on", n.set_engine_on);
@@ -345,15 +418,34 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "forward_vector", n.forward_vector);
     read_u64(doc, "natives", "set_velocity", n.set_velocity);
     read_u64(doc, "natives", "in_air", n.in_air);
+    read_u64(doc, "natives", "entity_coords", n.entity_coords);
     read_u64(doc, "natives", "set_dynamic", n.set_dynamic);
     read_u64(doc, "natives", "set_burnout", n.set_burnout);
     read_u64(doc, "natives", "screen_faded_out", n.screen_faded_out);
     read_u64(doc, "natives", "player_dead", n.player_dead);
+    read_u64(doc, "natives", "estimated_max_speed", n.estimated_max_speed);
+    read_u64(doc, "natives", "vehicle_class", n.vehicle_class);
+    read_u64(doc, "natives", "indicator_on", n.indicator_on);
+    read_u64(doc, "natives", "entity_model", n.entity_model);
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
     read_u64(doc, "natives", "phone_state", n.phone_state);
+    read_u64(doc, "natives", "interior", n.interior);
+    read_u64(doc, "natives", "gameplay_cam", n.gameplay_cam);
+    read_u64(doc, "natives", "cinematic_cam", n.cinematic_cam);
+    read_u64(doc, "natives", "frame_time", n.frame_time);
+    read_u64(doc, "natives", "script_time_scale", n.script_time_scale);
+    read_u64(doc, "natives", "needs_keys", n.needs_keys);
+    read_u64(doc, "natives", "engine_running", n.engine_running);
+    // The old default, saved in older files: it names who left the seat last, so the victim seemed to drive a stolen car.
+    if (n.ped_in_vehicle_seat == 0x011502588BA7C4E6) n.ped_in_vehicle_seat = NativeHashes{}.ped_in_vehicle_seat;
 
     c.hud.enabled = doc.get_bool("hud", "enabled", c.hud.enabled);
+    if (const auto style = doc.get("hud", "style")) {
+        const auto wanted = ini::lower(ini::trim(*style));
+        for (int i = 0; i < kGaugeLooks; ++i)
+            if (const auto look = static_cast<GaugeLook>(i); wanted == gauge_look_name(look)) c.hud.look = look;
+    }
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
     c.hud.y = doc.get_float("hud", "y", c.hud.y);
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
@@ -365,6 +457,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.auto_clutch = doc.get_bool("keyboard", "auto_clutch", k.auto_clutch);
     k.stalling = doc.get_bool("keyboard", "stalling", k.stalling);
     k.clutchless_shifts = doc.get_bool("keyboard", "clutchless_shifts", k.clutchless_shifts);
+    k.lever_grind = doc.get_bool("keyboard", "lever_grind", k.lever_grind);
     k.launch_assist = doc.get_bool("keyboard", "launch_assist", k.launch_assist);
     k.clutch_button_time = doc.get_float("keyboard", "clutch_button_time", k.clutch_button_time);
     k.clutch_sync_time = doc.get_float("keyboard", "clutch_sync_time", k.clutch_sync_time);
@@ -372,9 +465,106 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.engine_inertia = doc.get_float("keyboard", "engine_inertia", k.engine_inertia);
     k.flywheel = doc.get_float("keyboard", "flywheel", k.flywheel);
     k.downshift_time = doc.get_float("keyboard", "downshift_time", k.downshift_time);
+    // Both only now: what the keyboard's section leaves out is the controller's as it was saved.
+    renew_preset(k, doc.get("keyboard", "lever_grind").has_value());
     c.other_feel = k;
+    Feel own = active_feel(c);
+    renew_preset(own, doc.get("gearbox", "lever_grind").has_value());
+    set_feel(c, false, own);
     return c;
 }
+
+namespace {
+
+// What depends on the build of the game.
+std::string game_sections(const Config& c) {
+    std::ostringstream o;
+    const auto& d = c.drivetrain;
+    const auto& a = c.game;
+    const auto& n = c.natives;
+    o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
+         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. none: not known. The developer pages\n"
+         "; find them; see docs/mapping.md. In this section and the next two a line that starts\n"
+         "; with ';' shows the default, which a new version of the mod may change: remove the ';' to set your own.\n"
+         "[drivetrain]\n"
+      << "gear = " << field(d.gear) << "\n"
+      << "next_gear = " << field(d.next_gear) << "\n"
+      << "rpm = " << field(d.rpm) << "\n"
+      << "clutch = " << field(d.clutch) << "\n"
+      << "top_gear = " << field(d.top_gear) << "\n"
+      << "throttle = " << field(d.throttle) << "\n"
+      << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
+      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | physics | input | clutch | throttle | power | none\n"
+      << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
+      << "reverse_gear_value = " << d.reverse_gear_value << "\n"
+      << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
+    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1).\n"
+         "[game]\n"
+      << "image_timestamp = " << hex(a.image_timestamp) << "\n"
+      << "image_size = " << hex(a.image_size) << "\n"
+      << "vehicle_resolver_rva = " << hex(a.vehicle_resolver_rva) << "\n"
+      << "component_index_table_rva = " << hex(a.component_index_table_rva) << "\n"
+      << "component_count_rva = " << hex(a.component_count_rva) << "\n"
+      << "component_data_table_rva = " << hex(a.component_data_table_rva) << "\n"
+      << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
+      << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
+      << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
+      << "pad_effects_slot_rva = " << hex(a.pad_effects_slot_rva) << "\n"
+      << "pad_effects_handler_rva = " << hex(a.pad_effects_handler_rva) << "\n"
+      << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
+      << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
+    o << "[natives]\n"
+      << "player_ped = " << hex(n.player_ped) << "\n"
+      << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
+      << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
+      << "last_ped_in_vehicle_seat = " << hex(n.last_ped_in_vehicle_seat) << "\n"
+      << "seat_ped_is_using = " << hex(n.seat_ped_is_using) << "\n"
+      << "entity_exists = " << hex(n.entity_exists) << "\n"
+      << "entity_speed = " << hex(n.entity_speed) << "\n"
+      << "set_engine_on = " << hex(n.set_engine_on) << "\n"
+      << "power_multiplier = " << hex(n.power_multiplier) << "\n"
+      << "set_handbrake = " << hex(n.set_handbrake) << "\n"
+      << "speed_vector = " << hex(n.speed_vector) << "\n"
+      << "forward_vector = " << hex(n.forward_vector) << "\n"
+      << "set_velocity = " << hex(n.set_velocity) << "\n"
+      << "in_air = " << hex(n.in_air) << "\n"
+      << "entity_coords = " << hex(n.entity_coords) << "\n"
+      << "set_dynamic = " << hex(n.set_dynamic) << "\n"
+      << "set_burnout = " << hex(n.set_burnout) << "\n"
+      << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
+      << "player_dead = " << hex(n.player_dead) << "\n"
+      << "estimated_max_speed = " << hex(n.estimated_max_speed) << "\n"
+      << "vehicle_class = " << hex(n.vehicle_class) << "\n"
+      << "indicator_on = " << hex(n.indicator_on) << "\n"
+      << "entity_model = " << hex(n.entity_model) << "\n"
+      << "phone_active = " << hex(n.phone_active) << "\n"
+      << "phone_task = " << hex(n.phone_task) << "\n"
+      << "phone_state = " << hex(n.phone_state) << "\n"
+      << "interior = " << hex(n.interior) << "\n"
+      << "gameplay_cam = " << hex(n.gameplay_cam) << "\n"
+      << "cinematic_cam = " << hex(n.cinematic_cam) << "\n"
+      << "frame_time = " << hex(n.frame_time) << "\n"
+      << "script_time_scale = " << hex(n.script_time_scale) << "\n"
+      << "needs_keys = " << hex(n.needs_keys) << "\n"
+      << "engine_running = " << hex(n.engine_running) << "\n"
+      << "\n";
+    return o.str();
+}
+
+// The lines that are as in `defaults` become comments. Saved as values, they would outlive the build they are for, and the
+// next version of the mod would look for the old game.
+std::string overrides(const std::string& text, const std::string& defaults) {
+    std::istringstream lines(text), standard(defaults);
+    std::string out, line, usual;
+    while (std::getline(lines, line)) {
+        std::getline(standard, usual);
+        const bool setting = !line.empty() && line.front() != ';' && line.front() != '[';
+        out += (setting && line == usual ? "; " : "") + line + "\n";
+    }
+    return out;
+}
+
+} // namespace
 
 std::string serialize_config(const Config& config) {
     Config c = config;
@@ -382,9 +572,6 @@ std::string serialize_config(const Config& config) {
     std::ostringstream o;
     const auto& b = c.bindings;
     const auto& g = c.gearbox;
-    const auto& d = c.drivetrain;
-    const auto& a = c.game;
-    const auto& n = c.natives;
     o << "; GTA 6 Manual Transmission settings. Lines starting with ';' are comments.\n"
          "; Keys: A-Z, 0-9, F1-F24, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT, SPACE, ENTER, TAB,\n"
          ";       UP, DOWN, LEFT, RIGHT, NUMPAD0-9, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN\n"
@@ -401,7 +588,8 @@ std::string serialize_config(const Config& config) {
       << "button_names = " << button_names_name(c.button_names) << " ; auto | xbox | playstation, what the menu and the lesson call the buttons\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
-      << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";
+      << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n"
+      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n\n";
     if (g_native_keyboard)
         o << "[pengvin]\n"
           << "stage = " << c.pengvin_stage << " ; 1 only looks, 2 drives with a controller, 3 adds gauge and menu, 4 keyboard, wheel and rumble; restart the game\n\n";
@@ -413,6 +601,7 @@ std::string serialize_config(const Config& config) {
       << "clutch = " << keys::format_list(b.clutch) << "\n"
       << "engine_start = " << keys::format_list(b.engine_start) << "\n";
     for (std::size_t i = 0; i < b.gears.size(); ++i) o << gear_key(i) << " = " << keys::format_list(b.gears[i]) << "\n";
+    o << "handbrake = " << keys::format_list(b.handbrake) << " ; the game's own handbrake button: tapped at a standstill, the brake stays on\n";
     o << "throttle = " << keys::format_list(b.throttle) << "\n"
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
@@ -425,6 +614,7 @@ std::string serialize_config(const Config& config) {
       << "auto_clutch = " << (g.auto_clutch ? "true" : "false") << "       ; a sequential box: no clutch, no stalling\n"
       << "stalling = " << (g.stalling ? "true" : "false") << "\n"
       << "clutchless_shifts = " << (g.clutchless_shifts ? "true" : "false") << "  ; off the gas, a gear goes in without the clutch once the revs match it\n"
+      << "lever_grind = " << (g.lever_grind ? "true" : "false") << "       ; let the clutch out before the lever is home and the gear waits for matching revs\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
       << "stall_rpm = " << number(g.stall_rpm) << "      ; stall_rpm and stall_time: only without the clutch hook or slip_clutch"
@@ -451,8 +641,10 @@ std::string serialize_config(const Config& config) {
       << "launch_assist = " << yes(c.launch_assist) << "   ; with gas, slip the clutch as softly as the engine needs; false: all up to you\n"
       << "rev_rise_time = " << number(c.rev_rise_time) << "    ; neutral or clutch in: seconds from idle to the limiter\n"
       << "rev_fall_time = " << number(c.rev_fall_time) << "    ; and back to idle off the throttle\n"
-      << "per_car_engine = " << yes(c.per_car_engine) << "  ; bigger engines are heavier and rev more slowly than set here, smaller ones less\n"
+      << "per_car_engine = " << yes(c.per_car_engine) << "  ; every car has an engine, clutch and lever like the real one; what is set here is for an ordinary one\n"
+      << "real_gears = " << yes(c.real_gears) << "      ; the gears of a real manual box; false: the game's own\n"
       << "coast_sound = " << number(c.coast_sound) << "      ; 0..1, engine sound off the throttle in gear; 0: the game's own\n"
+      << "engine_braking = " << number(c.engine_braking) << "   ; 0..2, how hard the engine holds the car back off the gas; 0: as the game\n"
       << "hold_gear = " << yes(c.hold_gear) << "       ; leave out the game's automatic shifts\n"
       << "rollback = " << yes(c.rollback) << "        ; no automatic parking brake: roll on hills in neutral or clutch in\n"
       << "burnout = " << yes(c.burnout) << "         ; full brake + throttle at a standstill\n"
@@ -463,6 +655,7 @@ std::string serialize_config(const Config& config) {
       << "auto_clutch = " << yes(k.auto_clutch) << "\n"
       << "stalling = " << yes(k.stalling) << "\n"
       << "clutchless_shifts = " << yes(k.clutchless_shifts) << "\n"
+      << "lever_grind = " << yes(k.lever_grind) << "\n"
       << "launch_assist = " << yes(k.launch_assist) << "\n"
       << "clutch_button_time = " << number(k.clutch_button_time) << "\n"
       << "clutch_sync_time = " << number(k.clutch_sync_time) << "\n"
@@ -470,57 +663,10 @@ std::string serialize_config(const Config& config) {
       << "engine_inertia = " << number(k.engine_inertia) << "\n"
       << "flywheel = " << number(k.flywheel) << "\n"
       << "downshift_time = " << number(k.downshift_time) << "\n\n";
-    o << "; Where the game keeps each value: e+OFFSET:TYPE (vehicle entity) or cN+OFFSET:TYPE\n"
-         "; (ECS component N). Types: u8 i8 u16 i16 u32 i32 f32. Empty: the default. none: not\n"
-         "; known. The developer pages find them; see docs/reverse-engineering.md.\n"
-         "[drivetrain]\n"
-      << "gear = " << field(d.gear) << "\n"
-      << "next_gear = " << field(d.next_gear) << "\n"
-      << "rpm = " << field(d.rpm) << "\n"
-      << "clutch = " << field(d.clutch) << "\n"
-      << "top_gear = " << field(d.top_gear) << "\n"
-      << "throttle = " << field(d.throttle) << "\n"
-      << "clutch_inverted = " << (d.clutch_inverted ? "true" : "false") << "\n"
-      << "drive_cut = " << drive_cut_name(d.drive_cut) << "   ; auto | physics | input | clutch | throttle | power | none\n"
-      << "gear_copies = " << format_field_list(d.gear_copies) << "\n"
-      << "reverse_gear_value = " << d.reverse_gear_value << "\n"
-      << "rpm_scale = " << number(d.rpm_scale) << "\n\n";
-    o << "; Build-specific addresses (defaults: Scarlett 1.0.2.1).\n"
-         "[game]\n"
-      << "image_timestamp = " << hex(a.image_timestamp) << "\n"
-      << "image_size = " << hex(a.image_size) << "\n"
-      << "vehicle_resolver_rva = " << hex(a.vehicle_resolver_rva) << "\n"
-      << "component_index_table_rva = " << hex(a.component_index_table_rva) << "\n"
-      << "component_count_rva = " << hex(a.component_count_rva) << "\n"
-      << "component_data_table_rva = " << hex(a.component_data_table_rva) << "\n"
-      << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
-      << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
-      << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
-      << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
-      << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
-    o << "[natives]\n"
-      << "player_ped = " << hex(n.player_ped) << "\n"
-      << "vehicle_ped_is_in = " << hex(n.vehicle_ped_is_in) << "\n"
-      << "ped_in_vehicle_seat = " << hex(n.ped_in_vehicle_seat) << "\n"
-      << "entity_exists = " << hex(n.entity_exists) << "\n"
-      << "entity_speed = " << hex(n.entity_speed) << "\n"
-      << "set_engine_on = " << hex(n.set_engine_on) << "\n"
-      << "power_multiplier = " << hex(n.power_multiplier) << "\n"
-      << "set_handbrake = " << hex(n.set_handbrake) << "\n"
-      << "speed_vector = " << hex(n.speed_vector) << "\n"
-      << "forward_vector = " << hex(n.forward_vector) << "\n"
-      << "set_velocity = " << hex(n.set_velocity) << "\n"
-      << "in_air = " << hex(n.in_air) << "\n"
-      << "set_dynamic = " << hex(n.set_dynamic) << "\n"
-      << "set_burnout = " << hex(n.set_burnout) << "\n"
-      << "screen_faded_out = " << hex(n.screen_faded_out) << "\n"
-      << "player_dead = " << hex(n.player_dead) << "\n"
-      << "phone_active = " << hex(n.phone_active) << "\n"
-      << "phone_task = " << hex(n.phone_task) << "\n"
-      << "phone_state = " << hex(n.phone_state) << "\n"
-      << "\n";
+    o << overrides(game_sections(c), game_sections(default_config()));
     o << "[hud]\n"
       << "enabled = " << (c.hud.enabled ? "true" : "false") << "\n"
+      << "style = " << gauge_look_name(c.hud.look) << " ; auto | modern | sport | muscle | classic | 80s | 90s | offroad | truck | bike | race | minimal, auto picks one for each kind of vehicle\n"
       << "x = " << number(c.hud.x) << "\n"
       << "y = " << number(c.hud.y) << "\n"
       << "scale = " << number(c.hud.scale) << "\n"

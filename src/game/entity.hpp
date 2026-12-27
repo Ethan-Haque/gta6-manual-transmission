@@ -12,6 +12,7 @@ namespace entity {
 
 bool initialize(const memory::Image& image, const GameAddresses& addresses);
 [[nodiscard]] bool ready() noexcept;
+[[nodiscard]] const memory::Image& image() noexcept;
 
 // Game object for a vehicle GUID, or 0 (not a vehicle, or gone).
 std::uintptr_t resolve_vehicle(natives::Guid vehicle) noexcept;
@@ -21,7 +22,7 @@ std::uint32_t component_type_count() noexcept;
 std::uintptr_t component(std::uintptr_t vehicle_object, std::uint32_t type) noexcept;
 // Stride of the component pool for `type`: an upper bound on the component's size.
 std::uint64_t component_stride(std::uint32_t type) noexcept;
-// Where in the vehicle object its position is kept, 0 if it was not found. Slow: for recordings.
+// Where in the vehicle object its position is kept, within a cell of the map (32 m wide, so it jumps by that much), 0 if it was not found. Slow: for the test driver.
 std::uint32_t find_position(std::uintptr_t vehicle_object, const natives::Vec3& forward) noexcept;
 
 } // namespace entity

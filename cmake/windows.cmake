@@ -16,12 +16,12 @@ add_library(minhook STATIC
 target_include_directories(minhook PUBLIC ${minhook_SOURCE_DIR}/include)
 target_compile_options(minhook PRIVATE /W0)
 
-target_sources(imgui PRIVATE
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
+target_sources(imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR}/backends)
 
+configure_file(cmake/version.rc.in version.rc @ONLY)
 add_library(gta6_mt SHARED
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
     ${MT_SHARED_SOURCES}
     src/dllmain.cpp
     src/core/fault_guard.cpp
@@ -34,10 +34,16 @@ add_library(gta6_mt SHARED
     src/platform/windows/input.cpp
     src/platform/windows/platform.cpp
     src/platform/windows/start.cpp
+    src/platform/windows/trigger_effects.cpp
     src/exports.def)
 target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)
+
+add_executable(hooks_tests tests/test_main.cpp tests/hooks_tests.cpp src/platform/windows/hooks.cpp)
+target_include_directories(hooks_tests PRIVATE src)
+target_link_libraries(hooks_tests PRIVATE minhook)
+add_test(NAME hooks_tests COMMAND hooks_tests)
 
 add_executable(mt-inject src/injector/main.cpp)
 target_include_directories(mt-inject PRIVATE src)
@@ -46,12 +52,19 @@ target_include_directories(mt-inject PRIVATE src)
 #   cmake --build build --config Release --target hud_preview
 add_executable(hud_preview EXCLUDE_FROM_ALL
     tools/hud_preview.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
     src/hud/theme.cpp
     src/hud/gauge.cpp
+    src/hud/gauge_looks.cpp
     src/hud/menu_view.cpp
     src/hud/glyphs.cpp
     src/hud/panel.cpp)
 target_link_libraries(hud_preview PRIVATE mt_core imgui d3d11 ole32 windowscodecs)
+
+# Dev only: the sound of one program, for films (tools/drive/film.py).
+#   cmake --build build --config Release --target capture_audio
+add_executable(capture_audio EXCLUDE_FROM_ALL tools/capture_audio.cpp)
+target_link_libraries(capture_audio PRIVATE mmdevapi ole32)
 
 # Puts the mod where a runner loads it with the game (close the game first).
 set(LARP_DIR "$ENV{LOCALAPPDATA}/CNF-Larp-AMD" CACHE PATH "LARP folder that holds mods")
@@ -76,6 +89,7 @@ add_custom_target(reload
     COMMAND mt-inject reload
     DEPENDS gta6_mt mt-inject VERBATIM)
 
-install(TARGETS gta6_mt mt-inject RUNTIME DESTINATION .)
+# mt-inject is for development only: the runners load the mod themselves.
+install(TARGETS gta6_mt RUNTIME DESTINATION .)
 install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
 install(DIRECTORY docs DESTINATION .)

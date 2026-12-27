@@ -1,0 +1,7 @@
+; a race start: strong cars have to spin their tyres
+name launch-full
+place straight
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step revs:   revs 70%, brake 0.3                   until rpm > 65%            max 4
+step go:     brake 0, gas 1, clutch out            until speed > 10           max 14
+step stop:   gas 0, clutch in, brake 0.7           until speed < 0.3          max 15

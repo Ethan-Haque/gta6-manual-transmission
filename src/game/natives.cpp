@@ -2,6 +2,7 @@
 
 #include "core/fault_guard.hpp"
 #include "core/log.hpp"
+#include "game/hooks.hpp"
 
 #include <Windows.h>
 #include <MinHook.h>
@@ -25,7 +26,9 @@ std::atomic<bool> g_ready{};
 std::atomic<std::uint32_t> g_in_hook{};
 std::uintptr_t g_update_all{};
 UpdateAll g_original{};
-TickCallback g_tick{};
+TickCallback g_tick{}, g_give_up{};
+int g_faults{}; // ticks in a row; only touched by the game thread
+constexpr int kMaxFaults = 10;
 bool g_registered_unwind{};
 
 // Each native is a stub that does `cmp dword ptr [rcx+10h], 0` and branches out of line to
@@ -91,13 +94,23 @@ std::size_t resolve_handlers(const memory::Image& image) {
     return g_handlers.size();
 }
 
+// A fault in our tick must never take the game down with it.
+void run_tick() {
+    if (g_faults >= kMaxFaults) return;
+    if (fault_guard::guarded([] { g_tick(); })) {
+        g_faults = 0;
+        return;
+    }
+    mtlog::write("Tick faulted; skipped this frame.");
+    if (++g_faults < kMaxFaults) return;
+    mtlog::write("The tick keeps faulting: the mod is off until the game restarts.");
+    if (g_give_up) fault_guard::guarded([] { g_give_up(); });
+}
+
 void hooked_update_all(void* collection) {
     g_in_hook.fetch_add(1, std::memory_order_acq_rel);
     if (g_original) g_original(collection);
-    if (g_ready.load(std::memory_order_acquire) && g_tick) {
-        // A fault in our tick must never take the game down with it.
-        if (!fault_guard::guarded([] { g_tick(); })) mtlog::write("Tick faulted; skipped this frame.");
-    }
+    if (g_ready.load(std::memory_order_acquire) && g_tick) run_tick();
     g_in_hook.fetch_sub(1, std::memory_order_acq_rel);
 }
 
@@ -119,7 +132,7 @@ bool call_guarded(Handler handler, CallContext* context) noexcept {
 
 } // namespace
 
-bool initialize(const memory::Image& image, TickCallback tick) {
+bool initialize(const memory::Image& image, TickCallback tick, TickCallback give_up) {
     if (g_ready.load()) return true;
     const auto handlers = resolve_handlers(image);
     mtlog::writef("Resolved %zu native handlers.", handlers);
@@ -147,21 +160,16 @@ bool initialize(const memory::Image& image, TickCallback tick) {
     }
     g_original = reinterpret_cast<UpdateAll>(original);
     g_tick = tick;
+    g_give_up = give_up;
     g_ready.store(true, std::memory_order_release);
-    if (MH_EnableHook(reinterpret_cast<void*>(g_update_all)) != MH_OK) {
-        g_ready.store(false);
-        MH_RemoveHook(reinterpret_cast<void*>(g_update_all));
-        mtlog::write("Could not enable the script update hook.");
-        return false;
-    }
-    mtlog::write("Script update hook installed.");
-    return true;
+    mtlog::write("Script update hook: ready.");
+    return hooks::queue(reinterpret_cast<void*>(g_update_all), true);
 }
 
 bool shutdown() {
     if (!g_update_all) return true;
     g_ready.store(false, std::memory_order_release);
-    if (MH_DisableHook(reinterpret_cast<void*>(g_update_all)) != MH_OK) {
+    if (!hooks::disable(reinterpret_cast<void*>(g_update_all))) {
         mtlog::write("Could not disable the script update hook; staying loaded.");
         return false;
     }

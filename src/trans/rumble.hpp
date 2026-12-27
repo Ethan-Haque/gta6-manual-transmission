@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-// What the controller's motors tell about the clutch and the engine. Pure logic, unit tested.
+// What the controller's motors tell about the clutch and missed shifts. The engine itself is the game's to tell: it has a rumble of its own.
+// Pure logic, unit tested.
 namespace trans {
 
 struct RumbleInput {
@@ -14,6 +15,8 @@ struct RumbleInput {
     float idle_rpm{};
     float max_rpm{};
     bool in_gear{};
+    bool slipping{};      // the game slips the clutch: closed, the two speeds can differ a little and nothing slips
+    bool game_rumbling{}; // the game moves the motors itself
 };
 
 struct Rumble {
@@ -21,11 +24,32 @@ struct Rumble {
     float high{}; // the light one
 };
 
+// The clutch is closing on an engine that runs, in gear: only then the two below can be felt.
+inline bool clutch_grips(const RumbleInput& in) {
+    return std::isfinite(in.engagement + in.bite + in.rpm + in.wheel_rpm) && in.in_gear && in.rpm > 0.0f && in.idle_rpm > 0.0f &&
+        in.max_rpm > in.idle_rpm && in.engagement > in.bite;
+}
+// How much the clutch slips, 0..1. Hardly anything when pulling away gently.
+inline float clutch_slip(const RumbleInput& in) {
+    constexpr float kFrom = 0.05f, kFull = 0.25f; // of the maximum engine speed
+    if (!in.slipping || !clutch_grips(in)) return 0.0f;
+    return std::clamp((std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm - kFrom) / (kFull - kFrom), 0.0f, 1.0f);
+}
+// How far the engine is below idle, 0..1: 1 is close to dying.
+inline float lugging(const RumbleInput& in) {
+    return clutch_grips(in) ? std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f) : 0.0f;
+}
+
 class RumbleMixer {
 public:
     void stall() { hit({0.8f, 0.2f}, 0.3f); }
     void grind(bool missed) { hit({0.15f, missed ? 0.8f : 0.5f}, missed ? 0.3f : 0.15f); } // or only refused
+    void rushed() { hit({0.05f, 0.25f}, 0.12f); } // the gear has not gone in: told, not punished
     void money_shift() { hit({1.0f, 0.8f}, 0.45f); }
+    // A gear goes in: how heavy the lever is, and how crisp. Meant to stay below everything that tells of a mistake.
+    void gear_in(float thunk, float click) {
+        if (thunk > 0.0f || click > 0.0f) hit({std::min(thunk, 0.2f), std::min(click, 0.2f)}, 0.05f);
+    }
     // A downshift with revs this far off, of the maximum engine speed; `clean` is still a match and stays silent.
     void missed_match(float miss, float clean) {
         const float over = std::fabs(miss) - clean;
@@ -37,13 +61,10 @@ public:
     // The motors for this frame, 0..1. `strength` is the player's setting.
     Rumble update(const RumbleInput& in, float strength, float dt) {
         Rumble out;
-        const float sum = in.engagement + in.bite + in.rpm + in.wheel_rpm;
-        if (std::isfinite(sum) && in.in_gear && in.rpm > 0.0f && in.idle_rpm > 0.0f && in.max_rpm > in.idle_rpm && in.engagement > in.bite) {
-            // The clutch slips: a fine buzz that tells where it bites, and goes when it holds.
-            const float slip = std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm;
-            out.high = 0.25f * std::clamp((slip - kHolds) / 0.12f, 0.0f, 1.0f);
-            // Below idle the engine shakes, harder the closer it is to dying.
-            out.low = 0.6f * std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f);
+        // What goes on for a while gives way to the game's own rumble. Only the short hits below come on top of it.
+        if (!in.game_rumbling) {
+            out.high = kBite * clutch_slip(in); // a fine buzz that tells where it bites, and goes when it holds
+            out.low = 0.6f * lugging(in);
         }
         if (left_ > 0.0f) {
             const float now = left_ / length_; // fades out
@@ -58,7 +79,7 @@ public:
     void reset() { *this = RumbleMixer{}; }
 
 private:
-    static constexpr float kHolds = 0.03f; // of the maximum engine speed: a clutch that no longer slips
+    static constexpr float kBite = 0.12f;
 
     // The stronger one wins: a stall right after a money shift does not cut it short.
     void hit(Rumble pulse, float seconds) {

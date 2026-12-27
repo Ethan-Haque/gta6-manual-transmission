@@ -91,6 +91,12 @@ void PadRouter::hide_buttons(Pad& pad, const Moment& moment, std::uint16_t owned
 }
 
 PadRouter::Result PadRouter::apply_buttons(Pad& pad, const Moment& moment) noexcept {
+    const auto result = filter_buttons(pad, moment);
+    passed_.store(to_xinput(pad.buttons), std::memory_order_relaxed);
+    return result;
+}
+
+PadRouter::Result PadRouter::filter_buttons(Pad& pad, const Moment& moment) noexcept {
     const auto owned = apply_layer(pad, moment);
     if (moment.paused) return Result::Paused;
     pad.buttons &= ~captured_.load(std::memory_order_relaxed);

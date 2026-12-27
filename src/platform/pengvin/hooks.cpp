@@ -17,6 +17,11 @@ void* install_raw(const char* name, std::uintptr_t address, void* detour, void**
     return ok ? reinterpret_cast<void*>(address) : nullptr;
 }
 
+// The detours went in before the game ran. Changing them later could hit a thread that is in that code.
+bool queue(void*, bool) { return true; }
+bool apply() { return true; }
+bool switchable() noexcept { return false; }
+
 // Never used: PengVIn keeps every mod loaded until the game ends, and then takes the detours out itself.
 bool disable(void*) { return true; }
 void remove(void* hook) {

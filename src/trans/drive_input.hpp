@@ -21,14 +21,17 @@ struct DriveIntent {
     bool keys{};           // the game read the pedals as keys, past the pedal routing
     float key_drive{};     // the throttle meant for the engine then, see key_drive()
     bool hold{};           // with free_roll: stand still all the same, see RestHold
+    bool parked{};         // the handbrake is on, see handbrake.hpp
+    bool pulled{};         // the player holds the handbrake button
 };
 
 // The game parks a car whose throttle is exactly zero, and engages reverse (and its lights) only
 // on a negative throttle. A touch too small to drive the car tells it otherwise.
 constexpr float kThrottleTouch = 1e-3f;
 
-// The parking brake was 0.12 to 0.36 in recordings, by slope; the player's own handbrake is full.
-constexpr float kPlayerHandbrake = 0.9f;
+// The value does not tell whose handbrake it is: the game's parking brake was 0 to 0.98 in recordings, by slope, and the
+// player's own 0.285 in one car. That is too weak for a gearbox that stays in gear: first gear pulls through it. So the
+// button tells, and the brake then holds in full.
 constexpr float kHoldHandbrake = 0.2f; // enough where RestHold holds
 
 // Below this a pedal counts as released.
@@ -41,6 +44,7 @@ inline float key_drive(float throttle, float brake, bool standstill, bool allow_
 }
 
 inline DriveInput apply_intent(DriveInput input, const DriveIntent& intent) {
+    const bool pulled = intent.pulled && input.handbrake > 0.0f; // not when the game has taken the controls away
     // The game takes the brake key for "reverse" once the car stands. Here it only ever brakes, and the throttle
     // key drives in the selected direction, never more than the game let through.
     if (intent.keys && intent.pedals_known) {
@@ -58,12 +62,13 @@ inline DriveInput apply_intent(DriveInput input, const DriveIntent& intent) {
         input.brake = 0.0f;
     }
     input.brake = std::max(input.brake, std::min(intent.hold_brake, 1.0f));
-    if (intent.free_roll && input.brake <= 0.0f && input.handbrake < kPlayerHandbrake)
+    if (intent.free_roll && input.brake <= 0.0f)
         input.handbrake = intent.hold ? kHoldHandbrake : 0.0f;
     if (input.throttle == 0.0f && input.brake <= 0.0f) {
         if (intent.reverse) input.throttle = -kThrottleTouch;
         else if (intent.free_roll) input.throttle = kThrottleTouch;
     }
+    if (intent.parked || pulled) input.handbrake = 1.0f;
     return input;
 }
 

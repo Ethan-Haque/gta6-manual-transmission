@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // Ties everything together. tick() runs on the game thread; the overlay thread reads the
 // published state.
@@ -21,19 +20,31 @@ const char* field_name(Field field); // as in mt.ini
 // How well the revs of a shift matched.
 enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
 
+// Not known, or the game's alone: nothing to show.
+enum class HandbrakeLamp { None, Off, On };
+
+// What the game shows in the bottom right corner, while the D-pad is held or the phone is out.
+enum class CornerMenu { None, Car, People, Couple, View, Phone };
+
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
-    bool manual_enabled{};
     bool drivetrain_mapped{}; // the gear field is known, so shifts reach the game
     int gear{};
     float rpm{};
     float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
-    float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
     float max_rpm{-1.0f};     // the top of the engine's range, negative when unknown
+    float redline{0.9f};      // 0..1: where the red begins and the shift light comes on
+    bool no_reverse{};        // a bike; only known together with max_rpm
+    std::uint64_t vehicle{};  // changes with the vehicle
+    int forward_gears{};      // 0 when unknown
+    int vehicle_class{-1};    // GET_VEHICLE_CLASS, negative when unknown
     float engagement{1.0f};
     float speed{};
     bool stalled{};
     bool shift_light{};
+    HandbrakeLamp handbrake{HandbrakeLamp::None};
+    bool indicator_left{}, indicator_right{}; // switched on, whether lit or dark right now
+    CornerMenu corner{CornerMenu::None}; // the gauge makes room for it
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
     Match match{Match::None}; // of the last shift
@@ -42,7 +53,6 @@ struct HudState {
     bool status_card{};       // a mapping, test or recording is running
     std::string hint;         // tip about the menu, empty for none
     menu::Lesson::Tip lesson; // of the first drive, no lines when it does not run
-    std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
 };
 
 // Starting and stopping, in this order. When to call them differs: src/platform/<system>.

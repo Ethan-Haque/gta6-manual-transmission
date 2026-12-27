@@ -1,0 +1,13 @@
+; three upshifts at the top of the engine, off the gas as long as the clutch is down
+name upshifts
+place straight
+step ready:  clutch in, brake 1, gear 1            until gear = 1             max 3
+step revs:   revs 50%                              until rpm > 45%            max 4
+step first:  brake 0, gas 1, clutch out            until wheel > 85% and time > 0.8 max 12
+step to2:    gas 0, clutch in, up                  until gear = 2             max 1
+step wait2:  gas 0                                                             max 0.15
+step second: clutch out, gas 1                     until wheel > 85%          max 12
+step to3:    gas 0, clutch in, up                  until gear = 3             max 1
+step wait3:  gas 0                                                             max 0.15
+step third:  clutch out, gas 1                     until time > 2             max 3
+step stop:   gas 0, clutch in, brake 0.7           until speed < 0.3          max 20

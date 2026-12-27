@@ -1,8 +1,10 @@
 #include "test.hpp"
 
+#include "trans/character.hpp"
 #include "trans/free_rev.hpp"
 #include "trans/gearbox.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string_view>
 
@@ -586,4 +588,234 @@ TEST(clutchless_upshifts_work_with_a_trucks_slow_revs) {
         std::printf("    from %.0f rpm: in after %.2f s\n", from, t);
         CHECK_EQ(out.gear, 4);
     }
+}
+
+TEST(another_car_does_not_inherit_the_learned_top_speed) {
+    Gearbox box;
+    box.reset();
+    VehicleSnapshot v;
+    v.speed = 120.0f;
+    box.update(0.016f, {}, v);
+    CHECK_NEAR(box.learned_top_speed(), 120.0f, 1e-3f);
+    box.reset();
+    CHECK_NEAR(box.learned_top_speed(), box.config().top_speed, 1e-3f);
+}
+
+TEST(an_unknown_engine_does_not_stall) {
+    for (const bool unknown : {false, true}) {
+        Gearbox box;
+        box.reset();
+        VehicleSnapshot v;
+        v.no_engine = unknown;
+        DriverInput in;
+        in.clutch_pedal = 1.0f;
+        in.select = 1;
+        CHECK(box.update(0.016f, in, v).gear == 1);
+        in = {};
+        bool running = true;
+        for (int i = 0; i < 120; ++i) running = box.update(0.016f, in, v).engine_on;
+        CHECK(running == unknown);
+    }
+}
+
+namespace {
+// Third gear in a car whose lever takes a while.
+VehicleSnapshot slow_lever(float seconds, float rpm = 0.6f) {
+    auto v = rolling(rpm);
+    v.lever_time = seconds;
+    return v;
+}
+GearboxConfig strict() { GearboxConfig c; c.lever_grind = true; return c; }
+} // namespace
+
+TEST(the_lever_takes_its_time_and_then_the_gear_is_in) {
+    for (const float seconds : {0.05f, 0.18f, 0.3f}) {
+        auto box = in_third(strict());
+        auto out = box.update(kDt, up(), slow_lever(seconds));
+        CHECK_EQ(out.event, Event::None);
+        CHECK_EQ(out.gear, kNeutral);
+        CHECK_EQ(out.pending, 4);
+        CHECK(out.lever);
+        float t = 0.0f;
+        for (; t < 1.0f && out.event != Event::Shifted; t += kDt) out = box.update(kDt, clutch_in(), slow_lever(seconds));
+        CHECK_EQ(out.gear, 4);
+        CHECK(!out.lever);
+        CHECK_NEAR(t, seconds, 1.5f * kDt);
+    }
+}
+
+TEST(a_rushed_shift_grinds_only_where_it_is_meant_to) {
+    for (const bool grinds : {true, false}) {
+        auto box = in_third(grinds ? strict() : GearboxConfig{});
+        box.update(kDt, up(), slow_lever(0.3f));
+        int rushed = 0;
+        for (int i = 0; i < 40; ++i) rushed += box.update(kDt, {}, slow_lever(0.3f)).event == Event::Rushed;
+        CHECK_EQ(rushed, grinds ? 1 : 0);
+        CHECK_EQ(box.gear(), grinds ? kNeutral : 4);
+        if (!grinds) continue;
+        CHECK_EQ(box.update(kDt, {}, slow_lever(0.3f)).pending, 4); // still waiting
+        box.update(kDt, up(), slow_lever(0.3f)); // the same tap again means the same gear
+        for (int i = 0; i < 40; ++i) box.update(kDt, clutch_in(), slow_lever(0.3f));
+        CHECK_EQ(box.gear(), 4);
+    }
+}
+
+TEST(a_quick_lever_forgives_a_late_shift) {
+    auto box = in_third(strict());
+    box.update(kDt, clutch_in(), slow_lever(0.05f));
+    box.update(0.1f, {}, slow_lever(0.05f));
+    box.update(kDt, up(0.0f), slow_lever(0.05f));
+    for (int i = 0; i < 6; ++i) box.update(kDt, {}, slow_lever(0.05f));
+    CHECK_EQ(box.gear(), 4);
+}
+
+TEST(quick_taps_count_on_from_the_gear_on_its_way) {
+    auto box = in_third();
+    box.update(kDt, up(), slow_lever(0.2f));
+    CHECK_EQ(box.update(kDt, up(), slow_lever(0.2f)).pending, 5);
+    CHECK_EQ(box.update(kDt, up(), slow_lever(0.2f)).pending, 5); // there is no sixth
+    CHECK_EQ(box.update(kDt, down(), slow_lever(0.2f)).pending, 4);
+    DriverInput n = clutch_in();
+    n.neutral = true;
+    CHECK_EQ(box.update(kDt, n, slow_lever(0.2f)).pending, kNeutral);
+
+    Gearbox standing;
+    standing.reset();
+    auto still = at(0);
+    still.lever_time = 0.2f;
+    CHECK_EQ(standing.update(kDt, down(), still).pending, kReverse);
+    CHECK_EQ(standing.update(kDt, down(), still).pending, kReverse); // one tap too many
+    for (int i = 0; i < 20; ++i) standing.update(kDt, clutch_in(), still);
+    CHECK_EQ(standing.gear(), kReverse);
+}
+
+TEST(clutchless_shifts_wait_for_the_lever_too) {
+    auto box = in_third();
+    box.update(kDt, up(0.0f), slow_lever(0.2f));
+    CHECK_EQ(box.update(kDt, {}, slow_lever(0.2f, 0.45f)).gear, kNeutral); // the revs fit, the lever is not there
+    for (int i = 0; i < 7; ++i) box.update(kDt, {}, slow_lever(0.2f, 0.45f));
+    CHECK_EQ(box.gear(), 4);
+}
+
+TEST(the_automatic_clutch_stays_open_until_the_lever_is_home) {
+    GearboxConfig config = strict();
+    config.auto_clutch = true;
+    Gearbox box(config);
+    box.reset();
+    DriverInput gas;
+    gas.throttle = 1.0f;
+    for (int i = 0; i < 60; ++i) box.update(kDt, gas, slow_lever(0.3f));
+    const int before = box.gear();
+    box.update(kDt, up(0.0f), slow_lever(0.3f));
+    for (int i = 0; i < 16; ++i) {
+        const auto out = box.update(kDt, gas, slow_lever(0.3f));
+        CHECK_NEAR(out.engagement, 0.0f, 1e-6f);
+        CHECK(out.event != Event::Rushed);
+    }
+    for (int i = 0; i < 40; ++i) box.update(kDt, gas, slow_lever(0.3f));
+    CHECK_EQ(box.gear(), before + 1);
+    CHECK_NEAR(box.update(kDt, gas, slow_lever(0.3f)).engagement, 1.0f, 1e-6f);
+}
+
+TEST(a_box_with_fewer_gears_does_not_stay_in_one_it_lacks) {
+    auto box = in_third();
+    auto fewer = rolling(0.6f);
+    fewer.game_top_gear = 2;
+    CHECK_EQ(box.update(kDt, {}, fewer).gear, 2);
+}
+
+// How Ethan shifts, from 468 recorded shifts: the clutch button is let go 0.14 s after the shift, one time in ten after 0.035 s, one in twenty
+// after 0.022 s. With slower levers a third of the shifts ground, which was no fun at all.
+TEST(an_ordinary_quick_shift_never_grinds_in_any_car) {
+    for (int k = 0; k < kKinds; ++k)
+        for (const float dt : {1.0f / 45.0f, 1.0f / 60.0f, 1.0f / 140.0f})
+            for (const float button : {0.1f, 0.15f}) // clutch_button_time
+                for (const float hold : {0.022f, 0.035f, 0.14f}) {
+                    auto box = in_third(strict());
+                    const auto car = slow_lever(character(static_cast<Kind>(k)).lever);
+                    box.update(dt, up(), car);
+                    for (float t = dt; t < 0.5f; t += dt) {
+                        DriverInput in;
+                        in.clutch_pedal = t < hold ? 1.0f : std::max(0.0f, 1.0f - (t - hold) / button);
+                        CHECK(box.update(dt, in, car).event != Event::Rushed);
+                    }
+                    CHECK_EQ(box.gear(), 4);
+                }
+}
+
+namespace {
+// Third to fourth with the clutch let go at once in a slow car: the gear has not gone in.
+Gearbox rushed_shift() {
+    auto box = in_third(strict());
+    box.update(kDt, up(), slow_lever(0.3f));
+    int rushed = 0;
+    for (int i = 0; i < 60; ++i) rushed += box.update(kDt, {}, slow_lever(0.3f)).event == Event::Rushed;
+    CHECK_EQ(rushed, 1);
+    CHECK_EQ(box.gear(), kNeutral);
+    return box;
+}
+} // namespace
+
+TEST(a_rushed_gear_slips_in_once_the_revs_match) {
+    const float wanted = slow_lever(0.3f).gear_rpm[4];
+    for (const float step : {0.01f, 0.13f}) { // also when a frame jumps right over the match
+        auto box = rushed_shift();
+        for (int i = 0; i < 300; ++i) CHECK_EQ(box.update(kDt, {}, slow_lever(0.3f, wanted + 0.17f)).event, Event::None); // however long it takes
+        CHECK_EQ(box.gear(), kNeutral);
+        int shifted = 0;
+        for (float rpm = wanted + 0.17f; rpm > wanted - 0.1f && !shifted; rpm -= step)
+            shifted += box.update(kDt, {}, slow_lever(0.3f, rpm)).event == Event::Shifted;
+        CHECK_EQ(shifted, 1);
+        CHECK_EQ(box.gear(), 4);
+    }
+    auto blipped = rushed_shift(); // from below, with gas
+    DriverInput gas;
+    gas.throttle = 1.0f;
+    for (float rpm = wanted - 0.2f; rpm < wanted + 0.1f; rpm += 0.01f) blipped.update(kDt, gas, slow_lever(0.3f, rpm));
+    CHECK_EQ(blipped.gear(), 4);
+}
+
+TEST(a_rushed_gear_goes_in_with_the_clutch_or_is_given_up) {
+    auto clutch = rushed_shift();
+    CHECK_EQ(clutch.update(kDt, clutch_in(), slow_lever(0.3f)).gear, 4);
+
+    auto neutral = rushed_shift();
+    DriverInput n;
+    n.neutral = true;
+    CHECK_EQ(neutral.update(kDt, n, slow_lever(0.3f)).pending, kNeutral);
+
+    auto back = rushed_shift();
+    CHECK_EQ(back.update(kDt, down(), slow_lever(0.3f)).pending, 3); // the gear it came from
+}
+
+TEST(a_rushed_reverse_waits_for_the_clutch_and_a_slow_car) {
+    for (const bool fast : {false, true}) {
+        Gearbox box(strict());
+        box.reset();
+        auto car = at(0);
+        car.lever_time = 0.3f;
+        box.update(kDt, down(), car);
+        for (int i = 0; i < 60; ++i) box.update(kDt, {}, car);
+        CHECK_EQ(box.gear(), kNeutral);
+        if (fast) {
+            car.speed = car.forward = 20.0f;
+            box.update(kDt, {}, car);
+        }
+        for (int i = 0; i < 5; ++i) box.update(kDt, clutch_in(), car);
+        CHECK_EQ(box.gear(), fast ? kNeutral : kReverse);
+    }
+}
+
+// Its idle is 850 of 8500 rpm, below stall_rpm: rolling just above idle it stalled.
+TEST(a_simulated_engine_decides_alone_when_it_stalls) {
+    Gearbox box;
+    box.reset();
+    box.update(kDt, up(), at(2));
+    VehicleSnapshot vehicle = at(2);
+    vehicle.game_rpm = vehicle.wheel_rpm = 1000.0f / 8500.0f;
+    vehicle.engine_simulated = true;
+    run_for(box, 3.0f, {}, vehicle);
+    CHECK(!box.stalled());
+    vehicle.engine_died = true;
+    CHECK_EQ(box.update(kDt, {}, vehicle).event, Event::Stalled);
 }

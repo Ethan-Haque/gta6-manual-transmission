@@ -95,7 +95,9 @@ using TickCallback = void (*)();
 
 // Gets ready to call natives and hooks the game's script update; `tick` then runs once per frame on
 // the game thread, after the game's own scripts.
-bool initialize(const memory::Image& image, TickCallback tick);
+// `give_up` runs once if the tick keeps faulting, which is then not called again. It must not call natives. Only on Windows:
+// PengVIn stops at the first fault, see pengvin::run_tick.
+bool initialize(const memory::Image& image, TickCallback tick, TickCallback give_up = nullptr);
 // Unhooks and waits for an in-flight tick to finish. False means the DLL must stay loaded.
 bool shutdown();
 [[nodiscard]] bool ready() noexcept;

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work, or the car behaves oddly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please look at [Troubleshooting](https://github.com/Ethan-Haque/gta6-manual-transmission#troubleshooting) first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: In which vehicle, and what were you doing? A short video helps with driving problems.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the mod
+      description: In the first line of `mt.log`, or in the properties of the DLL.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Runner
+      options: [VODKA, LARP (larp-amd), LarpMoreBetter (LMB), VIctory Bogdy, PengVIn (Linux), Another one]
+    validations:
+      required: true
+  - type: input
+    id: runner-version
+    attributes:
+      label: Version of the runner
+  - type: dropdown
+    id: device
+    attributes:
+      label: You drive with
+      options: [Keyboard, Xbox controller, PlayStation controller, Another controller]
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: mt.log
+      description: Drag the file here. On Windows it is in `%LOCALAPPDATA%\gta6-mt\`, on Linux in `.pengvin/data/gta6-manual-transmission/` in the mods folder. No file? Then say so.
+    validations:
+      required: true
+  - type: input
+    id: mods
+    attributes:
+      label: Other mods and trainers

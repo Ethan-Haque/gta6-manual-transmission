@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dev/virtual_pad.hpp"
 #include "input/pad_router.hpp"
 #include "trans/pedals.hpp"
 
@@ -17,6 +18,7 @@ namespace pad_hook {
 struct RawPad {
     std::uint16_t buttons{};
     std::uint16_t layered{}; // of these, pressed while View was held: not for driving
+    std::uint16_t passed{};  // what the game got, after all changes
     float left_trigger{};
     float right_trigger{};
     bool present{};       // the game read a pad within the last second
@@ -35,6 +37,10 @@ RawPad latest() noexcept;
 // The game's own rumble goes on: the stronger one wins. Refresh it: it ends after half a second without a call.
 // False if it is not possible.
 bool set_rumble(float low, float high) noexcept;
+// What the game itself asks of the motors, without ours. Known from the first watch_game_rumble() on, and never on PengVIn.
+struct Motors { float low{}, high{}; };
+[[nodiscard]] Motors game_rumble() noexcept;
+void watch_game_rumble() noexcept; // while the player drives; cheap once it works
 
 // Set every frame by the mod. While routing is off, or the game is in a menu, it gets the pad unchanged.
 void set_routing(bool active, const trans::PedalContext& context, const Hidden& hidden) noexcept;
@@ -46,6 +52,11 @@ void set_captured(std::uint16_t xinput_buttons) noexcept;
 void set_layer(const input::ViewLayer::Setup& setup) noexcept;
 // Replaces the player's pedals while active (the engine test works the throttle itself).
 void set_override(bool active, float throttle) noexcept;
+// The test driver's controller (src/dev): takes the place of the real one until released, or until the player touches theirs.
+[[nodiscard]] bool virtual_supported() noexcept;
+void set_virtual(const dev::PadValues& pad) noexcept; // every frame
+void release_virtual() noexcept;
+[[nodiscard]] bool virtual_touched() noexcept;
 // The throttle comes from a key: ease it in and out like a foot, so it can be modulated.
 void set_key_throttle(bool held) noexcept;
 // The player drives with the keyboard. Only matters where the game reads it past the pad: see key_pedals.

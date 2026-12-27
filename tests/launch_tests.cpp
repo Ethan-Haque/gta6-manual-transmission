@@ -71,6 +71,74 @@ TEST(dropped_clutch_without_gas_lurches_and_dies) {
     }
 }
 
+namespace {
+// Recorded on the drag strip: a strong SUV with a very short first gear, its clutch dropped without gas in Hardcore. The
+// game's clutch then snaps the tyres onto its own idling engine in every third step, which looked like a car that had got
+// going: it idled along instead of stalling. Seconds until it died, negative: never.
+float drop_the_suv(float lurch, float dt, float& top) {
+    constexpr float idle = 850.0f, peak = 840.0f, radius = 0.395f, ratio = 23.119f, mass = 2200.0f, grip = 12.5f;
+    LaunchEngine launch;
+    LaunchConfig config;
+    config.inertia = 0.2f * car_feel(Kind::Luxury, peak, 6400.0f).inertia;
+    config.assist = false;
+    config.lurch = lurch;
+    float speed = 0.0f, rpm = idle;
+    top = 0.0f;
+    float given = 0.0f;
+    int step = 0;
+    for (float t = 0.0f; t < 3.0f; t += dt) {
+        const float road = speed / radius * ratio * 9.5493f;
+        const float wheels = given > 1.0f && ++step % 3 == 0 ? std::max(road, idle) : road;
+        const auto out = launch.update({std::min(1.0f, 0.15f + t / 0.15f), 0.0f, rpm, wheels, idle, 6400.0f, -8.5f, peak, dt,
+            false, road, wheels}, config);
+        given = out.engagement;
+        if (out.died) return t;
+        rpm = out.active ? std::max(out.rpm, idle) : std::max(wheels, idle);
+        const float push = out.active && rpm > wheels ? out.engagement * 0.85f * peak * ratio / radius / mass : 0.0f;
+        speed = std::max(0.0f, speed + (std::min(push, grip) - 0.15f) * dt);
+        top = std::max(top, speed);
+    }
+    return -1.0f;
+}
+} // namespace
+
+// With gas the tyres spinning up to the engine end the lurch, long before the car itself is that fast. Recorded in reverse:
+// waiting for the car shook it to and fro at the full force of the clutch until the engine died.
+TEST(spinning_wheels_end_the_lurch_with_gas) {
+    for (const float dt : kRates) {
+        LaunchEngine launch;
+        LaunchConfig config;
+        config.inertia = 0.2f * car_feel(Kind::Luxury, 840.0f, 6400.0f).inertia;
+        config.assist = false;
+        config.lurch = 3.5f;
+        LaunchOutput out{};
+        float rpm = 850.0f, wheels = 0.0f, over = -1.0f;
+        for (float t = 0.0f; t < 1.0f && over < 0.0f; t += dt) {
+            out = launch.update({std::min(1.0f, 0.15f + t / 0.15f), 1.0f, rpm, wheels, 850.0f, 6400.0f, 700.0f, 840.0f, dt,
+                false, 0.1f * wheels, wheels}, config); // the car itself hardly moves yet
+            CHECK(!out.died);
+            if (out.met) over = t;
+            rpm = std::max(out.rpm, 850.0f);
+            if (t > 0.1f) wheels = std::min(wheels + 25000.0f * dt, rpm); // the tyres let go
+        }
+        CHECK(over > 0.0f);
+        CHECK(over < 0.4f);
+    }
+}
+
+TEST(a_harder_lurch_does_not_save_the_engine) {
+    for (const float dt : {1.0f / 45.0f, 1.0f / 140.0f}) {
+        for (const float lurch : {1.0f, 1.5f, 3.5f, 5.0f}) {
+            float top = 0.0f;
+            const float t = drop_the_suv(lurch, dt, top);
+            std::printf("    lurch %.1f: died after %.2f s, %.2f m/s\n", lurch, t, top);
+            CHECK(t > 0.1f);
+            CHECK(t < 0.8f);
+            CHECK(top < 2.2f);
+        }
+    }
+}
+
 TEST(pull_follows_the_gas) {
     for (const float dt : kRates) {
         float previous = 99.0f;
@@ -165,6 +233,22 @@ TEST(light_gas_can_stall_without_the_help) {
     CHECK(car.out.died);
 }
 
+TEST(a_quarter_of_the_gas_bogs_without_the_help_but_does_not_stall) {
+    for (const float dt : kRates) {
+        Car car;
+        car.dt = dt;
+        car.config.assist = false;
+        car.config.lurch = 2.0f;
+        car.config.inertia = 0.2f;
+        car.throttle = 0.19f; // what the game made of a quarter
+        car.drop(4.0f);
+        std::printf("    down to %.0f rpm, %.1f m/s\n", car.lowest, car.speed);
+        CHECK(!car.out.died);
+        CHECK(car.lowest < 0.8f * kIdle);
+        CHECK(car.speed > 2.0f);
+    }
+}
+
 TEST(revving_first_launches_harder_at_the_same_gas) {
     Car idle, revved;
     idle.throttle = revved.throttle = 0.5f;
@@ -245,13 +329,13 @@ TEST(launch_survives_bad_numbers) {
 }
 
 TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
-    const auto dies = [](bool assist) {
+    const auto dies = [](bool assist, float gas) {
         trans::LaunchEngine engine;
         trans::LaunchConfig config;
         config.assist = assist;
         trans::LaunchInput in;
         in.engagement = 1.0f;
-        in.throttle = 0.4f;
+        in.throttle = gas;
         in.engine_rpm = 900.0f;
         in.idle_rpm = 850.0f;
         in.max_rpm = 5200.0f;
@@ -266,8 +350,9 @@ TEST(launch_assist_decides_whether_a_dropped_clutch_with_gas_stalls) {
         }
         return false;
     };
-    CHECK(dies(false));
-    CHECK(!dies(true));
+    CHECK(dies(false, 0.09f)); // too little gas
+    CHECK(!dies(false, 0.4f)); // it only bogs
+    CHECK(!dies(true, 0.4f));
 }
 
 namespace {
@@ -296,7 +381,7 @@ float truck_launch(float inertia, float ratio, float gas, float share, float dt)
 } // namespace
 
 TEST(a_truck_pulls_away_on_gas_and_still_stalls_without) {
-    const float hardcore = 0.2f * car_feel(1850.0f, 2200.0f).inertia, easy = 0.4f * car_feel(1850.0f, 2200.0f).inertia;
+    const float hardcore = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia, easy = 0.4f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
     for (const float dt : kRates) {
         for (const float inertia : {hardcore, easy}) {
             for (const float ratio : {13.81f, 22.0f}) { // first and reverse
@@ -356,7 +441,7 @@ TEST(spinning_wheels_do_not_eat_a_heavy_flywheel) {
 
 // Recorded on Hardcore: at a third of the gas the clutch pushed 2.5 times as hard as the game's can, and the tyres span.
 TEST(a_truck_on_light_gas_pulls_away_without_spinning) {
-    const float inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+    const float inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
     for (const float dt : kRates) {
         for (const float gas : {0.2f, 0.35f, 0.7f, 1.0f}) {
             LaunchEngine launch;
@@ -388,7 +473,7 @@ TEST(a_truck_survives_short_lifts_but_not_no_gas) {
         for (const bool blips : {true, false}) {
             LaunchEngine launch;
             LaunchConfig config;
-            config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+            config.inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
             config.assist = false;
             config.lurch = 3.5f;
             float rpm = 900.0f, speed = 0.0f, most = 0.0f;
@@ -593,7 +678,7 @@ TEST(idling_along_on_the_flat_or_a_gentle_slope_goes_on) {
         Hill semi;
         semi.dt = dt;
         semi.idle = 650.0f; semi.max = 2200.0f; semi.peak = 1850.0f; semi.radius = 0.6f; semi.mass = 13000.0f; semi.ratio = 13.81f; semi.drag = 50.0f;
-        semi.config.inertia = 0.2f * car_feel(1850.0f, 2200.0f).inertia;
+        semi.config.inertia = 0.2f * car_feel(Kind::Truck, 1850.0f, 2200.0f).inertia;
         semi.pull_away();
         CHECK(semi.idle_along(30.0f) < 0.0f);
         std::printf("    others: %.0f of 850, semi %.0f of 650 rpm\n", reference.wheels(), semi.wheels());
@@ -642,5 +727,35 @@ TEST(launch_assist_keeps_idling_up_the_hill) {
         car.config.assist = true;
         car.pull_away();
         CHECK(car.idle_along(12.0f) < 0.0f);
+    }
+}
+
+// A supercar whose idle is a tenth of its highest revs: just above idle it stalled at 1000 rpm, rolling in any gear.
+TEST(a_supercar_rolls_on_at_idle_in_any_gear) {
+    constexpr float idle = 850.0f, max = 8500.0f, peak = 575.0f, radius = 0.35f, mass = 1500.0f;
+    for (const float dt : kRates) {
+        for (const float ratio : {19.33f, 8.52f, 5.10f}) {
+            LaunchEngine launch;
+            LaunchConfig config;
+            config.inertia = 0.23f;
+            float speed = 1000.0f / 9.5493f / ratio * radius, rpm = 1000.0f;
+            const auto step = [&](float brake) {
+                const float wheels = speed / radius * ratio * 9.5493f;
+                const auto out = launch.update({1.0f, 0.0f, rpm, wheels, idle, max, -15.0f, peak, dt, false, wheels, wheels}, config);
+                rpm = std::max(out.active ? out.rpm : wheels, idle);
+                const float drive = out.active ? out.engagement * 0.85f * peak * (rpm > wheels ? 1.0f : -1.0f) : -15.0f;
+                speed = std::max(0.0f, speed + (drive * ratio / radius / mass - 0.15f - brake) * dt);
+                return out.died;
+            };
+            bool died = false;
+            for (float t = 0.0f; t < 5.0f; t += dt) died = died || step(0.0f);
+            CHECK(!died);
+            CHECK(speed > 0.5f * idle / 9.5493f / ratio * radius);
+            float at = -1.0f;
+            for (float t = 0.0f; t < 8.0f && at < 0.0f; t += dt) if (step(3.0f)) at = speed;
+            std::printf("    ratio %.1f: braked, it died at %.2f m/s\n", ratio, at);
+            CHECK(at >= 0.0f);
+            CHECK(at < 1.0f);
+        }
     }
 }

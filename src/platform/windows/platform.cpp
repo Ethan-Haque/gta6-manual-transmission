@@ -3,6 +3,8 @@
 #include <Windows.h>
 #include <ShlObj.h>
 
+#include <cstring>
+
 extern "C" IMAGE_DOS_HEADER __ImageBase; // this DLL
 
 namespace platform {
@@ -48,11 +50,12 @@ unsigned long replace_file(const std::filesystem::path& fresh, const std::filesy
     return MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : GetLastError();
 }
 
-std::string font_path(const char* file) {
+Font font(const char* file) {
     char windows[MAX_PATH]{};
     GetWindowsDirectoryA(windows, MAX_PATH);
     std::string path = std::string(windows) + "\\Fonts\\" + file;
-    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string{};
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return {};
+    return {path, {}};
 }
 
 // Tells after a hot reload which build is running.
@@ -66,9 +69,14 @@ std::string build_time() {
 }
 
 std::string program() {
-    char path[MAX_PATH]{};
+    char path[MAX_PATH]{}, local[MAX_PATH]{};
     GetModuleFileNameA(nullptr, path, MAX_PATH);
-    return path;
+    // LARP and LMB have the same file name, so the usual folder is told too, without the user's name in front.
+    const auto length = GetEnvironmentVariableA("LOCALAPPDATA", local, MAX_PATH);
+    if (length && length < MAX_PATH && _strnicmp(path, local, length) == 0 && path[length] == '\\')
+        return std::string("%LOCALAPPDATA%") + (path + length);
+    const char* const name = std::strrchr(path, '\\');
+    return name ? name + 1 : path;
 }
 
 } // namespace platform

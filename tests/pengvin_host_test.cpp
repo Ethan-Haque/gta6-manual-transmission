@@ -1,5 +1,5 @@
 // A make-believe PengVIn with a make-believe game: loads the real libgta6_mt.so and checks what it does.
-//   pengvin_host_test <library> <assets folder> <case>
+//   pengvin_host_test <library> <case>
 #include "config.hpp"
 #include "core/pattern.hpp"
 #include "game/patterns.hpp"
@@ -98,6 +98,7 @@ void build_game() {
     code("brake", place(0x1000, kUpdateBrakesPattern));
     code("engine", place(0x1400, kStepEnginePattern));
     code("match", place(0x1800, kMatchSpeedPattern));
+    code("steer", place(0x3000, kSteerWheelsPattern));
     auto* const sound = place(0x1C00, kSoundStatePattern);
     code("sound", sound);
     aim(sound + 0x1A, g_image + kText + 0x2800);
@@ -149,6 +150,9 @@ GAMECALL void brake(std::uintptr_t s, float t, float b, float a, float c, float 
                     std::uint32_t g, float dt) {
     note("brake", s, t, b, a, c, d, h, e, f, special, g, dt);
 }
+GAMECALL void steer(std::uintptr_t s, float angle, float rear, float assist, std::int32_t mode, std::uintptr_t velocities) {
+    note("steer", s, angle, rear, assist, mode, velocities);
+}
 GAMECALL void engine(std::uintptr_t s, float t, float b, float h, float dt) { note("engine", s, t, b, h, dt); }
 GAMECALL float match(std::uintptr_t box, float wheel) { note("match", box, wheel); return 123.5f; }
 GAMECALL void sound(std::uintptr_t s, std::uintptr_t state) { note("sound", s, state); }
@@ -160,7 +164,7 @@ template<typename F> F detour(const char* name, F) { return reinterpret_cast<F>(
 // ---------- the host ----------
 
 bool g_keys[256]{};
-bool g_in_car = true, g_crash = false;
+bool g_in_car = true, g_crash = false, g_passenger = false, g_needs_keys = false, g_engine_on = false;
 std::map<std::uint64_t, int> g_native_calls;
 
 void host_log(std::uintptr_t, pengvin_log_level_t, pengvin_utf8_t m) {
@@ -195,7 +199,7 @@ bool install_detour(std::uintptr_t, std::uintptr_t target, const std::uint8_t*, 
         {"clutch", reinterpret_cast<std::uintptr_t>(&clutch)}, {"gear", reinterpret_cast<std::uintptr_t>(&gear)},
         {"step", reinterpret_cast<std::uintptr_t>(&step)}, {"brake", reinterpret_cast<std::uintptr_t>(&brake)},
         {"engine", reinterpret_cast<std::uintptr_t>(&engine)}, {"match", reinterpret_cast<std::uintptr_t>(&match)},
-        {"sound", reinterpret_cast<std::uintptr_t>(&sound)}};
+        {"sound", reinterpret_cast<std::uintptr_t>(&sound)}, {"steer", reinterpret_cast<std::uintptr_t>(&steer)}};
     for (const auto& [name, address] : g_code) {
         if (address != target) continue;
         *original = originals.at(name);
@@ -205,6 +209,12 @@ bool install_detour(std::uintptr_t, std::uintptr_t target, const std::uint8_t*, 
     return false;
 }
 
+bool patch_live(std::uintptr_t, std::uintptr_t address, const std::uint8_t* expected, const std::uint8_t* bytes, std::size_t size) {
+    if (std::memcmp(reinterpret_cast<const void*>(address), expected, size) != 0) return false;
+    std::memcpy(reinterpret_cast<void*>(address), bytes, size);
+    return true;
+}
+
 const NativeHashes kNatives;
 bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, std::uint64_t* results, std::size_t cap) {
     ++g_native_calls[hash];
@@ -212,7 +222,10 @@ bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, st
     if (hash == kNatives.player_ped) out[0] = out[1] = 1;
     else if (hash == kNatives.entity_exists) out[0] = count == 2 && args[0] == args[1] && args[0] != 0;
     else if (hash == kNatives.vehicle_ped_is_in) out[0] = out[1] = g_in_car ? 2 : 0;
-    else if (hash == kNatives.ped_in_vehicle_seat) out[0] = out[1] = static_cast<std::int32_t>(args[2]) == -1 ? 1 : 0;
+    else if (hash == kNatives.ped_in_vehicle_seat) out[0] = out[1] = static_cast<std::int32_t>(args[2]) != -1 ? 0 : g_passenger ? 3 : 1;
+    else if (hash == kNatives.seat_ped_is_using) out[0] = g_passenger ? 1 : static_cast<std::uint32_t>(-1);
+    else if (hash == kNatives.needs_keys) out[0] = g_needs_keys;
+    else if (hash == kNatives.engine_running) out[0] = g_engine_on;
     else if (hash == kNatives.entity_speed && g_crash) *reinterpret_cast<volatile int*>(8) = 1;
     std::memcpy(results, out, cap * 8);
     return true;
@@ -248,6 +261,11 @@ void draw_mesh(std::uintptr_t, std::uint32_t canvas, const pengvin_mesh_vertex_t
     }
 }
 
+std::uint32_t g_extras = 0, g_taken = 0; // held on the first pad besides its buttons; what the mod took of it
+std::uint32_t pad_extras(std::uintptr_t, std::uint32_t slot) { return slot == 0 ? g_extras : 0; }
+std::vector<std::pair<int, bool>> g_injected;
+bool inject_key(std::uintptr_t, std::uint8_t vk, bool down) { g_injected.emplace_back(vk, down); return true; }
+
 pengvin_host_api_t g_host{};
 pengvin_mod_callbacks_t g_callbacks{};
 
@@ -269,9 +287,12 @@ void build_host() {
     g_host.memory.write = &mem_write;
     g_host.memory.is_readable = &mem_readable;
     g_host.memory_ext.run_guarded = &run_guarded;
+    g_host.memory_ext.patch_live = &patch_live;
     g_host.hooks.install_detour = &install_detour;
     g_host.input.is_key_down = &key_state;
     g_host.input.window_focused = &focused;
+    g_host.input_ext.inject_key = &inject_key;
+    g_host.input_more.pad_extras = &pad_extras;
     g_callbacks.size = sizeof(g_callbacks);
 }
 
@@ -294,13 +315,16 @@ std::string mod_log() {
     return s.str();
 }
 
+float g_revs = 110.0f; // of an engine that idles at 100 and reaches 700
+
 // One frame: the pads are read, the physics step the car, the scripts run.
 pengvin_pad_t frame(pengvin_pad_t pad = {}, bool connected = true) {
     for (std::uint32_t slot = 0; slot < 4; ++slot) {
         pengvin_pad_t none{};
-        g_callbacks.on_gamepad(0, slot, slot == 0 && connected, slot == 0 ? &pad : &none);
+        const auto taken = g_callbacks.on_gamepad(0, slot, slot == 0 && connected, slot == 0 ? &pad : &none);
+        if (slot == 0) g_taken = taken;
     }
-    if (g_detours.count(g_code["clutch"])) HOOKED(clutch)(gearbox(), 0.0f, 0.0f, 0u, 100.0f, 700.0f, 110.0f, 0.0f, 0.007f);
+    if (g_detours.count(g_code["clutch"])) HOOKED(clutch)(gearbox(), 0.0f, 0.0f, 0u, 100.0f, 700.0f, g_revs, 0.0f, 0.007f);
     g_callbacks.tick(0, 0, 0.007, true);
     std::this_thread::sleep_for(std::chrono::milliseconds(7));
     return pad;
@@ -317,6 +341,15 @@ Pedals physics(float throttle, float brake) {
     at<float>(input, 0x14) = brake;
     HOOKED(step)(reinterpret_cast<std::uintptr_t>(mover), 1, reinterpret_cast<std::uintptr_t>(input), 0.0f, 0.007f);
     return {at<float>(input, 0x10), at<float>(input, 0x14)};
+}
+
+// What the wheels are told when the game steers like this: steering, rear steering, assist, mode.
+std::vector<double> wheels(float angle, float rear, float assist, int mode) {
+    alignas(16) std::uint8_t simulation[0x100]{};
+    at<std::uintptr_t>(simulation, 8) = reinterpret_cast<std::uintptr_t>(g_vehicle) | 3;
+    HOOKED(steer)(reinterpret_cast<std::uintptr_t>(simulation), angle, rear, assist, mode, 77);
+    CHECK(g_called == "steer" && g_got.size() == 6 && g_got[5] == 77);
+    return {g_got.begin() + 1, g_got.begin() + 5};
 }
 
 // Whether the gear is the mod's: then the game's own shift logic is left out.
@@ -339,7 +372,7 @@ void refused(const char* library, const char* why) {
 void arguments(const char* library) {
     settings(3);
     CHECK(start(library));
-    CHECK(g_detours.size() == 7);
+    CHECK(g_detours.size() == 8);
     const auto got = [](const char* name, std::vector<double> want) {
         if (g_called == name && g_got == want) return true;
         std::printf("  %s called, got:", g_called.c_str());
@@ -355,6 +388,8 @@ void arguments(const char* library) {
     CHECK(got("step", {1, 2, 3, 4, 5}));
     HOOKED(brake)(0, 1, 2, 3, 4, 5, 6, 7, 8, -9, 10u, 11);
     CHECK(got("brake", {0, 1, 2, 3, 4, 5, 6, 7, 8, -9, 10, 11}));
+    HOOKED(steer)(0, 1, 2, 3, -4, 5);
+    CHECK(got("steer", {0, 1, 2, 3, -4, 5}));
     HOOKED(engine)(0, 1, 2, 3, 4);
     CHECK(got("engine", {0, 1, 2, 3, 4}));
     CHECK(HOOKED(match)(1, 2) == 123.5f);
@@ -449,6 +484,7 @@ void drive(const char* library) {
     const auto o = surface();
     for (int i = 0; i < 40; ++i) { frame(); g_callbacks.overlay(0, &o); }
     CHECK(g_canvas == 1);
+    CHECK(mod_log().find("(segoeui.ttf)") != std::string::npos); // the font inside the library, not ImGui's own
     CHECK(g_meshes > 0 && g_triangles > 100);
     CHECK(!g_bad_mesh && g_clips == 0);
     const auto gauge = g_triangles / 40;
@@ -470,10 +506,160 @@ void drive(const char* library) {
     CHECK(frame(down).buttons == down.buttons);
     frames(5);
 
+    CHECK(wheels(0.5f, 0.25f, 0.125f, 2) == (std::vector<double>{0.5, 0.25, 0.125, 2})); // the driver's
     g_in_car = false;
     frames(5);
     CHECK(frame(b).buttons == b.buttons); // on foot all of it is the game's
+    CHECK(held_gear() == 3); // the car stays as it was left, or the game would drive it off by itself
+    frames(200);
+    for (const int mode : {0, 1}) { // and nothing steers it, the game's assist neither
+        const auto got = wheels(-1.0f, 0.5f, 0.875f, mode);
+        CHECK(std::abs(got[0]) < 0.01 && got[1] == 0 && got[2] == 0 && got[3] == 1);
+    }
+    g_in_car = true;
+    frames(5);
+    CHECK(wheels(-1.0f, 0.0f, 0.5f, 2) == (std::vector<double>{-1, 0, 0.5, 2})); // back in: the driver's at once
+    g_callbacks.shutdown(0);
+}
+
+pengvin_pad_t pad_of(std::uint32_t buttons) { pengvin_pad_t p{}; p.buttons = buttons; return p; }
+
+bool menu_open() { // it takes the D-pad
+    const bool open = frame(pad_of(PENGVIN_PAD_DPAD_DOWN)).buttons == 0;
+    frames(3);
+    return open;
+}
+
+// A DualSense whose touchpad is View: Create comes only as an extra button, and changes the camera unless blocked.
+void create(const char* library) {
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    CHECK(!menu_open());
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == UINT32_MAX);
+    CHECK(frame().buttons == 0 && g_taken == 0); // blocked only once
+    for (int i = 0; i < 5; ++i) CHECK(frame(pad_of(PENGVIN_PAD_B)).buttons == PENGVIN_PAD_B && g_taken == 0);
+    g_extras = 0;
+    frames(60);
+    CHECK(held_gear() == 1); // that B was the game's
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    frames(5);
+    for (int i = 0; i < 10; ++i) CHECK(frame(pad_of(PENGVIN_PAD_Y)).buttons == 0);
+    g_extras = 0;
+    CHECK(frame().buttons == 0); // used, so no tap
+    frames(5);
+    CHECK(menu_open());
+    frames(5, pad_of(PENGVIN_PAD_B));
+    frames(5);
+    CHECK(!menu_open());
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    frames(5);
+    g_extras = 0;
+    CHECK(g_injected.empty());
+    for (int i = 0; i < 40; ++i) CHECK(frame().buttons == 0); // a tap is no View, which opens the map
+    CHECK((g_injected == std::vector<std::pair<int, bool>>{{'V', true}, {'V', false}}));
+    frames(5, pad_of(PENGVIN_PAD_VIEW)); // the touchpad's is
+    CHECK(frame().buttons == PENGVIN_PAD_VIEW);
+    frames(40);
+    CHECK(g_injected.size() == 2);
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE; // other pads: View and Create are one button
+    for (int i = 0; i < 5; ++i) CHECK(frame(pad_of(PENGVIN_PAD_VIEW)).buttons == 0 && g_taken == 0);
+    g_extras = 0;
+    frames(40);
+
+    g_in_car = false;
+    frames(5);
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == 0); // on foot it is PengVIn's
+    g_in_car = true;
+    frames(5);
+    CHECK(frame().buttons == 0 && g_taken == 0); // and stays so until it is let go
+    g_extras = 0;
+    CHECK(frame().buttons == 0);
+}
+
+// A PengVIn that cannot tell about Create: the touchpad, which is View, does the same.
+void create_old_host(const char* library) {
+    g_host.size = offsetof(pengvin_host_api_t, input_more);
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == 0);
+    g_extras = 0;
+    frames(60, pad_of(PENGVIN_PAD_VIEW | PENGVIN_PAD_Y));
+    frames(5);
+    CHECK(menu_open());
+}
+
+// In the back of a taxi: nobody has left its driver's seat before, and it is not the player who sits there.
+void passenger(const char* library) {
+    g_passenger = true;
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    pengvin_pad_t pad{};
+    pad.buttons = PENGVIN_PAD_B;
+    pad.left_trigger = 0.8f;
+    pad.right_trigger = 0.6f;
+    for (int i = 0; i < 5; ++i) {
+        const auto got = frame(pad);
+        CHECK(got.buttons == pad.buttons && got.left_trigger == pad.left_trigger && got.right_trigger == pad.right_trigger);
+    }
+    frames(60);
+    CHECK(held_gear() == -99); // the game's own
+    CHECK(physics(0.4f, 0.0f).throttle == 0.4f);
+
+    g_passenger = false; // over to the wheel
+    frames(20);
+    pad = {};
+    pad.buttons = PENGVIN_PAD_B;
+    frames(5, pad);
+    frames(60);
+    CHECK(held_gear() == 2);
+
+    g_passenger = true; // and back
+    frames(60);
+    CHECK(frame(pad).buttons == pad.buttons);
     CHECK(held_gear() == -99);
+    CHECK(mod_log().find("the car is theirs") != std::string::npos);
+    g_callbacks.shutdown(0);
+}
+
+// A parked car that has to be hotwired: the game does that, with all of its buttons, and only then the mod drives.
+void locked(const char* library) {
+    g_needs_keys = true;
+    settings(3, "[gearbox]\nauto_clutch = false\n");
+    CHECK(start(library));
+    frames(20);
+    pengvin_pad_t pad{};
+    pad.buttons = PENGVIN_PAD_B | PENGVIN_PAD_X | PENGVIN_PAD_LEFT_SHOULDER | PENGVIN_PAD_DPAD_RIGHT;
+    pad.right_trigger = 0.6f;
+    for (int i = 0; i < 5; ++i) {
+        const auto got = frame(pad);
+        CHECK(got.buttons == pad.buttons && got.right_trigger == pad.right_trigger);
+    }
+    frames(300); // the mod would long have started it
+    CHECK(g_native_calls[kNatives.set_engine_on] == 0);
+    CHECK(held_gear() == -99);
+    CHECK(physics(0.4f, 0.0f).throttle == 0.4f);
+    CHECK(mod_log().find("has to be stolen first") != std::string::npos);
+
+    g_engine_on = true; // hotwired; the game may go on to say that it needs keys
+    frames(20);
+    CHECK(mod_log().find("The car is stolen: engine running") != std::string::npos);
+    CHECK(mod_log().find("after the start: mode") != std::string::npos);
+    pad = {};
+    pad.buttons = PENGVIN_PAD_B;
+    CHECK(frame(pad).buttons == 0);
+    g_engine_on = false; // a stall does not lock it again
+    frames(20);
+    CHECK(frame(pad).buttons == 0);
     g_callbacks.shutdown(0);
 }
 
@@ -548,10 +734,89 @@ void fault(const char* library) {
     g_callbacks.shutdown(0);
 }
 
+// The controller's effects, as the game makes them and PengVIn's own function gets them.
+struct PadEffect;
+using KindFn = GAMECALL std::int32_t (*)(const PadEffect*);
+struct PadEffect { const KindFn* table; std::uint32_t target, unknown; std::uint8_t values[16]; std::int32_t kind; };
+struct PadEffects { const PadEffect* const* items; std::uint32_t count; };
+GAMECALL std::int32_t pad_effect_kind(const PadEffect* e) { return e->kind; }
+constexpr KindFn kPadEffectTable[2]{nullptr, &pad_effect_kind};
+constexpr std::uint32_t kL2 = 2, kR2 = 3;
+struct Sent { std::uint32_t target; int kind, a, b, c; bool operator==(const Sent&) const = default; };
+std::vector<Sent> g_sent;
+GAMECALL void send_effects(void* pad, const PadEffects* list) {
+    const bool own = !pad; // sent by the mod itself, which must not be for anything but the gas trigger
+    CHECK(own || pad == g_vehicle);
+    g_sent.clear();
+    for (std::uint32_t i = 0; i < list->count; ++i) {
+        const auto* e = list->items[i];
+        CHECK(!own || e->target == kR2);
+        g_sent.push_back({e->target, e->table[1](e), e->values[0], e->values[1], e->values[2]});
+    }
+}
+std::uintptr_t& effects_slot() { return at<std::uintptr_t>(g_image, kGame.pad_effects_slot_rva); }
+std::vector<Sent> game_effects(const std::vector<PadEffect>& effects) {
+    std::vector<const PadEffect*> items;
+    for (const auto& e : effects) items.push_back(&e);
+    const PadEffects list{items.data(), static_cast<std::uint32_t>(items.size())};
+    reinterpret_cast<GAMECALL void (*)(void*, const PadEffects*)>(effects_slot())(g_vehicle, &list);
+    return g_sent;
+}
+
+void triggers(const char* library) {
+    const auto pengvins = reinterpret_cast<std::uintptr_t>(&send_effects);
+    effects_slot() = pengvins;
+    settings(4, kAutoClutch);
+    CHECK(start(library));
+    CHECK(effects_slot() != pengvins);
+    const PadEffect brake{kPadEffectTable, kL2, 0, {1, 2}, 3}, gas{kPadEffectTable, kR2, 0, {4, 5}, 3};
+    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0}, free{kR2, 2, 0, 0, 0};
+    g_in_car = false;
+    frames(10);
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent})); // on foot nothing is added
+    CHECK(game_effects({}).empty());
+
+    g_sent.clear();
+    g_in_car = true;
+    frames(20);
+    CHECK(g_sent == std::vector{free}); // taken at once, without a call of the game's
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, free})); // ours comes last, the brake is the game's
+    CHECK(game_effects({brake}) == std::vector{brake_sent});
+    pengvin_pad_t pressed{};
+    pressed.right_trigger = 0.8f;
+    g_revs = 698.0f; // at the limiter; the game is silent all the while
+    frames(5, pressed); // soon the mod simulates the engine itself, which slows down
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5 && g_sent[0].b == 1 && g_sent[0].c > 0);
+    g_revs = 110.0f;
+    frames(20);
+    CHECK(g_sent == std::vector{free}); // and it ends
+
+    g_in_car = false;
+    frames(10);
+    CHECK(g_sent == std::vector{gas_sent}); // what the game wanted last
+    CHECK(game_effects({}).empty());
+    g_in_car = true;
+    frames(10);
+    CHECK(g_sent == std::vector{free});
+    std::this_thread::sleep_for(std::chrono::milliseconds(900)); // the tick stands still
+    CHECK(g_sent == std::vector{gas_sent});
+    g_callbacks.shutdown(0);
+}
+
+// A PengVIn that has not put its own function there would not send anything.
+void triggers_unsent(const char* library) {
+    const auto games = reinterpret_cast<std::uintptr_t>(g_image) + kGame.pad_effects_handler_rva;
+    effects_slot() = games;
+    settings(4, kAutoClutch);
+    CHECK(start(library));
+    CHECK(effects_slot() == games);
+    CHECK(mod_log().find("does not bring them") != std::string::npos);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4) return 2;
+    if (argc != 3) return 2;
     setvbuf(stdout, nullptr, _IONBF, 0);
     for (const int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE}) {
         struct sigaction action{};
@@ -563,10 +828,10 @@ int main(int argc, char** argv) {
     if (!mkdtemp(folder)) return 2;
     g_data = folder;
     g_data_text = g_data.string();
-    g_mod_text = argv[2];
+    g_mod_text = g_data_text; // nothing of the mod lies there: the library has to do as a single file
     build_game();
     build_host();
-    const std::string name = argv[3];
+    const std::string name = argv[2];
     if (name == "refuse_abi") { g_host.abi_version = 2; CHECK(!start(argv[1])); CHECK(!g_callbacks.tick); }
     else if (name == "refuse_old") { g_host.size = offsetof(pengvin_host_api_t, fibers); refused(argv[1], "too old"); }
     else if (name == "refuse_image") { at<std::uint32_t>(g_image, 0x88) ^= 1; refused(argv[1], "another build"); }
@@ -575,8 +840,14 @@ int main(int argc, char** argv) {
     else if (name == "arguments") arguments(argv[1]);
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
+    else if (name == "create") create(argv[1]);
+    else if (name == "create_old_host") create_old_host(argv[1]);
+    else if (name == "passenger") passenger(argv[1]);
+    else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
+    else if (name == "triggers") triggers(argv[1]);
+    else if (name == "triggers_unsent") triggers_unsent(argv[1]);
     else return 2;
     if (g_failures) std::printf("--- mt.log\n%s", mod_log().c_str());
     std::error_code error;

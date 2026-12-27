@@ -6,6 +6,7 @@
 #include "game/entity.hpp"
 #include "game/natives.hpp"
 #include "game/physics_hook.hpp"
+#include "game/trigger_effects.hpp"
 #include "hud/overlay.hpp"
 #include "mod.hpp"
 
@@ -66,9 +67,10 @@ bool mouse_callback(std::uintptr_t, std::uint8_t buttons, std::int32_t, std::int
     return stage() >= kKeyboard && healthy() && on_mouse(buttons, wheel);
 }
 
-// The pad is changed in place; the returned mask would only take more away.
+// The pad is changed in place; the returned mask takes more away.
 std::uint32_t gamepad_callback(std::uintptr_t, std::uint32_t slot, bool connected, pengvin_pad_t* pad) {
-    if (stage() >= kDrive && healthy()) on_gamepad(slot, connected, pad);
+    release_camera_key();
+    if (stage() >= kDrive && healthy()) return on_gamepad(slot, connected, pad);
     return 0;
 }
 
@@ -102,6 +104,8 @@ bool start(pengvin_mod_callbacks_t* callbacks) {
         if (!mod::install(image) || !physics_hook::installed() || !physics_hook::drive_input_installed())
             return refuse("the game's code could not be hooked, see mt.log.");
         if (stage() >= kDraw && !overlay::start()) mtlog::write("Continuing without gauge and menu.");
+        if (stage() >= kKeyboard)
+            trigger_effects::install(image.base, config.game.pad_effects_slot_rva, config.game.pad_effects_handler_rva);
     }
 
     callbacks->user = 0;
@@ -112,7 +116,7 @@ bool start(pengvin_mod_callbacks_t* callbacks) {
     callbacks->on_gamepad = &gamepad_callback;
     callbacks->shutdown = &shutdown_callback;
     say(PENGVIN_LOG_INFO, "Manual Transmission loaded, stage " + std::to_string(stage()) + " of " +
-        std::to_string(kPengvinStages) + ". Log and settings: " + mtlog::data_directory().string());
+        std::to_string(kPengvinStages) + ".");
     return true;
 }
 

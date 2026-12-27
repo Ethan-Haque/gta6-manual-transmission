@@ -14,7 +14,7 @@ namespace input {
 struct Frame {
     trans::DriverInput driver;
     bool toggle_mod{};
-    bool controller_connected{};
+    bool handbrake{};      // its button is held
     menu::Input menu;
     bool keyboard{};       // the player uses the keyboard, not the controller
     bool key_throttle{};   // the throttle comes from a key or button, not a trigger
