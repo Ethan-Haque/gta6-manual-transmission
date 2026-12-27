@@ -131,6 +131,7 @@ float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
 trans::TriggerFeel g_trigger; // the gas trigger
+trans::TriggerEffect g_trigger_now; // what the mod wants of it, for the recorder
 trans::Rumble g_motors; // what the mod asked for last, for the recorder
 dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
@@ -829,6 +830,9 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     const auto game_motors = pad_hook::game_rumble();
     g_csv << ',' << game_motors.low << ',' << game_motors.high << ',' << g_motors.low << ',' << g_motors.high;
     g_csv << ',' << e.engine_brake;
+    const auto r2 = trigger_effects::game_effect();
+    g_csv << ',' << r2.kind << ',' << r2.values[0] << ',' << r2.values[1] << ',' << r2.values[2] << ','
+          << static_cast<int>(g_trigger_now.amplitude) << ',' << static_cast<int>(g_trigger_now.frequency);
     g_csv << '\n';
 }
 
@@ -867,8 +871,17 @@ void set_burnout(bool on) {
     g_burnout_on = on;
 }
 
+// How much faster than the road the fastest driven wheel turns, m/s.
+float wheelspin(const physics_hook::Engine& engine, float speed) {
+    float fastest = 0.0f;
+    for (const auto& w : engine.wheels)
+        if (w.driven > 0.0f) fastest = std::max(fastest, std::fabs(w.speed) * w.radius);
+    return fastest - speed;
+}
+
 // Every tick, also with nothing to feel: that stops the motors. `out` is null unless the player drives.
-void update_rumble(const trans::GearboxOutput* out, float dt) {
+void update_rumble(const trans::GearboxOutput* out, float dt, float speed = 0.0f) {
+    g_trigger_now = {};
     if (g_rumble_time >= 0.0f) { // the test
         g_rumble_time += dt;
         if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
@@ -900,8 +913,10 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.game_rumbling = std::max(game.low, game.high) > 0.01f;
     g_motors = g_rumble.update(in, g_config.rumble, dt);
     pad_hook::set_rumble(g_motors.low, g_motors.high);
-    const auto effect = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects);
-    if (g_config.trigger_effects > 0.0f && !g_config.keyboard_active) trigger_effects::set(effect);
+    const float lost = engine.live ? trans::grip_lost(wheelspin(engine, speed), speed, g_slide_now) : 0.0f;
+    if (!g_config.keyboard_active) g_trigger_now = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects, lost, g_config.trigger_tyres);
+    // With nothing to tell the trigger is the game's: "off" from here would silence the game's own effects.
+    if (g_trigger_now.amplitude) trigger_effects::set(g_trigger_now);
     else trigger_effects::release();
 }
 
@@ -1805,7 +1820,7 @@ void tick() {
     physics_hook::set_control(control);
     straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
-    update_rumble(out && in_play ? &*out : nullptr, dt);
+    update_rumble(out && in_play ? &*out : nullptr, dt, speed);
     pad_hook::set_keyboard(frame.keyboard);
     pad_hook::set_key_throttle(g_config.key_throttle_ramp && frame.key_throttle && !games_own());
     float drive = 1.0f;

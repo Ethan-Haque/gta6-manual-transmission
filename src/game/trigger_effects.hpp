@@ -14,4 +14,9 @@ bool install(std::uintptr_t image_base, std::uint32_t slot_rva, std::uint32_t ha
 void set(const trans::TriggerEffect& effect) noexcept;
 void release() noexcept; // back to the game, with the effect it wanted last
 
+
+// What the game itself wants of the gas trigger, for recordings. Kinds: docs/reverse-engineering.md; -1 where it is not known.
+struct GameEffect { int kind{-1}, values[3]{}; };
+[[nodiscard]] GameEffect game_effect() noexcept;
+
 } // namespace trigger_effects

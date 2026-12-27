@@ -81,6 +81,7 @@ Pick an action and press the new key or button. In `mt.ini` they are in `[contro
 | Gear Keys | `gear_reverse`, `gear_1` to `gear_6` | empty | straight into a gear |
 | Rumble | `[general] rumble` | 0.3 | 0: off, 1: strongest |
 | Trigger Effects (Linux) | `[general] trigger_effects` | 1 | a DualSense's gas trigger; 0: the game's |
+| Tyre Slip Effect (Linux) | `[general] trigger_tyres` | 0 | how strongly it shakes when the tyres spin or the car drifts; 0: not at all |
 | Button Names | `[general] button_names` | `auto` | `auto`, `xbox` or `playstation` |
 
 ## Only in mt.ini

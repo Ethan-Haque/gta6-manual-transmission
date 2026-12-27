@@ -800,7 +800,7 @@ void triggers(const char* library) {
     CHECK(start(library));
     CHECK(effects_slot() != pengvins);
     const PadEffect brake{kPadEffectTable, kL2, 0, {1, 2}, 3}, gas{kPadEffectTable, kR2, 0, {4, 5}, 3};
-    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0}, free{kR2, 2, 0, 0, 0};
+    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0};
     g_in_car = false;
     frames(10);
     CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent})); // on foot nothing is added
@@ -809,25 +809,31 @@ void triggers(const char* library) {
     g_sent.clear();
     g_in_car = true;
     frames(20);
-    CHECK(g_sent == std::vector{free}); // taken at once, without a call of the game's
-    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, free})); // ours comes last, the brake is the game's
+    CHECK(g_sent.empty()); // nothing to tell: the trigger stays the game's
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent}));
     CHECK(game_effects({brake}) == std::vector{brake_sent});
     pengvin_pad_t pressed{};
     pressed.right_trigger = 0.8f;
     g_revs = 698.0f; // at the limiter; the game is silent all the while
     frames(5, pressed); // soon the mod simulates the engine itself, which slows down
     CHECK(g_sent.size() == 1 && g_sent[0].kind == 5 && g_sent[0].b == 1 && g_sent[0].c > 0);
+    const Sent own = g_sent[0];
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, own})); // ours comes last, the brake is the game's
     g_revs = 110.0f;
     frames(20);
-    CHECK(g_sent == std::vector{free}); // and it ends
+    CHECK(g_sent == std::vector{gas_sent}); // it ends, and the game has back what it wanted last
 
+    g_revs = 698.0f;
+    frames(5, pressed);
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5);
     g_in_car = false;
     frames(10);
-    CHECK(g_sent == std::vector{gas_sent}); // what the game wanted last
+    CHECK(g_sent == std::vector{gas_sent}); // left in the middle of it
     CHECK(game_effects({}).empty());
     g_in_car = true;
-    frames(10);
-    CHECK(g_sent == std::vector{free});
+    frames(20);
+    frames(5, pressed);
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5);
     std::this_thread::sleep_for(std::chrono::milliseconds(900)); // the tick stands still
     CHECK(g_sent == std::vector{gas_sent});
     g_callbacks.shutdown(0);

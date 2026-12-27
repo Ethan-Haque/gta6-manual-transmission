@@ -179,6 +179,7 @@ struct Config {
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
     float trigger_effects = 1.0f; // the same in a DualSense's gas trigger, only on PengVIn. 0: the trigger is the game's
+    float trigger_tyres = 0.0f;   // how much of that tells of spinning tyres and drifts. 0: nothing
     int pengvin_stage = kPengvinStages; // [pengvin] how much of the mod works there, see kPengvinStages
     // The settings named in Feel are those of the device in use; the other device's wait here.
     bool keyboard_active = false; // not saved

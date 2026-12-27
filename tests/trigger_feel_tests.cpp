@@ -44,6 +44,42 @@ TEST(trigger_hints_at_the_limiter_only_right_at_it) {
     CHECK(t.update(car(1.0f, 6950.0f, 6950.0f), 0.0f, 1.0f) == kFree); // off the gas
 }
 
+TEST(grip_is_lost_in_a_drift_and_not_by_pulling_away_hard) {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // As recorded: wheelspin and speed in m/s.
+    CHECK_NEAR(grip_lost(2.1f, 30.0f, 0.0f), 0.0f, 1e-6f);
+    CHECK_NEAR(grip_lost(2.2f, 18.0f, 0.0f), 0.0f, 1e-6f);
+    CHECK_NEAR(grip_lost(1.0f, 0.5f, 0.0f), 0.0f, 1e-6f); // starting to roll
+    CHECK(grip_lost(16.2f, 15.1f, 0.06f) > 0.9f);
+    CHECK(grip_lost(-1.1f, 16.0f, 1.0f) > 0.5f); // sideways, between two gears
+    CHECK(grip_lost(7.8f, 17.7f, 0.0f) < grip_lost(12.0f, 17.7f, 0.0f));
+    CHECK_NEAR(grip_lost(nan, 10.0f, 0.0f), 0.0f, 1e-6f);
+}
+
+TEST(trigger_tells_of_spinning_tyres_only_on_the_gas) {
+    TriggerFeel t;
+    const auto some = t.update(kCalm, 1.0f, 1.0f, 0.2f, 1.0f), much = t.update(kCalm, 1.0f, 1.0f, 1.0f, 1.0f);
+    CHECK(some.amplitude >= 2 && much.amplitude > some.amplitude && much.amplitude <= 8);
+    CHECK(t.update(kCalm, 0.0f, 1.0f, 1.0f, 1.0f) == kFree);
+    CHECK(t.update(car(0.0f, 5000.0f, 1000.0f), 1.0f, 1.0f, 1.0f, 1.0f) == kFree); // clutch pressed
+    CHECK(t.update(car(1.0f, 6900.0f, 6900.0f), 1.0f, 1.0f, 1.0f, 1.0f) == much);   // stronger than the limiter
+    auto automatic = kCalm;
+    automatic.in_gear = false; // the clutch is not the player's, the tyres are
+    CHECK(t.update(automatic, 1.0f, 1.0f, 1.0f, 1.0f) == much);
+}
+
+TEST(tyres_have_a_strength_of_their_own) {
+    TriggerFeel t;
+    const auto limiter = car(1.0f, 6900.0f, 6900.0f), dying = car(0.6f, 450.0f, 200.0f);
+    CHECK_EQ(t.update(kCalm, 1.0f, 1.0f, 1.0f, 0.3f).amplitude, 2); // a full drift, set low
+    CHECK_EQ(t.update(kCalm, 1.0f, 0.1f, 1.0f, 0.3f).amplitude, 2); // whatever the other one is
+    CHECK_EQ(t.update(dying, 0.3f, 1.0f, 1.0f, 0.3f).amplitude, 7); // and the other way round
+    CHECK(t.update(kCalm, 1.0f, 1.0f, 1.0f, 0.0f) == kFree);
+    CHECK_EQ(t.update(limiter, 1.0f, 1.0f, 1.0f, 0.0f).frequency, 45); // the rest is still told
+    CHECK(t.update(kCalm, 1.0f, 0.0f, 1.0f, 1.0f) == kFree); // all of it is off
+    CHECK(t.update(kCalm, 1.0f, 1.0f, 1.0f, std::numeric_limits<float>::quiet_NaN()) == kFree);
+}
+
 TEST(trigger_follows_the_setting_and_survives_bad_numbers) {
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const auto dying = car(0.6f, 450.0f, 200.0f);

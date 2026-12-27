@@ -269,6 +269,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
     c.trigger_effects = doc.get_float("general", "trigger_effects", c.trigger_effects);
+    c.trigger_tyres = doc.get_float("general", "trigger_tyres", c.trigger_tyres);
     c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
@@ -590,7 +591,8 @@ std::string serialize_config(const Config& config) {
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n"
-      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n\n";
+      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n"
+      << "trigger_tyres = " << number(c.trigger_tyres) << " ; 0..1, how strongly it shakes when the tyres spin or the car drifts; 0: not at all\n\n";
     if (g_native_keyboard)
         o << "[pengvin]\n"
           << "stage = " << c.pengvin_stage << " ; 1 only looks, 2 drives with a controller, 3 adds gauge and menu, 4 keyboard, wheel and rumble; restart the game\n\n";

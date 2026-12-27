@@ -281,9 +281,13 @@ Page controls_page() {
     page.items.push_back(link("Gear Keys", "A key or button for each gear, to skip the ones between.", kGears));
     page.items.push_back(slider("Rumble", "Feel the clutch bite, a struggling engine and missed shifts in the controller. 0 is off.",
         [](Config& c) -> float& { return c.rumble; }, 0.0f, 1.0f, 0.1f, "%.1f"));
-    if (on_pengvin())
+    if (on_pengvin()) {
         page.items.push_back(slider("Trigger Effects", "Feel the clutch, a struggling engine and the rev limit in a DualSense's gas trigger. 0 leaves the trigger to the game.",
             [](Config& c) -> float& { return c.trigger_effects; }, 0.0f, 1.0f, 0.1f, "%.1f"));
+        page.items.push_back(slider("Tyre Slip Effect", "How strongly the gas trigger shakes when the tyres spin or the car drifts. 0 is off.",
+            [](Config& c) -> float& { return c.trigger_tyres; }, 0.0f, 1.0f, 0.1f, "%.1f"));
+        page.items.back().dim = [](const Config& c) { return !(c.trigger_effects > 0.0f); };
+    }
     Item reset{"Reset Controls", "Puts all keys and buttons back, also the gear keys."};
     reset.select_only = true;
     reset.change = [](Config& c, int) {

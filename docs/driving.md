@@ -171,8 +171,9 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
   soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles, and in Darner
   only the game's own rumble works.
 - **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips, shudders slowly when the engine is about to stall
-  and flutters faintly right at the rev limit. Otherwise it is free. The brake trigger stays the game's, and so do both on foot and with manual mode
-  off. PengVIn has to be [allowed to write to the controller](pengvin.md#dualsense-triggers).
+  and flutters faintly right at the rev limit. With **Tyre Slip Effect** above 0 it also shakes when you spin the tyres or drift on the gas. The rest of
+  the time it is the game's. The brake trigger always is, and so are both on foot and with manual mode off. PengVIn has to be
+  [allowed to write to the controller](pengvin.md#dualsense-triggers).
 
 ## The game's own buttons
 
