@@ -28,6 +28,12 @@ std::atomic<float> g_left{}, g_right{};
 std::atomic<std::uint64_t> g_read_at{};
 std::atomic<int> g_slot{-1}; // of the pad in use; only the input thread changes it
 
+// Create of a DualSense; only the input thread uses it.
+struct Create { bool down{}, taken{}; };
+Create g_create;
+constexpr std::uint16_t kXinputView = 0x0020;
+constexpr std::uint32_t kWholePad = UINT32_MAX;
+
 constexpr int kThrottleKey = 'W', kBrakeKey = 'S';
 
 float clean(float v) { return v == v ? v : 0.0f; }
@@ -181,25 +187,50 @@ namespace pengvin {
 
 int pad_slot() noexcept { return pad_hook::g_slot.load(std::memory_order_relaxed); }
 
+namespace {
+
+// PengVIn makes the touchpad's click View if it can read it, and Create a change of the camera. In a car Create is
+// View here, as on Windows: it gives the game its buttons and starts the menu's combos, and a tap still reaches the
+// game as View, which changes the camera. Whose a press is does not change until it is let go.
+// Returns what PengVIn is to take away: only a wholly blocked reading keeps its camera change from coming too.
+std::uint32_t take_create(std::uint32_t extras, bool paused, std::uint32_t& buttons) noexcept {
+    using namespace pad_hook;
+    const bool down = extras & PENGVIN_PAD_EXTRA_CREATE;
+    const bool pressed = down && !g_create.down;
+    g_create.down = down;
+    // Other pads, and a DualSense whose touchpad cannot be read, have it as View already.
+    const bool split = !(buttons & PENGVIN_PAD_VIEW) || (extras & PENGVIN_PAD_EXTRA_TOUCHPAD);
+    if (pressed) g_create.taken = split && !paused && g_router.layer_button() == kXinputView;
+    if (!down) g_create.taken = false;
+    if (!g_create.taken) return 0;
+    buttons |= PENGVIN_PAD_VIEW;
+    return pressed ? kWholePad : 0;
+}
+
+} // namespace
+
 // Every poll and for every slot, also the empty ones. On PengVIn's input thread.
-void on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept {
+std::uint32_t on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept {
     using namespace pad_hook;
     const int number = static_cast<int>(slot);
     if (!connected || !pad) {
         if (g_slot == number) g_slot = -1;
-        return;
+        return 0;
     }
     // Two pads: the one that was used last. A second one lying around must not let go of the first one's pedals.
-    const bool used = pad->buttons != 0 || pad->left_trigger > 0.1f || pad->right_trigger > 0.1f;
-    if (g_slot < 0 || used) g_slot = number;
-    if (g_slot != number) return;
+    const auto extras = pad_extras(slot);
+    const bool used = pad->buttons != 0 || (extras & PENGVIN_PAD_EXTRA_CREATE) || pad->left_trigger > 0.1f || pad->right_trigger > 0.1f;
+    if ((g_slot < 0 || used) && g_slot.exchange(number) != number) g_create = {};
+    if (g_slot != number) return 0;
+    const bool paused = game_state::paused();
+    const auto take_away = take_create(extras, paused, pad->buttons);
 
     g_left.store(clean(pad->left_trigger), std::memory_order_relaxed);
     g_right.store(clean(pad->right_trigger), std::memory_order_relaxed);
     const auto now = platform::now_ms();
 
     input::Pad routed{pad->buttons, pad->left_trigger, pad->right_trigger};
-    const input::PadRouter::Moment moment{now, game_state::paused(), nullptr, nullptr};
+    const input::PadRouter::Moment moment{now, paused, nullptr, nullptr};
     // While the player drives with the keys, the tick routes those; the resting pad must not overwrite them.
     if (key_pedals()) g_router.apply_buttons(routed, moment);
     else g_router.apply(routed, moment);
@@ -209,6 +240,7 @@ void on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept
     pad->buttons = routed.buttons;
     pad->left_trigger = routed.left;
     pad->right_trigger = routed.right;
+    return take_away;
 }
 
 } // namespace pengvin

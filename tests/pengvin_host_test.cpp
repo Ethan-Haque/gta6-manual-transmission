@@ -261,6 +261,9 @@ void draw_mesh(std::uintptr_t, std::uint32_t canvas, const pengvin_mesh_vertex_t
     }
 }
 
+std::uint32_t g_extras = 0, g_taken = 0; // held on the first pad besides its buttons; what the mod took of it
+std::uint32_t pad_extras(std::uintptr_t, std::uint32_t slot) { return slot == 0 ? g_extras : 0; }
+
 pengvin_host_api_t g_host{};
 pengvin_mod_callbacks_t g_callbacks{};
 
@@ -286,6 +289,7 @@ void build_host() {
     g_host.hooks.install_detour = &install_detour;
     g_host.input.is_key_down = &key_state;
     g_host.input.window_focused = &focused;
+    g_host.input_more.pad_extras = &pad_extras;
     g_callbacks.size = sizeof(g_callbacks);
 }
 
@@ -314,7 +318,8 @@ float g_revs = 110.0f; // of an engine that idles at 100 and reaches 700
 pengvin_pad_t frame(pengvin_pad_t pad = {}, bool connected = true) {
     for (std::uint32_t slot = 0; slot < 4; ++slot) {
         pengvin_pad_t none{};
-        g_callbacks.on_gamepad(0, slot, slot == 0 && connected, slot == 0 ? &pad : &none);
+        const auto taken = g_callbacks.on_gamepad(0, slot, slot == 0 && connected, slot == 0 ? &pad : &none);
+        if (slot == 0) g_taken = taken;
     }
     if (g_detours.count(g_code["clutch"])) HOOKED(clutch)(gearbox(), 0.0f, 0.0f, 0u, 100.0f, 700.0f, g_revs, 0.0f, 0.007f);
     g_callbacks.tick(0, 0, 0.007, true);
@@ -512,6 +517,77 @@ void drive(const char* library) {
     frames(5);
     CHECK(wheels(-1.0f, 0.0f, 0.5f, 2) == (std::vector<double>{-1, 0, 0.5, 2})); // back in: the driver's at once
     g_callbacks.shutdown(0);
+}
+
+pengvin_pad_t pad_of(std::uint32_t buttons) { pengvin_pad_t p{}; p.buttons = buttons; return p; }
+
+bool menu_open() { // it takes the D-pad
+    const bool open = frame(pad_of(PENGVIN_PAD_DPAD_DOWN)).buttons == 0;
+    frames(3);
+    return open;
+}
+
+// A DualSense whose touchpad is View: Create comes only as an extra button, and changes the camera unless blocked.
+void create(const char* library) {
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    CHECK(!menu_open());
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == UINT32_MAX);
+    CHECK(frame().buttons == 0 && g_taken == 0); // blocked only once
+    for (int i = 0; i < 5; ++i) CHECK(frame(pad_of(PENGVIN_PAD_B)).buttons == PENGVIN_PAD_B && g_taken == 0);
+    g_extras = 0;
+    frames(60);
+    CHECK(held_gear() == 1); // that B was the game's
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    frames(5);
+    for (int i = 0; i < 10; ++i) CHECK(frame(pad_of(PENGVIN_PAD_Y)).buttons == 0);
+    g_extras = 0;
+    CHECK(frame().buttons == 0); // used, so no tap
+    frames(5);
+    CHECK(menu_open());
+    frames(5, pad_of(PENGVIN_PAD_B));
+    frames(5);
+    CHECK(!menu_open());
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    frames(5);
+    g_extras = 0;
+    CHECK(frame().buttons == PENGVIN_PAD_VIEW); // a tap is the game's
+    frames(40);
+    CHECK(frame().buttons == 0);
+
+    g_extras = PENGVIN_PAD_EXTRA_CREATE; // other pads: View and Create are one button
+    for (int i = 0; i < 5; ++i) CHECK(frame(pad_of(PENGVIN_PAD_VIEW)).buttons == 0 && g_taken == 0);
+    g_extras = 0;
+    frames(40);
+
+    g_in_car = false;
+    frames(5);
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == 0); // on foot it is PengVIn's
+    g_in_car = true;
+    frames(5);
+    CHECK(frame().buttons == 0 && g_taken == 0); // and stays so until it is let go
+    g_extras = 0;
+    CHECK(frame().buttons == 0);
+}
+
+// A PengVIn that cannot tell about Create: the touchpad, which is View, does the same.
+void create_old_host(const char* library) {
+    g_host.size = offsetof(pengvin_host_api_t, input_more);
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    g_extras = PENGVIN_PAD_EXTRA_CREATE;
+    CHECK(frame().buttons == 0 && g_taken == 0);
+    g_extras = 0;
+    frames(60, pad_of(PENGVIN_PAD_VIEW | PENGVIN_PAD_Y));
+    frames(5);
+    CHECK(menu_open());
 }
 
 // In the back of a taxi: nobody has left its driver's seat before, and it is not the player who sits there.
@@ -757,6 +833,8 @@ int main(int argc, char** argv) {
     else if (name == "arguments") arguments(argv[1]);
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
+    else if (name == "create") create(argv[1]);
+    else if (name == "create_old_host") create_old_host(argv[1]);
     else if (name == "passenger") passenger(argv[1]);
     else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);

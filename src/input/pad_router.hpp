@@ -58,6 +58,10 @@ public:
 
     // Buttons pressed while the layer was held: not for driving.
     [[nodiscard]] std::uint16_t layered() const noexcept { return layer_.layered(); }
+    // The button that works the layer now, 0 while it is off.
+    [[nodiscard]] std::uint16_t layer_button() const noexcept {
+        return layer_active_.load(std::memory_order_acquire) ? layer_button_.load(std::memory_order_relaxed) : std::uint16_t{};
+    }
     // What the game got at the last reading, XINPUT_GAMEPAD_* masks.
     [[nodiscard]] std::uint16_t passed() const noexcept { return passed_.load(std::memory_order_relaxed); }
     [[nodiscard]] bool routing() const noexcept { return routing_.load(std::memory_order_acquire); }

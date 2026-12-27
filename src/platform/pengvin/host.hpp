@@ -14,6 +14,7 @@ namespace pengvin {
 // Set once in the entry, before anything else runs, and valid as long as the process.
 void set_host(const pengvin_host_api_t* host) noexcept;
 [[nodiscard]] const pengvin_host_api_t& host() noexcept;
+[[nodiscard]] std::uint32_t pad_extras(std::uint32_t slot) noexcept; // PENGVIN_PAD_EXTRA_*, 0 from a PengVIn without them
 [[nodiscard]] std::string text(pengvin_utf8_t value);
 void say(pengvin_log_level_t level, const std::string& message); // to PengVIn's log and ours
 
@@ -32,7 +33,7 @@ void claim_driving_keys(const KeySet& keys) noexcept; // keep these from the gam
 void claim_menu_keys(bool on) noexcept;
 bool on_key(std::uint8_t vk, bool down) noexcept;
 bool on_mouse(std::uint8_t buttons, std::int32_t wheel) noexcept;
-void on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept;
+std::uint32_t on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept; // what PengVIn is to take away
 int pad_slot() noexcept; // of the controller in use, -1 for none
 void draw(const pengvin_overlay_t* surface);
 
