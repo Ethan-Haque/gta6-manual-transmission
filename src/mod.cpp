@@ -362,7 +362,7 @@ void watch_parked(float dt, Guid ped) {
     if (!g_left.ours && !braked && speed < trans::kStandstillSpeed) park_left("a car the mod does not work has stopped");
     const float before = g_left.time;
     g_left.time += dt;
-    if (g_left.time < 15.0f && static_cast<int>(before) != static_cast<int>(g_left.time)) {
+    if (g_config.developer_tools && g_left.time < 15.0f && static_cast<int>(before) != static_cast<int>(g_left.time)) {
         const auto object = entity::resolve_vehicle(g_left.car);
         const auto p = physics_hook::peek(object ? entity::component(object, kDrivetrainComponent) : 0);
         const auto engine = physics_hook::engine();
