@@ -152,6 +152,7 @@ src/trans/car_feel.hpp     what that makes of the player's settings
 src/trans/gear_set.hpp     the gears of real boxes, fitted to the game's cars
 src/trans/redline.hpp      where the red of a car's dial begins
 src/trans/rumble.hpp       what the controller's motors tell
+src/trans/trigger_feel.hpp what a DualSense's gas trigger tells
 
 src/game/control_gate.hpp  whether the game has the controls, and how slow time is (pure)
 src/game/natives.*         native calls by hash + per-frame game-thread hook

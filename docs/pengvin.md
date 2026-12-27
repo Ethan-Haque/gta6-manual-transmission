@@ -30,6 +30,18 @@ have both the library and the folder in the mods folder.
 `mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder; PengVIn's own log of the mod is
 `.pengvin/logs/gta6-manual-transmission.log`.
 
+## DualSense triggers
+
+Trigger effects, the game's own as well as the mod's, need write access to the controller. PengVIn brings a rule for that:
+
+```
+sudo cp ~/.local/share/PengVIn/udev/70-dualsense.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+Then reconnect the controller. PengVIn's log says `Sony pad: output reports enabled` if it works, and `output reports unavailable` if not.
+**Adaptive triggers** and the trigger strength in PengVIn's own settings count for the mod's effects too.
+
 ## If something goes wrong
 
 For example after an update of PengVIn: set `stage` under `[pengvin]` in `mt.ini` lower to find the part that does it, and restart the game.
@@ -40,7 +52,7 @@ The default is 4, everything:
 | 1 | Looks for the game's code and the car, changes nothing |
 | 2 | The gearbox, with a controller. There is no menu yet: `enabled` under `[general]` turns it off and on |
 | 3 | Gauge and menu |
-| 4 | Keyboard, mouse wheel and rumble |
+| 4 | Keyboard, mouse wheel, rumble and trigger effects |
 
 ## What differs from Windows
 

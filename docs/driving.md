@@ -183,6 +183,10 @@ An engine that does not start after several tries is given back to the game, ped
   buzz where the clutch bites and a shake when the engine struggles below idle, both only while the game's own rumble is still, and short hits
   for a stall, a missed downshift, a refused gear and a money shift. A gear that goes in is a soft click or thunk, and a matched downshift stays
   silent. `rumble` in `[general]` or **Controls** in the menu sets the strength, 0 is off. On PengVIn the mod cannot tell when the game rumbles.
+- On PengVIn a DualSense's gas trigger (R2) tells what happens while you press it: a light tremble while the clutch slips, a slow
+  shudder when the engine is about to stall and a faint flutter right at the rev limit. Otherwise the trigger is free. The
+  brake trigger stays the game's, and so do both on foot and with manual mode off. `trigger_effects` in `[general]` or **Controls** in the
+  menu sets the strength, 0 gives the trigger back to the game. PengVIn has to be [allowed to write to the controller](pengvin.md#dualsense-triggers).
 
 ## Controls in detail
 

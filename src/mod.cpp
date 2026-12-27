@@ -13,6 +13,7 @@
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
 #include "game/physics_hook.hpp"
+#include "game/trigger_effects.hpp"
 #include "trans/at_wheel.hpp"
 #include "trans/car_catalog.hpp"
 #include "trans/car_feel.hpp"
@@ -29,6 +30,7 @@
 #include "trans/engine_brake.hpp"
 #include "trans/pedals.hpp"
 #include "trans/rumble.hpp"
+#include "trans/trigger_feel.hpp"
 #include "trans/slide.hpp"
 #include "input/dpad_hold.hpp"
 #include "input/input.hpp"
@@ -125,6 +127,7 @@ float g_csv_time{};
 float g_record_left{};
 float g_rumble_time{-1.0f}; // into the rumble test, negative when it does not run
 trans::RumbleMixer g_rumble;
+trans::TriggerFeel g_trigger; // the gas trigger
 trans::Rumble g_motors; // what the mod asked for last, for the recorder
 dev::Session g_driver; // the test driver
 trans::PeakTorque g_peak_torque;
@@ -822,10 +825,13 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
         if (g_rumble_time > 1.0f) g_rumble_time = -1.0f;
         g_motors = {0.8f, 0.8f};
         pad_hook::set_rumble(g_motors.low, g_motors.high);
+        trigger_effects::set({6, 30});
         return;
     }
     if (!out) {
         g_rumble.reset();
+        g_trigger.reset();
+        trigger_effects::release();
         g_motors = {};
         pad_hook::set_rumble(0.0f, 0.0f);
         return;
@@ -845,6 +851,9 @@ void update_rumble(const trans::GearboxOutput* out, float dt) {
     in.game_rumbling = std::max(game.low, game.high) > 0.01f;
     g_motors = g_rumble.update(in, g_config.rumble, dt);
     pad_hook::set_rumble(g_motors.low, g_motors.high);
+    const auto effect = g_trigger.update(in, pad_hook::player_throttle(), g_config.trigger_effects);
+    if (g_config.trigger_effects > 0.0f && !g_config.keyboard_active) trigger_effects::set(effect);
+    else trigger_effects::release();
 }
 
 // Ends a test or recording and undoes everything it applied. `reason` is null when it finished.
@@ -1759,6 +1768,7 @@ void give_up() {
     pad_hook::set_layer({});
     wheel::claim(0);
     publish_hidden();
+    trigger_effects::release();
     pad_hook::set_rumble(0.0f, 0.0f); // last: it calls into the game
 }
 

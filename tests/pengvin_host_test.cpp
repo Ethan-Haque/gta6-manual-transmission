@@ -209,6 +209,12 @@ bool install_detour(std::uintptr_t, std::uintptr_t target, const std::uint8_t*, 
     return false;
 }
 
+bool patch_live(std::uintptr_t, std::uintptr_t address, const std::uint8_t* expected, const std::uint8_t* bytes, std::size_t size) {
+    if (std::memcmp(reinterpret_cast<const void*>(address), expected, size) != 0) return false;
+    std::memcpy(reinterpret_cast<void*>(address), bytes, size);
+    return true;
+}
+
 const NativeHashes kNatives;
 bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, std::uint64_t* results, std::size_t cap) {
     ++g_native_calls[hash];
@@ -274,6 +280,7 @@ void build_host() {
     g_host.memory.write = &mem_write;
     g_host.memory.is_readable = &mem_readable;
     g_host.memory_ext.run_guarded = &run_guarded;
+    g_host.memory_ext.patch_live = &patch_live;
     g_host.hooks.install_detour = &install_detour;
     g_host.input.is_key_down = &key_state;
     g_host.input.window_focused = &focused;
@@ -299,13 +306,15 @@ std::string mod_log() {
     return s.str();
 }
 
+float g_revs = 110.0f; // of an engine that idles at 100 and reaches 700
+
 // One frame: the pads are read, the physics step the car, the scripts run.
 pengvin_pad_t frame(pengvin_pad_t pad = {}, bool connected = true) {
     for (std::uint32_t slot = 0; slot < 4; ++slot) {
         pengvin_pad_t none{};
         g_callbacks.on_gamepad(0, slot, slot == 0 && connected, slot == 0 ? &pad : &none);
     }
-    if (g_detours.count(g_code["clutch"])) HOOKED(clutch)(gearbox(), 0.0f, 0.0f, 0u, 100.0f, 700.0f, 110.0f, 0.0f, 0.007f);
+    if (g_detours.count(g_code["clutch"])) HOOKED(clutch)(gearbox(), 0.0f, 0.0f, 0u, 100.0f, 700.0f, g_revs, 0.0f, 0.007f);
     g_callbacks.tick(0, 0, 0.007, true);
     std::this_thread::sleep_for(std::chrono::milliseconds(7));
     return pad;
@@ -608,6 +617,85 @@ void fault(const char* library) {
     g_callbacks.shutdown(0);
 }
 
+// The controller's effects, as the game makes them and PengVIn's own function gets them.
+struct PadEffect;
+using KindFn = GAMECALL std::int32_t (*)(const PadEffect*);
+struct PadEffect { const KindFn* table; std::uint32_t target, unknown; std::uint8_t values[16]; std::int32_t kind; };
+struct PadEffects { const PadEffect* const* items; std::uint32_t count; };
+GAMECALL std::int32_t pad_effect_kind(const PadEffect* e) { return e->kind; }
+constexpr KindFn kPadEffectTable[2]{nullptr, &pad_effect_kind};
+constexpr std::uint32_t kL2 = 2, kR2 = 3;
+struct Sent { std::uint32_t target; int kind, a, b, c; bool operator==(const Sent&) const = default; };
+std::vector<Sent> g_sent;
+GAMECALL void send_effects(void* pad, const PadEffects* list) {
+    const bool own = !pad; // sent by the mod itself, which must not be for anything but the gas trigger
+    CHECK(own || pad == g_vehicle);
+    g_sent.clear();
+    for (std::uint32_t i = 0; i < list->count; ++i) {
+        const auto* e = list->items[i];
+        CHECK(!own || e->target == kR2);
+        g_sent.push_back({e->target, e->table[1](e), e->values[0], e->values[1], e->values[2]});
+    }
+}
+std::uintptr_t& effects_slot() { return at<std::uintptr_t>(g_image, kGame.pad_effects_slot_rva); }
+std::vector<Sent> game_effects(const std::vector<PadEffect>& effects) {
+    std::vector<const PadEffect*> items;
+    for (const auto& e : effects) items.push_back(&e);
+    const PadEffects list{items.data(), static_cast<std::uint32_t>(items.size())};
+    reinterpret_cast<GAMECALL void (*)(void*, const PadEffects*)>(effects_slot())(g_vehicle, &list);
+    return g_sent;
+}
+
+void triggers(const char* library) {
+    const auto pengvins = reinterpret_cast<std::uintptr_t>(&send_effects);
+    effects_slot() = pengvins;
+    settings(4, kAutoClutch);
+    CHECK(start(library));
+    CHECK(effects_slot() != pengvins);
+    const PadEffect brake{kPadEffectTable, kL2, 0, {1, 2}, 3}, gas{kPadEffectTable, kR2, 0, {4, 5}, 3};
+    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0}, free{kR2, 2, 0, 0, 0};
+    g_in_car = false;
+    frames(10);
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent})); // on foot nothing is added
+    CHECK(game_effects({}).empty());
+
+    g_sent.clear();
+    g_in_car = true;
+    frames(20);
+    CHECK(g_sent == std::vector{free}); // taken at once, without a call of the game's
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, free})); // ours comes last, the brake is the game's
+    CHECK(game_effects({brake}) == std::vector{brake_sent});
+    pengvin_pad_t pressed{};
+    pressed.right_trigger = 0.8f;
+    g_revs = 698.0f; // at the limiter; the game is silent all the while
+    frames(5, pressed); // soon the mod simulates the engine itself, which slows down
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5 && g_sent[0].b == 1 && g_sent[0].c > 0);
+    g_revs = 110.0f;
+    frames(20);
+    CHECK(g_sent == std::vector{free}); // and it ends
+
+    g_in_car = false;
+    frames(10);
+    CHECK(g_sent == std::vector{gas_sent}); // what the game wanted last
+    CHECK(game_effects({}).empty());
+    g_in_car = true;
+    frames(10);
+    CHECK(g_sent == std::vector{free});
+    std::this_thread::sleep_for(std::chrono::milliseconds(900)); // the tick stands still
+    CHECK(g_sent == std::vector{gas_sent});
+    g_callbacks.shutdown(0);
+}
+
+// A PengVIn that has not put its own function there would not send anything.
+void triggers_unsent(const char* library) {
+    const auto games = reinterpret_cast<std::uintptr_t>(g_image) + kGame.pad_effects_handler_rva;
+    effects_slot() = games;
+    settings(4, kAutoClutch);
+    CHECK(start(library));
+    CHECK(effects_slot() == games);
+    CHECK(mod_log().find("does not bring them") != std::string::npos);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -638,6 +726,8 @@ int main(int argc, char** argv) {
     else if (name == "passenger") passenger(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
+    else if (name == "triggers") triggers(argv[1]);
+    else if (name == "triggers_unsent") triggers_unsent(argv[1]);
     else return 2;
     if (g_failures) std::printf("--- mt.log\n%s", mod_log().c_str());
     std::error_code error;

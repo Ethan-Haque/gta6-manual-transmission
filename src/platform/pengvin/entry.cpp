@@ -6,6 +6,7 @@
 #include "game/entity.hpp"
 #include "game/natives.hpp"
 #include "game/physics_hook.hpp"
+#include "game/trigger_effects.hpp"
 #include "hud/overlay.hpp"
 #include "mod.hpp"
 
@@ -102,6 +103,8 @@ bool start(pengvin_mod_callbacks_t* callbacks) {
         if (!mod::install(image) || !physics_hook::installed() || !physics_hook::drive_input_installed())
             return refuse("the game's code could not be hooked, see mt.log.");
         if (stage() >= kDraw && !overlay::start()) mtlog::write("Continuing without gauge and menu.");
+        if (stage() >= kKeyboard)
+            trigger_effects::install(image.base, config.game.pad_effects_slot_rva, config.game.pad_effects_handler_rva);
     }
 
     callbacks->user = 0;

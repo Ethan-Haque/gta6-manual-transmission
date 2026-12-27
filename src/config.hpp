@@ -68,6 +68,8 @@ struct GameAddresses {
     std::uint32_t entity_handle_offset = 0x9C;
     std::uint32_t gameinput_getter_rva = 0x059258A0; // returns the game's IGameInput
     std::uint32_t gameinput_global_rva = 0x09AB15E8; // where it keeps it
+    std::uint32_t pad_effects_slot_rva = 0x065F1CF0;    // pointer to the function that gets the controller's effects
+    std::uint32_t pad_effects_handler_rva = 0x00C16250; // that function
     std::uint32_t scan_entity_bytes = 0x2000;
     std::uint32_t scan_component_bytes = 0x1000;
 };
@@ -172,6 +174,7 @@ struct Config {
     float clutch_button_time = 0.1f; // seconds for a released key to bring the clutch fully in
     float trigger_deadzone = 0.08f;
     float rumble = 0.3f; // strength of the clutch and engine in the controller, 0: off
+    float trigger_effects = 1.0f; // the same in a DualSense's gas trigger, only on PengVIn. 0: the trigger is the game's
     int pengvin_stage = kPengvinStages; // [pengvin] how much of the mod works there, see kPengvinStages
     // The settings named in Feel are those of the device in use; the other device's wait here.
     bool keyboard_active = false; // not saved
@@ -187,6 +190,7 @@ struct Config {
 // Where the game reads the keyboard itself (PengVIn), keys it needs in a car are no defaults, and mt.ini gets a
 // [pengvin] section. Call before anything else here.
 void use_native_keyboard(bool on = true);
+[[nodiscard]] bool on_pengvin() noexcept; // after use_native_keyboard()
 Config default_config();
 Feel feel_of(const Config& config, bool keyboard);
 void set_feel(Config& config, bool keyboard, const Feel& feel);

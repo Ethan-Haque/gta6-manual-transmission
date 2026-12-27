@@ -225,6 +225,7 @@ void use_device(Config& c, bool keyboard) {
 }
 
 void use_native_keyboard(bool on) { g_native_keyboard = on; }
+bool on_pengvin() noexcept { return g_native_keyboard; }
 
 Config default_config() {
     Config config;
@@ -267,6 +268,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.trigger_deadzone = doc.get_float("general", "trigger_deadzone", c.trigger_deadzone);
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
+    c.trigger_effects = doc.get_float("general", "trigger_effects", c.trigger_effects);
     c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
@@ -396,6 +398,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u32(doc, "game", "entity_handle_offset", a.entity_handle_offset);
     read_u32(doc, "game", "gameinput_getter_rva", a.gameinput_getter_rva);
     read_u32(doc, "game", "gameinput_global_rva", a.gameinput_global_rva);
+    read_u32(doc, "game", "pad_effects_slot_rva", a.pad_effects_slot_rva);
+    read_u32(doc, "game", "pad_effects_handler_rva", a.pad_effects_handler_rva);
     read_u32(doc, "game", "scan_entity_bytes", a.scan_entity_bytes);
     read_u32(doc, "game", "scan_component_bytes", a.scan_component_bytes);
 
@@ -503,6 +507,8 @@ std::string game_sections(const Config& c) {
       << "entity_handle_offset = " << hex(a.entity_handle_offset) << "\n"
       << "gameinput_getter_rva = " << hex(a.gameinput_getter_rva) << "\n"
       << "gameinput_global_rva = " << hex(a.gameinput_global_rva) << "\n"
+      << "pad_effects_slot_rva = " << hex(a.pad_effects_slot_rva) << "\n"
+      << "pad_effects_handler_rva = " << hex(a.pad_effects_handler_rva) << "\n"
       << "scan_entity_bytes = " << hex(a.scan_entity_bytes) << "\n"
       << "scan_component_bytes = " << hex(a.scan_component_bytes) << "\n\n";
     o << "[natives]\n"
@@ -578,7 +584,8 @@ std::string serialize_config(const Config& config) {
       << "button_names = " << button_names_name(c.button_names) << " ; auto | xbox | playstation, what the menu and the lesson call the buttons\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
-      << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n\n";
+      << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n"
+      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n\n";
     if (g_native_keyboard)
         o << "[pengvin]\n"
           << "stage = " << c.pengvin_stage << " ; 1 only looks, 2 drives with a controller, 3 adds gauge and menu, 4 keyboard, wheel and rumble; restart the game\n\n";

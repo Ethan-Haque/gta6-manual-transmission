@@ -24,6 +24,22 @@ struct Rumble {
     float high{}; // the light one
 };
 
+// The clutch is closing on an engine that runs, in gear: only then the two below can be felt.
+inline bool clutch_grips(const RumbleInput& in) {
+    return std::isfinite(in.engagement + in.bite + in.rpm + in.wheel_rpm) && in.in_gear && in.rpm > 0.0f && in.idle_rpm > 0.0f &&
+        in.max_rpm > in.idle_rpm && in.engagement > in.bite;
+}
+// How much the clutch slips, 0..1. Hardly anything when pulling away gently.
+inline float clutch_slip(const RumbleInput& in) {
+    constexpr float kFrom = 0.05f, kFull = 0.25f; // of the maximum engine speed
+    if (!in.slipping || !clutch_grips(in)) return 0.0f;
+    return std::clamp((std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm - kFrom) / (kFull - kFrom), 0.0f, 1.0f);
+}
+// How far the engine is below idle, 0..1: 1 is close to dying.
+inline float lugging(const RumbleInput& in) {
+    return clutch_grips(in) ? std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f) : 0.0f;
+}
+
 class RumbleMixer {
 public:
     void stall() { hit({0.8f, 0.2f}, 0.3f); }
@@ -45,15 +61,10 @@ public:
     // The motors for this frame, 0..1. `strength` is the player's setting.
     Rumble update(const RumbleInput& in, float strength, float dt) {
         Rumble out;
-        const float sum = in.engagement + in.bite + in.rpm + in.wheel_rpm;
         // What goes on for a while gives way to the game's own rumble. Only the short hits below come on top of it.
-        if (!in.game_rumbling && std::isfinite(sum) && in.in_gear && in.rpm > 0.0f && in.idle_rpm > 0.0f && in.max_rpm > in.idle_rpm &&
-            in.engagement > in.bite) {
-            // The clutch slips: a fine buzz that tells where it bites, and goes when it holds. Hardly there when pulling away gently.
-            const float slip = in.slipping ? std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm : 0.0f;
-            out.high = kBite * std::clamp((slip - kSlipFrom) / (kSlipFull - kSlipFrom), 0.0f, 1.0f);
-            // Below idle the engine shakes, harder the closer it is to dying.
-            out.low = 0.6f * std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f);
+        if (!in.game_rumbling) {
+            out.high = kBite * clutch_slip(in); // a fine buzz that tells where it bites, and goes when it holds
+            out.low = 0.6f * lugging(in);
         }
         if (left_ > 0.0f) {
             const float now = left_ / length_; // fades out
@@ -69,7 +80,6 @@ public:
 
 private:
     static constexpr float kBite = 0.12f;
-    static constexpr float kSlipFrom = 0.05f, kSlipFull = 0.25f; // of the maximum engine speed
 
     // The stronger one wins: a stall right after a money shift does not cut it short.
     void hit(Rumble pulse, float seconds) {

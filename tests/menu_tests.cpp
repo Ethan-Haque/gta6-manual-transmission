@@ -603,3 +603,23 @@ TEST(presets_change_the_feel_and_nothing_else) {
     CHECK(m.view(c).rows[0].value == "Hardcore");
     CHECK_NEAR(c.rumble, 0.9f, 1e-6f);
 }
+
+TEST(menu_offers_trigger_effects_only_where_they_reach_the_controller) {
+    const auto offered = [] {
+        Config c = default_config();
+        Menu m = opened(c);
+        for (int page = 0; page < 12; ++page) { // whichever it is on
+            tap(m, c, key(&Input::select));
+            if (m.view(c).title == "Controls") break;
+            if (m.view(c).depth > 0) tap(m, c, key(&Input::back));
+            tap(m, c, key(&Input::down));
+        }
+        CHECK(m.view(c).title == "Controls");
+        for (const auto& row : m.view(c).rows) if (row.label == "Trigger Effects") return true;
+        return false;
+    };
+    CHECK(!offered());
+    use_native_keyboard();
+    CHECK(offered());
+    use_native_keyboard(false);
+}

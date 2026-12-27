@@ -355,6 +355,14 @@ Under VODKA the controller's motors do not answer to `XInputSetState` (no contro
 GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
 hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
 
+The game passes its controller effects (trigger resistance and vibration, light bar) as a list to a function at RVA `0xC16250`, which it reaches
+through a pointer at `0x65F1CF0`. An effect is an object whose second table entry tells its kind; at +8 is the target (0 and 1 the motors, 2 and 3
+the left and right trigger, 4 the light bar), at +16 the values. Kinds: 2 off, 3 resistance, 4 weapon, 5 vibration (start 0..9, amplitude 0..8, Hz),
+7 resistance by zone, 8 slope, 9 vibration by zone. This function only handles kinds 0, 2 and 10 for the motors and skips everything for the triggers. PengVIn puts its
+own function in the pointer and sends the triggers' effects to the controller; the mod goes in front of that one and adds its effect to the
+end of the list, where it counts. The game calls only when it has something to send, from about 50 times a second down to once, so the mod also calls PengVIn's
+function itself. PengVIn drops the trigger values of `SetRumbleState`.
+
 VODKA reports the keyboard as pad buttons (its `bindings.ini`), and lets go of such a button some frames after the key. In a
 car Shift and Tab become no button, E is D-pad right, Q RB, X X and R B. The game reads the pad with `GetGamepadState` only:
 in a recorded drive no other reading method was called, and a hidden LB never reached it. The mouse, wheel included, comes

@@ -345,7 +345,10 @@ TEST(clutchless_setting_round_trips) {
 TEST(rumble_setting_round_trips) {
     auto config = default_config();
     config.rumble = 0.3f;
+    config.trigger_effects = 0.4f;
     CHECK_NEAR(parse_config(serialize_config(config)).rumble, 0.3f, 1e-5f);
+    CHECK_NEAR(parse_config(serialize_config(config)).trigger_effects, 0.4f, 1e-5f);
+    CHECK_NEAR(parse_config("[general]\nrumble = 0.3\n").trigger_effects, 1.0f, 1e-5f); // older files
 }
 
 TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {

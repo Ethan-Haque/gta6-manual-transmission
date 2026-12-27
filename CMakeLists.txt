@@ -121,6 +121,7 @@ add_executable(mt_tests
     tests/slide_tests.cpp
     tests/tyres_tests.cpp
     tests/rumble_tests.cpp
+    tests/trigger_feel_tests.cpp
     tests/car_feel_tests.cpp
     tests/character_tests.cpp
     tests/gear_set_tests.cpp
