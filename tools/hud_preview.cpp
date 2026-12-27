@@ -93,7 +93,7 @@ bool render(const std::filesystem::path& path, UINT width, UINT height, float hu
 
 mod::HudState hud(int gear, float rpm, float speed) {
     mod::HudState h;
-    h.visible = h.manual_enabled = h.drivetrain_mapped = true;
+    h.visible = h.drivetrain_mapped = true;
     h.gear = gear;
     h.rpm = rpm;
     h.speed = speed;

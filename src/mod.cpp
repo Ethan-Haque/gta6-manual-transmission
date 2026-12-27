@@ -172,12 +172,14 @@ Config g_config_shared;
 
 std::filesystem::path config_path() { return mtlog::data_directory() / "mt.ini"; }
 
+void share_config() {
+    std::lock_guard lock(g_config_mutex);
+    g_config_shared = g_config;
+}
+
 void save_config() {
     g_save_in = -1.0f;
-    {
-        std::lock_guard lock(g_config_mutex);
-        g_config_shared = g_config;
-    }
+    share_config();
     // Written beside the old file and then swapped in: a crash halfway must not cost the player their settings.
     const auto path = config_path();
     auto fresh = path;
@@ -207,8 +209,7 @@ void load_config() {
         for (const auto& warning : g_warnings) mtlog::write(warning);
     }
     g_gearbox.set_config(g_config.gearbox);
-    std::lock_guard lock(g_config_mutex);
-    g_config_shared = g_config;
+    share_config();
 }
 
 void notify(std::string text) {
@@ -970,8 +971,7 @@ void refresh_scan(float dt) {
 void config_changed() {
     g_gearbox.set_config(g_config.gearbox);
     g_save_in = 1.0f;
-    std::lock_guard lock(g_config_mutex);
-    g_config_shared = g_config;
+    share_config();
 }
 
 void set_manual(bool on) {
@@ -1184,8 +1184,8 @@ void publish_hidden() {
     g_hud.lesson = {};
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool handbrake_held, std::string hint, menu::Lesson::Tip lesson) {
-    const auto engine = physics_hook::engine();
+// What the developer pages and the status card show. Not for every tick: it is only gathered while one of them is open.
+DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is_driver) {
     DebugState debug;
     debug.natives_ready = natives::ready();
     debug.handler_count = natives::handler_count();
@@ -1208,7 +1208,6 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
         }
     }
     debug.scan_active = g_scanner.active();
-    debug.scan_type = g_scanner.type();
     debug.scan_count = g_scanner.count();
     for (const auto& region : g_last_snapshot) debug.snapshot_bytes += region.bytes.size();
     const auto& candidates = g_scanner.candidates();
@@ -1221,15 +1220,23 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     debug.config_warnings = g_warnings;
     debug.automap_active = g_automap.active();
     debug.automap = g_automap_result;
-    debug.test_status = test_status();
-    debug.build_time = platform::build_time();
+    static const std::string build_time = platform::build_time();
+    debug.build_time = build_time;
+    return debug;
+}
+
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool handbrake_held, std::string hint, menu::Lesson::Tip lesson) {
+    const auto engine = physics_hook::engine();
+    auto status = test_status();
+    DebugState debug;
+    if (g_menu.is_open() || g_automap.active() || !status.empty()) debug = gather_debug(engine, speed, is_driver);
+    debug.test_status = std::move(status);
 
     HudState hud;
     hud.menu = g_menu.view(g_config, debug);
     hud.status_card = debug.automap_active || !debug.test_status.empty();
     hud.hint = std::move(hint);
     hud.lesson = std::move(lesson);
-    hud.manual_enabled = g_manual_enabled;
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
     hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed;
     hud.speed = speed;
@@ -1242,7 +1249,6 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.message_age = g_message_age;
     hud.match = g_match;
     hud.match_age = g_match_age;
-    hud.drive_cut = debug.drive_cut;
     if (out) {
         hud.gear = out->lever ? out->pending : out->gear; // not through N on the way
         hud.rpm = out->rpm;
@@ -1251,7 +1257,6 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
         hud.shift_light = out->shift_light;
         if (handbrake_works() && g_brake.state() != trans::Handbrake::State::Unknown)
             hud.handbrake = g_brake.on() || handbrake_held ? HandbrakeLamp::On : HandbrakeLamp::Off;
-        if (engine.live) hud.engine_rpm = engine.rpm;
         if (engine.live) hud.max_rpm = engine.max_rpm;
         hud.no_reverse = g_no_reverse;
         if (engine.live) hud.forward_gears = engine.game_gears;
@@ -1352,8 +1357,7 @@ void tick() {
         use_device(g_config, frame.keyboard);
         g_gearbox.set_config(g_config.gearbox);
         mtlog::writef("Driving with the %s.", frame.keyboard ? "keyboard" : "controller");
-        std::lock_guard lock(g_config_mutex);
-        g_config_shared = g_config;
+        share_config();
     }
     const float raw_throttle = frame.driver.throttle;
     const bool playstation = g_config.button_names == ButtonNames::PlayStation ||

@@ -15,8 +15,11 @@ std::atomic<std::uint32_t> g_ticks{}, g_ticks_at_step{};
 } // namespace
 
 void physics_stepped() noexcept {
-    g_ticks_at_step.store(g_ticks.load(std::memory_order_relaxed), std::memory_order_relaxed);
-    g_step_time.store(platform::now_ms(), std::memory_order_release);
+    // Every vehicle comes by here, on several threads. Most change nothing, and then nothing is written.
+    const auto ticks = g_ticks.load(std::memory_order_relaxed);
+    if (g_ticks_at_step.load(std::memory_order_relaxed) != ticks) g_ticks_at_step.store(ticks, std::memory_order_relaxed);
+    const auto now = platform::now_ms();
+    if (g_step_time.load(std::memory_order_relaxed) != now) g_step_time.store(now, std::memory_order_release);
 }
 
 void ticked() noexcept { g_ticks.fetch_add(1, std::memory_order_relaxed); }

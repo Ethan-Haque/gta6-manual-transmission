@@ -134,7 +134,10 @@ void* g_gear_target{};
 UpdateGear g_gear_original{};
 void* g_target{};
 UpdateClutch g_original{};
-std::atomic<std::uint32_t> g_in_flight{};
+// Written for every vehicle of the game on every physics thread, so on a cache line of its own: what stands beside it is read as often.
+struct InFlight { std::atomic<std::uint32_t> count{}; char rest[60]{}; };
+alignas(64) InFlight g_in_flight_line;
+auto& g_in_flight = g_in_flight_line.count;
 
 // Written by the tick.
 std::atomic<std::uintptr_t> g_straight_vehicle{};

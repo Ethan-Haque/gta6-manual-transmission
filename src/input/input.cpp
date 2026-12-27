@@ -82,7 +82,8 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     pad.pad.buttons &= static_cast<std::uint16_t>(~wheel::echo_buttons()); // before anything takes it for the controller
     const auto flicked = wheel::take();
     pad.wheel = focused ? flicked : std::uint16_t{};
-    frame.controller_connected = pad.connected;
+    // The keys that the runner turns into buttons, asked for once: each one is a call into the system.
+    const std::uint32_t runner = focused && platform::kKeysBecomeButtons ? runner_keys::held_keys(key_down) : 0;
     if (focused) {
         frame.menu.open_key = digital_held(config.bindings.open_menu, {}, true);
         frame.menu.up = key_down(kUp);
@@ -95,7 +96,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
         frame.menu.layer = keys::pad_buttons(config.bindings.game_buttons);
         // V is View for the runner, and V with Esc must not open the menu.
         if (platform::kKeysBecomeButtons)
-            frame.menu.pad &= static_cast<std::uint16_t>(~(frame.menu.layer & runner_keys::buttons(runner_keys::held_keys(key_down))));
+            frame.menu.pad &= static_cast<std::uint16_t>(~(frame.menu.layer & runner_keys::buttons(runner)));
         frame.menu.open_combo = keys::pad_buttons(config.bindings.open_menu_pad);
         frame.menu.open_dev_key = digital_held(config.bindings.toggle_panel, pad, true);
         frame.menu.open_dev_combo = keys::pad_buttons(config.bindings.open_dev_pad);
@@ -112,7 +113,7 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
             key = key || digital_held(*list, {}, true);
         for (const auto& list : own.gears) key = key || digital_held(list, {}, true);
         // Keys and mouse buttons that the runner turns into pad input do not make it a controller.
-        const bool echo = platform::kKeysBecomeButtons && (runner_keys::held_keys(key_down) || key_down(kLeftButton) || key_down(kRightButton) || key_down('U') || key_down('O'));
+        const bool echo = platform::kKeysBecomeButtons && (runner || key_down(kLeftButton) || key_down(kRightButton) || key_down('U') || key_down('O'));
         const bool pad_used = pad.connected && !echo && (pad.pad.buttons || pad.pad.left > 50 || pad.pad.right > 50);
         // A short click of the mouse or a tap of a key is over before its button is.
         const auto now = platform::now_ms();
@@ -123,10 +124,8 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
     }
     pad.pad.buttons &= static_cast<std::uint16_t>(~(captured | layered));
     // What the runner made of the keyboard is not the controller: only the keys themselves count.
-    if (focused && platform::kKeysBecomeButtons) {
-        const auto keys = runner_keys::held_keys(key_down);
-        pad.pad.buttons &= static_cast<std::uint16_t>(~runner_keys::buttons(keys_.update(keys, platform::now_ms())));
-    }
+    if (focused && platform::kKeysBecomeButtons)
+        pad.pad.buttons &= static_cast<std::uint16_t>(~runner_keys::buttons(keys_.update(runner, platform::now_ms())));
     const float dz = config.trigger_deadzone;
     const auto& b = config.bindings;
     auto held = [&](const std::vector<keys::Binding>& list) { return value(list, pad, focused, dz) >= 0.5f; };

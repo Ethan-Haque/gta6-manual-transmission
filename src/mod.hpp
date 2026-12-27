@@ -10,7 +10,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // Ties everything together. tick() runs on the game thread; the overlay thread reads the
 // published state.
@@ -29,12 +28,10 @@ enum class CornerMenu { None, Car, People, Couple, View, Phone };
 
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
-    bool manual_enabled{};
     bool drivetrain_mapped{}; // the gear field is known, so shifts reach the game
     int gear{};
     float rpm{};
     float match_rpm{-1.0f};   // 0..1: revs that match the selected gear, negative when not useful
-    float engine_rpm{-1.0f};  // the game's real engine speed, negative when unknown
     float max_rpm{-1.0f};     // the top of the engine's range, negative when unknown
     float redline{0.9f};      // 0..1: where the red begins and the shift light comes on
     bool no_reverse{};        // a bike; only known together with max_rpm
@@ -56,7 +53,6 @@ struct HudState {
     bool status_card{};       // a mapping, test or recording is running
     std::string hint;         // tip about the menu, empty for none
     menu::Lesson::Tip lesson; // of the first drive, no lines when it does not run
-    std::string drive_cut;    // how neutral/clutch disconnects the engine, or why it cannot
 };
 
 // Starting and stopping, in this order. When to call them differs: src/platform/<system>.
