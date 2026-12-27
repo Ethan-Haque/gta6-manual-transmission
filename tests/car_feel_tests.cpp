@@ -1,6 +1,7 @@
 #include "test.hpp"
 
 #include "trans/car_feel.hpp"
+#include "trans/free_rev.hpp"
 
 #include <limits>
 
@@ -22,8 +23,18 @@ TEST(revs_climb_quickest_on_a_bike_and_slowest_in_a_truck) {
     CHECK(futo().rev_time < gauntlet().rev_time);
     CHECK(gauntlet().rev_time < emperor().rev_time);
     CHECK(emperor().rev_time < hauler().rev_time);
-    CHECK_NEAR(0.5f * bike().rev_time, 0.18f, 0.03f); // seconds, with the default setting
+    CHECK_NEAR(0.5f * bike().rev_time, 0.23f, 0.03f); // seconds, with the default setting
     CHECK_NEAR(0.9f * hauler().fall_time, 1.9f, 0.1f);
+}
+
+TEST(a_tap_of_the_gas_does_not_throw_a_supercar_far_past_the_next_gear) {
+    const auto feel = tempesta();
+    FreeRev engine;
+    float rpm = 4500.0f;
+    for (int i = 0; i < 10; ++i) rpm = engine.update(rpm, 1.0f, 850.0f, 8500.0f, 0.01f, {0.5f * feel.rev_time, 0.9f * feel.fall_time});
+    const float gained = (rpm - 4500.0f) / (8500.0f - 850.0f);
+    CHECK(gained > 0.28f); // still enough for a wide gap between two gears
+    CHECK(gained < 0.38f);
 }
 
 TEST(only_trucks_have_a_trucks_flywheel) {
