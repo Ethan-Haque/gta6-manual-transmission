@@ -166,8 +166,7 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
   it is louder than in the game.
 - **Rumble**: the game's own stays as it is. The mod adds a light buzz where the clutch bites and a shake when the engine struggles below idle, both
   only while the game's own rumble is still, and short hits for a stall, a missed downshift, a refused gear and a money shift. A gear that goes in is a
-  soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles, and in Darner
-  only the game's own rumble works.
+  soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles.
 - **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips, shudders slowly when the engine is about to stall
   and flutters faintly right at the rev limit. Otherwise it is free. The brake trigger stays the game's, and so do both on foot and with manual mode
   off. PengVIn has to be [allowed to write to the controller](pengvin.md#dualsense-triggers).
@@ -181,7 +180,6 @@ are the game's own:
 - A tap on View still opens the map, when you let go of it. [On Linux](pengvin.md#what-differs-from-windows) a DualSense's Create changes the camera
   instead.
 - On foot and with the phone out View is only the game's.
-- In Darner, hold View or Create for a moment before you press the other button: it passes them on a little late.
 - While the engine runs, D-pad right is the game's too: a tap works the indicator.
 - While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
 

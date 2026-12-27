@@ -39,7 +39,7 @@ You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod 
 | LARP (larp-amd) | 4.6.1 |
 | LarpMoreBetter (LMB) | 0.8.1 |
 | VIctory Bogdy | 3.1.1 |
-| PengVIn (Linux) | about 0.3.2 |
+| PengVIn (Linux) | 0.3.2 |
 
 Newer versions and other runners may work, but are not tested.
 
@@ -118,16 +118,11 @@ The log tells most of it: `%LOCALAPPDATA%\gta6-mt\mt.log` on Windows, `.pengvin/
 - **Nothing happens in the game**: look for `mt.log`. If it is not there, the runner did not load the mod: check the folder in
   [Install](#install), and on Linux that the mod is switched on in the **Mods** tab. If its last lines say that the mod waits for the game or did
   not find it, you have another version of the game than the supported one.
-- **Your antivirus warns about the DLL**: it is not signed, and it changes the code of a running game, which can look suspicious. If you would
-  rather not trust the download, [build it yourself](docs/development.md#build).
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game.
-- **Create + Triangle gets you out of the car in Darner**: hold Create for a moment first, since Darner passes it on a little late.
-- **Create does nothing in Darner**: restart the game, as the mod can only change that when it starts. The touchpad's click works too.
-- **The mod's rumble is missing in Darner**: it does not pass that on. The game's own rumble stays.
 - **A button does two things at once**: the mod knows the runners' default keys only, see [Keyboard and mouse](docs/driving.md#keyboard-and-mouse).
-- **A vehicle has no gauge or gears**: planes, helicopters, boats and vehicles with one gear are left to the game, and so is a car until it is
-  [stolen](docs/driving.md#starting-the-engine).
+- **A vehicle has no gauge or gears**: planes, helicopters, boats and a few special vehicles, such as a crane on tracks, are left to the game, and so
+  is a car until it is [stolen](docs/driving.md#starting-the-engine).
 
 Still stuck? Open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues) and attach the log. It does not contain your Windows user name.
 
