@@ -84,7 +84,7 @@ TEST(lesson_shows_what_worked_before_the_next_step) {
     CHECK_EQ(l.update(0.1f, neutral(1.0f), c).done, 3);
     CHECK(all(l.update(0.1f, neutral(0.0f), c)));
     tip = l.update(2.0f, neutral(0.0f), c);
-    CHECK(tip.lines == std::vector<std::string>{"[F4]   Menu of this mod"});
+    CHECK(tip.lines == std::vector<std::string>{"[F4]\tMenu of this mod"});
     CHECK(tip.menu_told && !tip.finished);
     CHECK(l.update(15.0f, {}, c).finished);
 }
@@ -98,7 +98,8 @@ TEST(lesson_starts_a_dead_engine_first) {
     tip = l.update(0.1f, {1, 1.0f, 0.0f, false}, c);
     CHECK(tip.lines.size() == 2 && tip.done == 0);
     CHECK_EQ(l.update(0.1f, {1, 0.0f, 0.0f, false}, c).done, 1);
-    CHECK(l.update(0.1f, {1, 0.0f, 0.0f, true, 0.0f, true}, c).lines[0] == "Starting...");
+    tip = l.update(0.1f, {1, 0.0f, 0.0f, true, 0.0f, true}, c); // the starter turns: the same list
+    CHECK(has(tip, "ENGINE OFF") && all(tip));
     CHECK_EQ(l.update(0.1f, {1, 0.0f}, c).done, 2); // on with pulling away
     // Also while a completed step is shown.
     CHECK(all(l.update(0.1f, kDriving, c)));
@@ -149,7 +150,7 @@ TEST(lesson_names_the_players_own_keys) {
     CHECK(l.update(0.1f, {}, c).lines[0] == "Hold [C]"); // nothing on the controller
 }
 
-TEST(lesson_has_the_weapon_wheel_on_a_controller) {
+TEST(lesson_gives_the_game_its_buttons_on_a_controller) {
     const Config c = default_config();
     Lesson l;
     CHECK(has(l.update(0.1f, {}, c), "1 / 5"));
@@ -158,9 +159,9 @@ TEST(lesson_has_the_weapon_wheel_on_a_controller) {
         l.update(2.0f, car, c);
     }
     Lesson::Car car{1, 0.0f, 0.0f};
-    auto tip = l.update(0.1f, car, c); // the clutch is still held: that is no weapon wheel
-    CHECK(tip.title == "LESSON  5 / 5   WEAPON WHEEL" && tip.done == 0);
-    CHECK(tip.lines[0] == "Hold [PAD_BACK]");
+    auto tip = l.update(0.1f, car, c); // the clutch is still held: that does not open the weapons
+    CHECK(tip.title == "LESSON  5 / 5   GAME BUTTONS" && tip.done == 0);
+    CHECK(tip.lines[0] == "Hold [PAD_BACK] for the game's original buttons");
     car.layer = true;
     CHECK_EQ(l.update(0.1f, car, c).done, 1);
     car.weapons = true;
@@ -172,7 +173,8 @@ TEST(lesson_has_the_weapon_wheel_on_a_controller) {
     CHECK(all(l.update(0.3f, car, c)));
     tip = l.update(2.0f, {}, c);
     CHECK(tip.info && tip.menu_told);
-    CHECK(tip.lines.size() == 3 && tip.lines.back() == "[PAD_BACK] + [PAD_Y]   Menu of this mod");
+    CHECK(tip.lines == (std::vector<std::string>{"Hold [PAD_BACK] for the game's original buttons:", "[PAD_X]\tFight off a carjacker",
+        "[PAD_LB]\tWeapons", "[PAD_B]\tHeadlights", "[PAD_BACK] + [PAD_Y]\tMenu of this mod"}));
 }
 
 TEST(lesson_shifts_down_to_neutral_without_a_button_for_it) {
@@ -188,4 +190,39 @@ TEST(lesson_shifts_down_to_neutral_without_a_button_for_it) {
     tip = l.update(0.1f, {-1, 0.0f, 0.0f}, c); // one too many
     CHECK(tip.done == 2 && tip.lines[2] == "Press [PAD_B] for neutral (N)");
     CHECK(all(l.update(0.1f, neutral(0.0f), c)));
+}
+
+TEST(lesson_backs_out_first_when_something_is_in_front) {
+    Config c = default_config();
+    Lesson l;
+    auto tip = l.update(50.0f, neutral(1.0f), c);
+    CHECK(tip.note == "Blocked in front? Press [PAD_X] until the gauge shows R");
+    tip = l.update(0.1f, {-1, 0.0f}, c);
+    CHECK(tip.title == "LESSON  1 / 5   BACK OUT" && tip.done == 0 && tip.note.empty());
+    CHECK_EQ(l.update(20.0f, {-1, 0.0f, 0.0f, true, 0.5f}, c).done, 1); // there is time for it
+    CHECK_EQ(l.update(0.1f, {-1, 1.0f, 3.0f, true, 0.5f}, c).done, 2);
+    CHECK_EQ(l.update(0.1f, {-1, 0.0f, 1.0f}, c).done, 2);
+    CHECK_EQ(l.update(0.1f, {-1, 0.0f, 0.0f}, c).done, 3);
+    tip = l.update(0.1f, neutral(1.0f), c); // on the way to 1st gear
+    CHECK(has(tip, "1 / 5   BACK OUT") && tip.done == 3);
+    CHECK(has(l.update(0.1f, {1, 0.0f}, c), "1 / 5   PULL AWAY"));
+    CHECK_EQ(l.update(50.0f, {1, 0.0f}, c).done, 2);
+    CHECK(all(l.update(0.1f, kDriving, c)));
+    CHECK(has(l.update(2.0f, kDriving, c), "SHIFT UP"));
+
+    c.gearbox.auto_clutch = true;
+    l.restart();
+    tip = l.update(0.1f, {-1, 1.0f, 3.0f, true, 0.5f}, c);
+    CHECK(tip.lines.size() == 3 && tip.done == 1);
+    for (const auto& line : tip.lines) CHECK(line.find("PAD_LB") == std::string::npos);
+    CHECK_EQ(l.update(0.1f, {-1, 1.0f, 0.0f}, c).done, 2);
+}
+
+TEST(lesson_ticks_stay_through_a_short_slip) {
+    const Config c = default_config();
+    Lesson l;
+    CHECK_EQ(l.update(0.1f, {1, 0.0f, 0.0f, true, 0.5f}, c).done, 3);
+    for (int i = 0; i < 20; ++i) CHECK_EQ(l.update(0.1f, {1, 0.0f, 0.0f, true, i % 5 ? 0.0f : 0.5f}, c).done, 3); // on and off the gas
+    CHECK_EQ(l.update(0.5f, {1, 0.0f}, c).done, 3);
+    CHECK_EQ(l.update(0.6f, {1, 0.0f}, c).done, 2); // let go for good
 }

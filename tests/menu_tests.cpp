@@ -25,6 +25,29 @@ Menu opened(Config& c) {
     return m;
 }
 
+// The row with this label, an empty one if the page has none.
+menu::Row row(const Menu& m, const Config& c, const std::string& label, const mod::DebugState& s = {}) {
+    for (const auto& r : m.view(c, s).rows) if (r.label == label) return r;
+    return {};
+}
+
+// Moves the cursor there.
+void to(Menu& m, Config& c, const std::string& label) {
+    for (std::size_t i = 0; i < m.view(c).rows.size(); ++i) {
+        const auto v = m.view(c);
+        if (v.rows[static_cast<std::size_t>(v.cursor)].label == label) return;
+        tap(m, c, key(&Input::down));
+    }
+    CHECK(!"no such row");
+}
+
+// The menu on the page behind these rows.
+Menu on_page(Config& c, std::initializer_list<const char*> path) {
+    Menu m = opened(c);
+    for (const char* label : path) { to(m, c, label); tap(m, c, key(&Input::select)); }
+    return m;
+}
+
 constexpr std::uint16_t kView = 0x0020, kStart = 0x0010;
 Input combo() { Input i; i.pad = kView | kStart; i.open_combo = i.pad; i.layer = kView; return i; }
 Input own_combo() { Input i; i.pad = kRb | menu::kDown; i.open_combo = i.pad; i.layer = kView; return i; } // set in mt.ini
@@ -93,82 +116,142 @@ TEST(menu_opens_at_once_with_view) {
 
 TEST(menu_pages_open_and_go_back) {
     Config c = default_config();
-    Menu m = opened(c);
-    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
+    Menu m = on_page(c, {"Driving Feel"});
     CHECK(m.view(c).title == "Driving Feel: Controller");
     CHECK_EQ(m.view(c).depth, 1);
-    tap(m, c, key(&Input::down)); // past the presets
-    tap(m, c, key(&Input::down));
     const float before = c.clutch_button_time;
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.clutch_button_time, before + 0.05f, 1e-5f);
     CHECK(!tap(m, c, key(&Input::select)).changed); // select does nothing on a slider
-    tap(m, c, key(&Input::up));
-    tap(m, c, key(&Input::up));
     tap(m, c, key(&Input::up));                     // wraps to the reset
     CHECK(!tap(m, c, key(&Input::right)).changed);
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK_NEAR(c.clutch_button_time, Config{}.clutch_button_time, 1e-5f);
     tap(m, c, key(&Input::back));
-    CHECK_EQ(m.view(c).cursor, 5);                  // back where the player was
+    const auto v = m.view(c);
+    CHECK(v.rows[static_cast<std::size_t>(v.cursor)].label == "Driving Feel"); // back where the player was
     tap(m, c, key(&Input::back));
     CHECK(!m.is_open());
 }
 
 TEST(menu_sliders_stop_at_their_ends_and_repeat_when_held) {
     Config c = default_config();
-    Menu m = opened(c);
-    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
-    tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::down));
+    Menu m = on_page(c, {"Driving Feel"});
     for (int i = 0; i < 300; ++i) m.update(key(&Input::right), kFrame, true, c);
     CHECK_NEAR(c.clutch_button_time, 0.5f, 1e-5f);
     for (int i = 0; i < 300; ++i) m.update(key(&Input::left), kFrame, true, c);
     CHECK_NEAR(c.clutch_button_time, 0.0f, 1e-5f);
 }
 
-TEST(menu_has_the_downshift_settings) {
+TEST(menu_pages_fit_the_screen_without_scrolling) {
+    use_native_keyboard(); // has the most rows
     Config c = default_config();
-    Menu m = opened(c);
-    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
-    while (m.view(c).cursor < 7) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[7].label == "Downshift Drag Time");
+    c.developer_tools = true;
+    CHECK(opened(c).view(c).rows.size() <= 11); // so many fit at 1080p
+    for (const char* page : {"Assists", "Driving Feel", "Cars and Engine", "Gauge", "Controls", "How to Drive", "Updates and Feedback"}) {
+        const auto v = on_page(c, {page}).view(c);
+        CHECK_EQ(v.depth, 1);
+        CHECK(v.rows.size() <= 11);
+        for (const auto& r : v.rows) CHECK(!r.help.empty());
+    }
+    CHECK_EQ(on_page(c, {"Controls", "Gear Keys"}).view(c).depth, 2);
+    CHECK_EQ(on_page(c, {"Controls", "Controller Options"}).view(c).depth, 2);
+    use_native_keyboard(false);
+}
+
+TEST(menu_changes_the_cars_and_the_gauge) {
+    Config c = default_config();
+    Menu m = on_page(c, {"Driving Feel"});
+    to(m, c, "Downshift Drag Time");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f);
-    tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[8].label == "Drift Momentum");
+    m = on_page(c, {"Cars and Engine"});
+    to(m, c, "Drift Momentum");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.drift_momentum, 0.6f, 1e-5f);
-    tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[9].label == "Engine Braking");
+    to(m, c, "Engine Braking");
     tap(m, c, key(&Input::right));
     CHECK_NEAR(c.engine_braking, 1.1f, 1e-5f);
-    tap(m, c, key(&Input::up));
-    while (m.view(c).cursor > 0) tap(m, c, key(&Input::up));
-    tap(m, c, key(&Input::up)); // the reset
+    to(m, c, "Reset This Page");
     tap(m, c, key(&Input::select));
-    CHECK_NEAR(c.downshift_time, Config{}.downshift_time, 1e-5f);
     CHECK_NEAR(c.drift_momentum, Config{}.drift_momentum, 1e-5f);
     CHECK_NEAR(c.engine_braking, Config{}.engine_braking, 1e-5f);
-    tap(m, c, key(&Input::back));
-    tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
-    tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[1].label == "Style");
-    CHECK(m.view(c).rows[1].value == "Auto");
+    CHECK_NEAR(c.downshift_time, 0.2f, 1e-5f); // of another page
+
+    m = on_page(c, {"Gauge"});
+    to(m, c, "Style");
+    CHECK(row(m, c, "Style").value == "Auto");
     tap(m, c, key(&Input::left));
     CHECK(c.hud.look == GaugeLook::Minimal);
     tap(m, c, key(&Input::right));
     tap(m, c, key(&Input::right));
     CHECK(c.hud.look == GaugeLook::Modern);
-    CHECK(m.view(c).rows[1].value == "Modern");
-    tap(m, c, key(&Input::up));
-    tap(m, c, key(&Input::up)); // the last one on the gauge page
+    CHECK(row(m, c, "Style").value == "Modern");
+    to(m, c, "Shift Feedback");
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(!c.hud.shift_notice);
+    to(m, c, "Show Inputs");
+    CHECK(tap(m, c, key(&Input::select)).changed);
+    CHECK(c.hud.inputs);
+}
+
+TEST(one_button_puts_a_setting_back) {
+    Config c = default_config();
+    Menu m = on_page(c, {"Driving Feel"});
+    CHECK(row(m, c, "Clutch Release Time").reset.empty()); // it is the default already
+    CHECK(!tap(m, c, key(&Input::reset)).changed);
+    tap(m, c, key(&Input::right));
+    CHECK(row(m, c, "Clutch Release Time").reset == "DEFAULT");
+    CHECK(tap(m, c, key(&Input::reset)).changed);
+    CHECK_NEAR(c.clutch_button_time, Config{}.clutch_button_time, 1e-5f);
+
+    c.hud.x = 0.3f;
+    c.hud.look = GaugeLook::Modern;
+    m = on_page(c, {"Gauge"});
+    to(m, c, "Position");
+    tap(m, c, key(&Input::reset));
+    CHECK_NEAR(c.hud.x, Config{}.hud.x, 1e-5f);
+    CHECK(c.hud.look == GaugeLook::Modern); // only the row it is on
+
+    Input x; // the controller's
+    x.pad = menu::kX;
+    Input down;
+    down.pad = menu::kUp;
+    tap(m, c, down);
+    while (m.view(c).rows[static_cast<std::size_t>(m.view(c).cursor)].label != "Style") tap(m, c, down);
+    CHECK(tap(m, c, x).changed);
+    CHECK(c.hud.look == GaugeLook::Auto);
+}
+
+TEST(menu_tells_what_each_button_does) {
+    Config c = default_config();
+    Menu m = opened(c);
+    CHECK(row(m, c, "Manual Mode").adjustable && row(m, c, "Manual Mode").press.empty());
+    to(m, c, "Controls");
+    CHECK(row(m, c, "Controls").press == "OPEN");
+    CHECK(row(m, c, "Controls").reset.empty());
+    tap(m, c, key(&Input::select));
+    CHECK(row(m, c, "Shift Up").press == "REBIND");
+    CHECK(row(m, c, "Shift Up").reset == "CLEAR");
+    to(m, c, "Reset Controls");
+    CHECK(row(m, c, "Reset Controls").press == "SELECT" && !row(m, c, "Reset Controls").adjustable);
+    m = on_page(c, {"Updates and Feedback"});
+    CHECK(row(m, c, "Version").press.empty());
+}
+
+TEST(menu_says_why_a_setting_has_no_effect) {
+    Config c = default_config();
+    Menu m = on_page(c, {"Assists"});
+    CHECK(!row(m, c, "Stalling").dim);
+    c.gearbox.auto_clutch = true;
+    CHECK(row(m, c, "Stalling").dim);
+    CHECK(row(m, c, "Stalling").help.rfind("Only with the manual clutch. ", 0) == 0);
+    c.gearbox.auto_clutch = false;
+    c.gearbox.stalling = false;
+    CHECK(row(m, c, "Launch Assist").help.rfind("Only with Stalling on. ", 0) == 0);
+    CHECK(!row(m, c, "Clutchless Shifts").dim);
+    c.enabled = false;
+    CHECK(row(m, c, "Clutchless Shifts").help.rfind("Manual Mode is off. ", 0) == 0);
 }
 
 TEST(menu_keeps_the_closing_button_until_it_is_let_go) {
@@ -199,7 +282,7 @@ TEST(menu_by_keyboard_leaves_driving_keys_alone) {
 
 namespace {
 
-using Kind = menu::DevAction::Kind;
+using Kind = menu::MenuAction::Kind;
 
 Config dev_config() { Config c = default_config(); c.developer_tools = true; return c; }
 
@@ -387,13 +470,9 @@ TEST(menu_fields_can_be_cleared) {
 }
 
 namespace {
-// On the controls page, with the cursor on this row.
-Menu on_controls(Config& c, int row) {
-    Menu m = opened(c);
-    for (int i = 0; i < 7; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
-    CHECK(m.view(c).title == "Controls");
-    for (int i = 0; i < row; ++i) tap(m, c, key(&Input::down));
+Menu on_controls(Config& c, const char* label) {
+    Menu m = on_page(c, {"Controls"});
+    to(m, c, label);
     return m;
 }
 
@@ -418,11 +497,12 @@ std::string list(const std::vector<keys::Binding>& b) { return keys::format_list
 
 TEST(controls_can_be_bound_per_device) {
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
     tap(m, c, key(&Input::select));
     CHECK(m.listening());
     CHECK_EQ(m.captured(), 0xFFFF);
     CHECK(m.view(c).rows[0].value == "Press a key or button");
+    CHECK(m.view(c).listening);
     m.update({}, kFrame, true, c);
     CHECK(press(m, c, holding("T")));
     CHECK(!m.listening());
@@ -436,7 +516,7 @@ TEST(controls_can_be_bound_per_device) {
 
 TEST(a_new_binding_is_taken_from_other_actions) {
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
     CHECK(press(m, c, holding("LSHIFT"))); // the clutch
@@ -447,12 +527,12 @@ TEST(a_new_binding_is_taken_from_other_actions) {
 
 TEST(the_mouse_is_a_device_of_its_own) {
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
     CHECK(press(m, c, holding("MOUSE5"), 1) || press(m, c, {}));
     CHECK(list(c.bindings.shift_up) == "E, MOUSE5, PAD_B");
-    Menu clutch = on_controls(c, 2);
+    Menu clutch = on_controls(c, "Clutch");
     tap(clutch, c, key(&Input::select));
     clutch.update({}, kFrame, true, c);
     CHECK(!press(clutch, c, holding("WHEEL_UP"), 1) && !press(clutch, c, {}));
@@ -461,7 +541,7 @@ TEST(the_mouse_is_a_device_of_its_own) {
 
 TEST(binding_prefers_the_key_over_the_button_made_of_it) {
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
     tap(m, c, key(&Input::select));
     m.update({}, kFrame, true, c);
     m.update(holding("PAD_Y"), kFrame, true, c); // comes a frame earlier
@@ -470,9 +550,9 @@ TEST(binding_prefers_the_key_over_the_button_made_of_it) {
 }
 
 TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
-    for (const char* name : {"BACKSPACE", "UP", "F4", "W", "PAD_RT", "PAD_START", "PAD_BACK"}) {
+    for (const char* name : {"BACKSPACE", "UP", "DELETE", "F4", "W", "PAD_RT", "PAD_START", "PAD_BACK"}) {
         Config c = default_config();
-        Menu m = on_controls(c, 0);
+        Menu m = on_controls(c, "Shift Up");
         tap(m, c, key(&Input::select));
         m.update({}, kFrame, true, c);
         CHECK(!press(m, c, holding(name)));
@@ -481,7 +561,7 @@ TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
         CHECK(list(c.bindings.shift_up) == "E, WHEEL_UP, PAD_B");
     }
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
     tap(m, c, key(&Input::select));
     for (int i = 0; i < 6 * 60; ++i) m.update({}, kFrame, true, c);
     CHECK(!m.listening());
@@ -490,11 +570,26 @@ TEST(binding_can_be_cancelled_times_out_and_refuses_menu_keys) {
     CHECK(!m.listening());
 }
 
-TEST(controls_tell_how_to_reach_the_games_buttons) {
+TEST(controls_show_the_device_in_use_and_can_be_cleared_for_it) {
     Config c = default_config();
-    Menu m = on_controls(c, 0);
+    Menu m = on_controls(c, "Shift Up");
+    CHECK(m.view(c).title == "Controls: Controller");
+    CHECK(row(m, c, "Shift Up").value == "B");
+    CHECK(row(m, c, "Neutral").value == "Not set"); // not the keyboard's
+    use_device(c, true);
+    CHECK(m.view(c).title == "Controls: Keyboard");
+    CHECK(row(m, c, "Shift Up").value == "E  /  Wheel up");
+    CHECK(tap(m, c, key(&Input::reset)).changed);
+    CHECK(list(c.bindings.shift_up) == "PAD_B");
+    CHECK(row(m, c, "Shift Up").reset.empty());
+    CHECK(!tap(m, c, key(&Input::reset)).changed);
+}
+
+TEST(controller_options_tell_how_to_reach_the_games_buttons) {
+    Config c = default_config();
+    Menu m = on_page(c, {"Controls", "Controller Options"});
     CHECK(m.view(c).rows.back().value == "Hold View");
-    tap(m, c, key(&Input::up));
+    to(m, c, "Game Buttons");
     CHECK(!tap(m, c, key(&Input::select)).changed);
     CHECK(!tap(m, c, key(&Input::right)).changed);
     CHECK(!m.listening());
@@ -502,33 +597,30 @@ TEST(controls_tell_how_to_reach_the_games_buttons) {
 
 TEST(a_playstation_controller_has_its_own_button_names) {
     Config c = default_config();
-    Menu m = on_controls(c, 9);
-    CHECK(m.view(c).rows[5].label == "Handbrake");
-    CHECK(m.view(c).rows[5].value == "Space  /  A");
-    CHECK(m.view(c).rows[9].label == "Button Names");
-    CHECK(m.view(c).rows[9].value == "Auto");
+    Menu m = on_page(c, {"Controls", "Controller Options"});
+    to(m, c, "Button Names");
+    CHECK(row(m, c, "Button Names").value == "Auto");
     tap(m, c, key(&Input::left));
     CHECK(c.button_names == ButtonNames::PlayStation);
     CHECK(parse_config(serialize_config(c)).button_names == ButtonNames::PlayStation);
     keys::use_playstation_names(true);
-    CHECK(m.view(c).rows[0].value == "E  /  Wheel up  /  Circle");
-    CHECK(m.view(c).rows[2].value == "Left Shift  /  L1");
-    CHECK(m.view(c).rows[2].glyphs == "[LSHIFT]  [PAD_LB]");
+    const Menu controls = on_page(c, {"Controls"});
+    CHECK(row(controls, c, "Shift Up").value == "Circle");
+    CHECK(row(controls, c, "Clutch").value == "L1");
+    CHECK(row(controls, c, "Clutch").glyphs == "[PAD_LB]");
     CHECK(m.view(c).rows.back().glyphs == "Hold [PAD_BACK]");
     CHECK(m.view(c).rows.back().value == "Hold Create");
     CHECK(m.view(c).rows.back().help.find("L1 for the weapons") != std::string::npos);
     CHECK(keys::display_list(c.bindings.open_menu_pad, " + ") == "Create + Triangle");
     CHECK(list(c.bindings.shift_up) == "E, WHEEL_UP, PAD_B"); // the file keeps its names
     keys::use_playstation_names(false);
-    CHECK(m.view(c).rows[2].value == "Left Shift  /  LB");
+    CHECK(row(controls, c, "Clutch").value == "LB");
 }
 
 TEST(how_to_drive_shows_the_keys_in_use_and_starts_the_lesson) {
     Config c = default_config();
     c.lesson = false;
-    Menu m = opened(c);
-    for (int i = 0; i < 8; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
+    Menu m = on_page(c, {"How to Drive"});
     CHECK(m.view(c).title == "How to Drive");
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(c.lesson);
@@ -547,8 +639,7 @@ TEST(how_to_drive_shows_the_keys_in_use_and_starts_the_lesson) {
 
 TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     Config c = default_config();
-    Menu m = on_controls(c, 6);
-    tap(m, c, key(&Input::select));
+    Menu m = on_page(c, {"Controls", "Gear Keys"});
     CHECK(m.view(c).title == "Gear Keys");
     for (int i = 0; i < 3; ++i) tap(m, c, key(&Input::down));
     CHECK(m.view(c).rows[3].label == "Gear 3");
@@ -560,8 +651,7 @@ TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
     const auto saved = parse_config(serialize_config(c));
     CHECK(saved.bindings.gears == c.bindings.gears);
     tap(m, c, key(&Input::back));
-    tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::down));
+    to(m, c, "Reset Controls");
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(c.bindings.gears[3].empty());
     CHECK(list(c.bindings.neutral) == "Z");
@@ -570,56 +660,81 @@ TEST(gears_get_their_own_keys_and_controls_can_be_reset) {
 TEST(each_device_has_its_own_preset) {
     Config c = default_config();
     Menu m = opened(c);
-    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
-    CHECK(m.view(c).rows[5].value == "Controller: Easy");
-    tap(m, c, key(&Input::select));
-    tap(m, c, key(&Input::right)); // the controller's: Hardcore
-    CHECK(m.view(c).rows[0].value == "Hardcore");
-    CHECK(m.view(c).rows[1].value == "Easy");
+    to(m, c, "Difficulty");
+    CHECK(row(m, c, "Difficulty").value == "Easy");
+    tap(m, c, key(&Input::right)); // the controller's
+    CHECK(row(m, c, "Difficulty").value == "Hardcore");
     use_device(c, true);
-    CHECK(m.view(c).title == "Driving Feel: Keyboard");
-    CHECK(m.view(c).rows[0].value == "Hardcore");
-    CHECK(m.view(c).rows[1].value == "Easy");
+    CHECK(row(m, c, "Difficulty").value == "Easy");
     CHECK(c.launch_assist);
+    use_device(c, false);
+    CHECK(row(m, c, "Difficulty").value == "Hardcore");
 }
 
 TEST(presets_change_the_feel_and_nothing_else) {
     Config c = default_config();
     c.rumble = 0.9f;
     Menu m = opened(c);
-    for (int i = 0; i < 5; ++i) tap(m, c, key(&Input::down));
-    tap(m, c, key(&Input::select));
-    CHECK(m.view(c).rows[0].value == "Easy"); // the defaults
+    to(m, c, "Difficulty");
+    CHECK(row(m, c, "Difficulty").value == "Easy"); // the defaults
     tap(m, c, key(&Input::right));
-    CHECK(m.view(c).rows[0].value == "Hardcore");
+    CHECK(row(m, c, "Difficulty").value == "Hardcore");
     CHECK(!c.launch_assist && c.gearbox.clutchless_shifts && c.gearbox.lever_grind);
     CHECK(c.flywheel > 3.0f * Config{}.flywheel);
     tap(m, c, key(&Input::right));
-    CHECK(m.view(c).rows[0].value == "Easy");
+    CHECK(row(m, c, "Difficulty").value == "Easy");
     CHECK(c.launch_assist && !c.gearbox.clutchless_shifts && !c.gearbox.lever_grind);
     c.flywheel = 4.0f;
-    CHECK(m.view(c).rows[0].value == "Custom");
+    CHECK(row(m, c, "Difficulty").value == "Custom");
     tap(m, c, key(&Input::left));
-    CHECK(m.view(c).rows[0].value == "Hardcore");
+    CHECK(row(m, c, "Difficulty").value == "Hardcore");
     CHECK_NEAR(c.rumble, 0.9f, 1e-6f);
 }
 
 TEST(menu_offers_trigger_effects_only_where_they_reach_the_controller) {
     const auto offered = [] {
         Config c = default_config();
-        Menu m = opened(c);
-        for (int page = 0; page < 12; ++page) { // whichever it is on
-            tap(m, c, key(&Input::select));
-            if (m.view(c).title == "Controls") break;
-            if (m.view(c).depth > 0) tap(m, c, key(&Input::back));
-            tap(m, c, key(&Input::down));
-        }
-        CHECK(m.view(c).title == "Controls");
-        for (const auto& row : m.view(c).rows) if (row.label == "Trigger Effects") return true;
-        return false;
+        return !row(on_page(c, {"Controls", "Controller Options"}), c, "Trigger Effects").label.empty();
     };
     CHECK(!offered());
     use_native_keyboard();
     CHECK(offered());
     use_native_keyboard(false);
+}
+
+TEST(menu_looks_for_updates_and_takes_feedback) {
+    Config c = default_config();
+    mod::DebugState s;
+    s.version = "0.1.0";
+    using Update = mod::UpdateState::Kind;
+    const auto page = [&] {
+        Menu m = opened(c);
+        CHECK(!pick(m, c, s, "Updates and Feedback").action);
+        return m;
+    };
+    Menu m = page();
+    CHECK(row(m, c, "Version", s).value == "0.1.0");
+    CHECK(is(pick(m, c, s, "Check for Updates"), Kind::CheckUpdate));
+    CHECK(m.is_open()); // for the answer
+    s.update.kind = Update::Checking;
+    CHECK(!tap(m, c, s, &Input::select).action);
+    CHECK(row(m, c, "Check for Updates", s).value == "Checking...");
+    s.update.kind = Update::Failed;
+    CHECK(row(m, c, "Check for Updates", s).value == "Could not check");
+    CHECK(is(tap(m, c, s, &Input::select), Kind::CheckUpdate));
+    s.update.kind = Update::Current;
+    CHECK(row(m, c, "Check for Updates", s).value == "Up to date");
+    s.update = {Update::Available, "0.2.0"};
+    CHECK(row(opened(c), c, "Updates and Feedback", s).value == "New version");
+    CHECK(is(pick(m, c, s, "Get Version 0.2.0"), Kind::GetUpdate));
+    CHECK(!m.is_open());
+    m = page();
+    CHECK(pick(m, c, s, "Check Automatically").changed);
+    CHECK(!c.check_updates);
+    for (const auto& [label, kind] : {std::pair{"Report a Problem", Kind::ReportProblem}, {"Suggest an Idea", Kind::SuggestIdea},
+             {"Open Log Folder", Kind::OpenLogFolder}}) {
+        m = page();
+        CHECK(is(pick(m, c, s, label), kind));
+        CHECK(!m.is_open());
+    }
 }

@@ -16,13 +16,15 @@ constexpr float kDieselRpm = 4000.0f; // trucks, tractors and diesel vans turn n
 constexpr std::array<Character, kKinds> kCharacters{{
     // The levers are far quicker than real ones: a clutch button is let go 0.14 s after the shift, often after 0.04 s (468 recorded shifts),
     // and with real times a third of the shifts ground. The controller's part is meant to be noticed only when looked for.
+    // The quick engines rise slower than real ones, too: a blip is a full tap of the trigger, about as long as the clutch is down (0.1 s).
+    // At 0.22 s a supercar overshot 10 of 15 recorded downshifts; replayed at 0.29 s it is 6, and 3 instead of 1 fall short.
     //                     rise   fall  inertia torque rpm grab   drag   kick   lever   thunk   click  gears
-    {"superbike",           0.18f, 0.35f, 0.08f, 60.0f, 13000, 0.70f, 0.50f, 1.10f, 0.020f, 0.035f, 0.122f, 0},
-    {"dirt bike",           0.20f, 0.35f, 0.07f, 40.0f, 9000, 0.75f, 0.55f, 1.25f, 0.025f, 0.035f, 0.105f, 0},
+    {"superbike",           0.23f, 0.35f, 0.08f, 60.0f, 13000, 0.70f, 0.50f, 1.10f, 0.020f, 0.035f, 0.122f, 0},
+    {"dirt bike",           0.25f, 0.35f, 0.07f, 40.0f, 9000, 0.75f, 0.55f, 1.25f, 0.025f, 0.035f, 0.105f, 0},
     {"cruiser",             0.40f, 0.70f, 0.20f, 110.0f, 6000, 1.00f, 1.10f, 1.30f, 0.050f, 0.122f, 0.105f, 0},
-    {"supercar",            0.22f, 0.45f, 0.16f, 480.0f, 8500, 0.60f, 0.60f, 1.00f, 0.025f, 0.035f, 0.140f, 6},
-    {"sports car",          0.35f, 0.70f, 0.26f, 420.0f, 7000, 0.85f, 0.85f, 0.95f, 0.030f, 0.052f, 0.105f, 6},
-    {"light classic",       0.30f, 0.55f, 0.19f, 160.0f, 7100, 0.80f, 0.70f, 0.85f, 0.035f, 0.052f, 0.140f, 5},
+    {"supercar",            0.29f, 0.45f, 0.16f, 480.0f, 8500, 0.60f, 0.60f, 1.00f, 0.025f, 0.035f, 0.140f, 6},
+    {"sports car",          0.38f, 0.70f, 0.26f, 420.0f, 7000, 0.85f, 0.85f, 0.95f, 0.030f, 0.052f, 0.105f, 6},
+    {"light classic",       0.34f, 0.55f, 0.19f, 160.0f, 7100, 0.80f, 0.70f, 0.85f, 0.035f, 0.052f, 0.140f, 5},
     {"sixties sports car",  0.40f, 0.65f, 0.32f, 400.0f, 6000, 0.90f, 1.00f, 1.05f, 0.050f, 0.087f, 0.140f, 4},
     {"modern muscle",       0.45f, 0.90f, 0.42f, 560.0f, 6500, 0.90f, 1.15f, 1.10f, 0.050f, 0.098f, 0.087f, 6},
     {"old muscle",          0.55f, 0.90f, 0.50f, 457.0f, 5250, 1.00f, 1.30f, 1.30f, 0.070f, 0.122f, 0.087f, 4},

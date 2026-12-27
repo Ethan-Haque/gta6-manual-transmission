@@ -256,6 +256,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.enabled = doc.get_bool("general", "enabled", doc.get_bool("general", "enabled_on_start", c.enabled)); // its old name
     c.menu_hint_shown = doc.get_bool("general", "menu_hint_shown", c.menu_hint_shown);
     c.lesson = doc.get_bool("general", "lesson", !c.menu_hint_shown); // files from before it: not for players who know the mod
+    c.check_updates = doc.get_bool("general", "check_updates", c.check_updates);
+    if (const auto told = doc.get("general", "update_told")) c.update_told = std::string(ini::trim(*told));
     c.developer_tools = doc.get_bool("general", "developer_tools", c.developer_tools);
     c.use_controller = doc.get_bool("general", "use_controller", c.use_controller);
     if (const auto names = doc.get("general", "button_names")) {
@@ -269,6 +271,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
 
     c.rumble = doc.get_float("general", "rumble", c.rumble);
     c.trigger_effects = doc.get_float("general", "trigger_effects", c.trigger_effects);
+    c.trigger_tyres = doc.get_float("general", "trigger_tyres", c.trigger_tyres);
     c.pengvin_stage = std::clamp(doc.get_int("pengvin", "stage", c.pengvin_stage), 1, kPengvinStages);
 
     const int layout = doc.get_int("controls", "layout", 1);
@@ -451,6 +454,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
     c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
     c.hud.shift_notice = doc.get_bool("hud", "shift_notice", c.hud.shift_notice);
+    c.hud.inputs = doc.get_bool("hud", "inputs", c.hud.inputs);
     c.hud.hdr_nits = doc.get_float("hud", "hdr_nits", c.hud.hdr_nits);
 
     Feel k = active_feel(c); // files from before it: the same for both
@@ -583,13 +587,16 @@ std::string serialize_config(const Config& config) {
       << "enabled = " << (c.enabled ? "true" : "false") << " ; manual mode, set in the in-game menu\n"
       << "menu_hint_shown = " << (c.menu_hint_shown ? "true" : "false") << "\n"
       << "lesson = " << (c.lesson ? "true" : "false") << " ; tips while you drive, one step at a time; turns itself off at the end\n"
+      << "check_updates = " << (c.check_updates ? "true" : "false") << " ; ask GitHub at the start of the game whether there is a new version\n"
+      << "update_told = " << c.update_told << "\n"
       << "developer_tools = " << (c.developer_tools ? "true" : "false") << " ; adds the mapping and diagnostics pages to the menu\n"
       << "use_controller = " << (c.use_controller ? "true" : "false") << "\n"
       << "button_names = " << button_names_name(c.button_names) << " ; auto | xbox | playstation, what the menu and the lesson call the buttons\n"
       << "clutch_button_time = " << number(c.clutch_button_time) << " ; seconds for a released clutch key or button to come up\n"
       << "trigger_deadzone = " << number(c.trigger_deadzone) << "\n"
       << "rumble = " << number(c.rumble) << " ; 0..1, how strongly the controller tells about clutch and engine\n"
-      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n\n";
+      << "trigger_effects = " << number(c.trigger_effects) << " ; 0..1, the same in a DualSense's gas trigger, only on PengVIn; 0 leaves it to the game\n"
+      << "trigger_tyres = " << number(c.trigger_tyres) << " ; 0..1, how strongly it shakes when the tyres spin or the car drifts; 0: not at all\n\n";
     if (g_native_keyboard)
         o << "[pengvin]\n"
           << "stage = " << c.pengvin_stage << " ; 1 only looks, 2 drives with a controller, 3 adds gauge and menu, 4 keyboard, wheel and rumble; restart the game\n\n";
@@ -672,6 +679,7 @@ std::string serialize_config(const Config& config) {
       << "scale = " << number(c.hud.scale) << "\n"
       << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
       << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a shift: green matched, blue revs too low, orange too high\n"
+      << "inputs = " << (c.hud.inputs ? "true" : "false") << " ; shows your pedals and shift buttons beside the gauge\n"
       << "hdr_nits = " << number(c.hud.hdr_nits) << " ; brightness of white with HDR on\n";
     return o.str();
 }

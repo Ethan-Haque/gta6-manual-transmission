@@ -6,8 +6,9 @@ namespace {
 constexpr float kEndSeconds = 15.0f;
 constexpr float kCompletedSeconds = 2.0f; // to see that it worked, before there is something new to read
 constexpr float kGiveUpSeconds = 60.0f;   // on one step: the player does not want it
+constexpr float kUntickSeconds = 1.0f;    // a tick stays through a short slip of the foot or finger
 constexpr float kClosed = 0.9f;           // clutch engagement
-constexpr float kMoving = 2.0f, kStanding = 0.3f, kFastEnough = 5.0f; // m/s
+constexpr float kMoving = 2.0f, kStanding = 0.3f, kFastEnough = 5.0f, kBacking = 1.0f; // m/s
 constexpr float kGas = 0.1f, kLetGo = 0.1f; // of the pedals
 constexpr float kWeaponsHeld = 0.5f; // seconds; a tap only puts the weapon away
 
@@ -26,13 +27,13 @@ void Lesson::go(Step step, const Car& car) {
     time_ = 0.0f;
     gear_ = car.gear;
     weapons_ = 0.0f;
-    blipped_ = completed_ = false;
+    blipped_ = completed_ = reverse_ = backed_ = false;
 }
 
 bool Lesson::wanted(Step step, const Config& c) {
     if (step == Step::Stop) return can_stall(c);
     // The keyboard has the game's own keys anyway.
-    if (step == Step::Weapons) return !c.keyboard_active && !c.bindings.game_buttons.empty();
+    if (step == Step::GameButtons) return !c.keyboard_active && !c.bindings.game_buttons.empty();
     return true;
 }
 
@@ -55,31 +56,35 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
         const auto& pad = b.open_menu_pad;
         tip.title = "LESSON DONE";
         tip.info = true;
-        if (wanted(Step::Weapons, c)) {
-            const auto with = keys::glyph_list(b.game_buttons, " or ") + " + ";
-            line(with + "hold [PAD_LB]   Weapons", false);
-            line(with + "tap [PAD_B]   Headlights", false);
+        if (wanted(Step::GameButtons, c)) {
+            line("Hold " + keys::glyph_list(b.game_buttons, " or ") + " for the game's original buttons:", false);
+            line("[PAD_X]\tFight off a carjacker", false);
+            line("[PAD_LB]\tWeapons", false);
+            line("[PAD_B]\tHeadlights", false);
         }
-        if ((c.keyboard_active || pad.empty()) && !b.open_menu.empty()) line(keys::glyph_list(b.open_menu, " or ") + "   Menu of this mod", false);
-        else if (!pad.empty()) line(keys::glyph_list(pad, " + ") + "   Menu of this mod", false);
+        if ((c.keyboard_active || pad.empty()) && !b.open_menu.empty()) line(keys::glyph_list(b.open_menu, " or ") + "\tMenu of this mod", false);
+        else if (!pad.empty()) line(keys::glyph_list(pad, " + ") + "\tMenu of this mod", false);
         else line("Well done!", false);
         return tip;
     }
-    if (car.starting) {
-        tip.title = "ENGINE";
-        line("Starting...", false);
-        return tip;
-    }
-    if (!car.engine_on) {
+    if (!car.engine_on || car.starting) {
         tip.title = "ENGINE OFF";
-        if (pedal && car.gear != 0) line("Hold " + clutch, open);
-        line("Press " + caps(b.engine_start, c), false);
+        if (pedal && car.gear != 0) line("Hold " + clutch, open || car.starting);
+        line("Press " + caps(b.engine_start, c), car.starting);
         return tip;
     }
 
     const char* name = "";
     switch (step_) {
     case Step::PullAway: {
+        if (reverse_) { // the lesson goes on once the car is in 1st gear
+            name = "BACK OUT";
+            line(pedal ? "Give some gas: " + gas : "Give gas: " + gas, car.throttle >= kGas || backed_);
+            if (pedal) line("Stay on the gas, let go of " + clutch, backed_);
+            line(pedal ? "With room in front, hold " + clutch + " and brake" : "With room in front, brake", backed_ && (car.gear == 0 || (car.speed < kStanding && (open || !pedal))));
+            line("Press " + up + " until the gauge shows 1", false);
+            break;
+        }
         name = "PULL AWAY";
         const bool in_gear = car.gear > 0, away = in_gear && closed && car.speed > kMoving;
         if (pedal) line("Hold " + clutch, open || in_gear);
@@ -87,6 +92,7 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
         line(pedal ? "Give some gas: " + gas : "Give gas: " + gas, car.throttle >= kGas || away);
         if (pedal) line("Stay on the gas, let go of " + clutch, away);
         else tip.done -= so_far && !away;
+        tip.note = "Blocked in front? Press " + down + " until the gauge shows R";
         break;
     }
     case Step::ShiftUp: {
@@ -119,13 +125,11 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
         else line("Press " + down + " until the gauge shows N", car.gear == 0);
         line("Let go of " + clutch + ", the engine stays on", car.gear == 0 && car.pedal < kLetGo);
         break;
-    case Step::Weapons: {
-        name = "WEAPON WHEEL";
-        const bool create = keys::playstation_names() && b.game_buttons == keys::parse_list("PAD_BACK");
-        line("Hold " + keys::glyph_list(b.game_buttons, " or ") + (create ? ", left of the touchpad" : ""), car.layer || car.weapons);
-        line("Then hold [PAD_LB] until the weapons open", weapons_ >= kWeaponsHeld);
+    case Step::GameButtons:
+        name = "GAME BUTTONS";
+        line("Hold " + keys::glyph_list(b.game_buttons, " or ") + " for the game's original buttons", car.layer || car.weapons);
+        line("Try it: hold [PAD_LB] for the weapons", weapons_ >= kWeaponsHeld);
         break;
-    }
     case Step::End: break;
     }
     int number = 1, count = 0;
@@ -138,10 +142,23 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
     return tip;
 }
 
+// Pedals come and go while the player learns: a mark that went back at once would be hard to follow.
+void Lesson::steady(Tip& tip, float dt) {
+    if (tip.title != title_) {
+        title_ = tip.title;
+        lower_ = 0.0f;
+    } else if (tip.done < shown_ && (lower_ += dt) < kUntickSeconds) {
+        tip.done = shown_;
+    } else {
+        lower_ = 0.0f;
+    }
+    shown_ = tip.done;
+}
+
 Lesson::Tip Lesson::update(float dt, const Car& car, const Config& config) {
     time_ += dt;
     if (completed_ && time_ >= kCompletedSeconds) go(static_cast<Step>(static_cast<int>(step_) + 1), car);
-    if (step_ == Step::Weapons && !completed_ && time_ >= kGiveUpSeconds) go(Step::End, car); // still worth reading
+    if (step_ == Step::GameButtons && !completed_ && time_ >= kGiveUpSeconds) go(Step::End, car); // still worth reading
     // Also when a setting or the device was changed on the way.
     while (!completed_ && !wanted(step_, config)) go(static_cast<Step>(static_cast<int>(step_) + 1), car);
     // To shift from: the gear the player drives in now, unless it is the one that was asked for.
@@ -153,10 +170,17 @@ Lesson::Tip Lesson::update(float dt, const Car& car, const Config& config) {
 
     if (step_ == Step::ShiftDown && car.gear > 0 && car.gear < gear_ && car.engagement < kClosed && car.matched) blipped_ = true;
 
-    weapons_ = step_ == Step::Weapons && car.weapons ? weapons_ + dt : 0.0f;
+    // Backing out takes its time, and pulling away begins anew after it.
+    // Neutral on the way to 1st gear still belongs to it.
+    const bool reverse = step_ == Step::PullAway && !completed_ && (car.gear < 0 || (car.gear == 0 && backed_));
+    if (reverse != reverse_ || (reverse && car.speed > kStanding)) time_ = 0.0f;
+    reverse_ = reverse;
+    backed_ = reverse && (backed_ || (car.gear < 0 && car.engagement >= kClosed && car.speed > kBacking));
+
+    weapons_ = step_ == Step::GameButtons && car.weapons ? weapons_ + dt : 0.0f;
 
     const bool end = step_ == Step::End;
-    if (time_ >= (end ? kEndSeconds : kGiveUpSeconds)) return {{}, {}, 0, false, true, end};
+    if (time_ >= (end ? kEndSeconds : kGiveUpSeconds)) return {.finished = true, .menu_told = end};
     auto tip = list(car, config);
     tip.menu_told = end;
     const int all = static_cast<int>(tip.lines.size());
@@ -164,6 +188,7 @@ Lesson::Tip Lesson::update(float dt, const Car& car, const Config& config) {
         completed_ = true;
         time_ = 0.0f;
     }
+    steady(tip, dt);
     // Whatever the player does next, what was done stays ticked. A dead engine is more urgent.
     if (completed_ && car.engine_on && !car.starting) tip.done = all;
     return tip;

@@ -7,7 +7,7 @@
 namespace menu {
 namespace {
 
-using Kind = DevAction::Kind;
+using Kind = MenuAction::Kind;
 using mod::DebugState;
 using mod::Field;
 
@@ -28,23 +28,8 @@ std::string number(double value) {
     return text;
 }
 
-Item info(std::string label, std::string value, std::string help = {}) {
-    Item item{std::move(label), std::move(help)};
-    item.value = [value = std::move(value)](const Config&) { return value; };
-    return item;
-}
-
 // For text that may not fit in the row: the help line shows all of it.
 Item long_info(std::string label, const std::string& value) { return info(std::move(label), value, value); }
-
-Item button(std::string label, std::string help, DevAction action, bool enabled = true) {
-    Item item{std::move(label), std::move(help)};
-    item.act = [action, enabled](int direction) {
-        return enabled && direction == 0 ? std::optional(action) : std::nullopt;
-    };
-    if (!enabled) item.dim = [](const Config&) { return true; };
-    return item;
-}
 
 double step_for(const ScanSettings& scan, ValueType type) {
     const double step = kSteps[scan.step];
@@ -77,7 +62,7 @@ Item frozen_row(std::string label, const mod::FreezeView& f, const ScanSettings&
     Item item = info(std::move(label), number(f.value), "Written every frame. Left and right change it, select unfreezes it.");
     item.adjustable = true;
     item.act = [f, step = step_for(scan, f.spec.type)](int direction) {
-        DevAction action{direction ? Kind::Freeze : Kind::Unfreeze};
+        MenuAction action{direction ? Kind::Freeze : Kind::Unfreeze};
         action.spec = f.spec;
         action.a = f.value + step * direction;
         return std::optional(action);
@@ -180,7 +165,7 @@ Page field_page(const DebugState& state, int field) {
     const auto& spec = state.field_specs[field];
     page.items.push_back(info("Location", spec.empty() ? "Not mapped" : spec, kFieldHints[field]));
     page.items.push_back(info("Live Value", live_value(state, field), kFieldHints[field]));
-    DevAction clear{Kind::ClearField};
+    MenuAction clear{Kind::ClearField};
     clear.field = static_cast<Field>(field);
     page.items.push_back(button("Clear", "Forgets this field. Saved to mt.ini at once.", clear, !spec.empty()));
     return page;
@@ -197,7 +182,7 @@ Page scanner_page(const ScanSettings& scan, const DebugState& state) {
         s.type = static_cast<ValueType>((static_cast<int>(s.type) + (direction < 0 ? count - 1 : 1)) % count);
     };
     items.push_back(std::move(type));
-    DevAction start{Kind::ScanStart};
+    MenuAction start{Kind::ScanStart};
     start.type = scan.type;
     items.push_back(button("New Scan", car ? "Starts over with every value of the car." : "Get in a car as the driver first.", start, car));
     if (!state.scan_active) return page;
@@ -208,7 +193,7 @@ Page scanner_page(const ScanSettings& scan, const DebugState& state) {
     list.value = [count = std::string(text)](const Config&) { return count; };
     items.push_back(std::move(list));
     const auto filter = [&](const char* label, const char* help, re::Filter kind) {
-        DevAction action{Kind::ScanFilter};
+        MenuAction action{Kind::ScanFilter};
         action.filter = kind;
         action.a = scan.a;
         action.b = scan.b;
@@ -258,14 +243,14 @@ Page candidate_page(const FieldSpec& spec, const ScanSettings& scan, const Debug
     if (const auto* f = frozen(state, spec)) {
         items.push_back(frozen_row("Frozen", *f, scan));
     } else {
-        DevAction freeze{Kind::Freeze};
+        MenuAction freeze{Kind::Freeze};
         freeze.spec = spec;
         freeze.a = now;
         items.push_back(button("Freeze", "Holds the value it has now. Then left and right change it.", freeze, known));
     }
     items.push_back(step_row(scan));
     for (int i = 0; i < mod::kFieldCount; ++i) {
-        DevAction assign{Kind::AssignField};
+        MenuAction assign{Kind::AssignField};
         assign.field = static_cast<Field>(i);
         assign.spec = spec;
         Item item = button(std::string("Use as ") + kFieldLabels[i], "Saved to mt.ini at once.", assign);
@@ -305,6 +290,22 @@ Page diagnostics_page(const DebugState& state) {
 }
 
 } // namespace
+
+Item info(std::string label, std::string value, std::string help) {
+    Item item{std::move(label), std::move(help)};
+    item.value = [value = std::move(value)](const Config&) { return value; };
+    return item;
+}
+
+Item button(std::string label, std::string help, MenuAction action, bool enabled, bool closes) {
+    Item item{std::move(label), std::move(help)};
+    item.act = [action, enabled](int direction) {
+        return enabled && direction == 0 ? std::optional(action) : std::nullopt;
+    };
+    if (!enabled) item.dim = [](const Config&) { return ""; };
+    item.closes = closes;
+    return item;
+}
 
 Page dev_page(const Place& place, const ScanSettings& scan, const DebugState& state) {
     switch (place.page) {

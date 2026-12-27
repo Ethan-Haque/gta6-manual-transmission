@@ -50,6 +50,7 @@ target_compile_options(imgui PRIVATE $<IF:$<BOOL:${MSVC}>,/W0,-w>)
 # Pure logic with no game or Windows-API dependencies beyond the CRT: unit tested.
 add_library(mt_core STATIC
     src/core/ini.cpp
+    src/core/update.cpp
     src/core/pattern.cpp
     src/core/field_spec.cpp
     src/trans/gearbox.cpp
@@ -85,6 +86,7 @@ set(MT_SHARED_SOURCES
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
+    src/hud/inputs.cpp
     src/hud/panel.cpp)
 
 # Drives the car by script and makes cars to test (docs/test-driver.md). Not for players: the releases are built without.
@@ -93,7 +95,7 @@ if(MT_TEST_DRIVER)
     list(APPEND MT_SHARED_SOURCES src/dev/session.cpp src/dev/memory_dump.cpp src/game/spawn.cpp)
 endif()
 
-set_source_files_properties(src/mod.cpp PROPERTIES COMPILE_DEFINITIONS "MT_VERSION=\"${PROJECT_VERSION}\"")
+set_source_files_properties(src/mod.cpp src/platform/windows/web.cpp src/platform/pengvin/web.cpp PROPERTIES COMPILE_DEFINITIONS "MT_VERSION=\"${PROJECT_VERSION}\"")
 
 enable_testing()
 if(MSVC)
@@ -153,7 +155,8 @@ add_executable(mt_tests
     tests/hdr_tests.cpp
     tests/hook_switch_tests.cpp
     tests/control_gate_tests.cpp
-    tests/stretch_tests.cpp)
+    tests/stretch_tests.cpp
+    tests/update_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 target_compile_definitions(mt_tests PRIVATE MT_DRIVE_SCRIPTS="${CMAKE_SOURCE_DIR}/tools/drive/scripts")
 add_test(NAME mt_tests COMMAND mt_tests)

@@ -35,8 +35,9 @@ add_library(gta6_mt SHARED
     src/platform/windows/platform.cpp
     src/platform/windows/start.cpp
     src/platform/windows/trigger_effects.cpp
+    src/platform/windows/web.cpp
     src/exports.def)
-target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput)
+target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput winhttp shell32 ole32)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)
 
@@ -61,6 +62,7 @@ add_executable(hud_preview EXCLUDE_FROM_ALL
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
+    src/hud/inputs.cpp
     src/hud/menu_view.cpp
     src/hud/glyphs.cpp
     src/hud/panel.cpp)

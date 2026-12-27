@@ -1,0 +1,16 @@
+name: Idea
+description: Something you miss, or that could be better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Which problem would it solve, or what would it make more fun?
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: You drive with
+      options: [Keyboard, Xbox controller, PlayStation controller, Another controller]

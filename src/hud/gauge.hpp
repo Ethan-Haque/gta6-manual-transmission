@@ -34,7 +34,10 @@ struct Animation {
     mod::HudState last;                    // still drawn while it fades out
 };
 
-struct Place { float x, y, radius; }; // centre
+struct Place {
+    float x, y, radius;   // centre
+    float left{}, right{}; // taken beside the gauge, by the inputs
+};
 Place place(const Config& config, float aside = 0.0f);
 
 void update(const mod::HudState& hud, const Config& config, Animation& animation, float dt);

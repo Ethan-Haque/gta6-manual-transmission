@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "core/web.hpp"
 #include "game/game_state.hpp"
 #include "game/natives.hpp"
 #include "game/pad_hook.hpp"
@@ -78,6 +79,7 @@ bool stop() {
     // Give the car back before unhooking: the next tick runs this, then we wait for it.
     hand_back();
     Sleep(200);
+    web::stop();
     if (!overlay::stop()) return false;
     if (!pad_hook::uninstall()) {
         mtlog::write("Pad hook: a call may still be in flight.");

@@ -104,6 +104,8 @@ src/dev_state.hpp           what the developer pages show and ask for
 src/dllmain.cpp             the DLL's entry on Windows
 src/core/                   log, ini files, byte patterns, memory, fault guard
 src/core/platform.hpp       what differs between Windows and Linux: clock, files, fonts
+src/core/web.hpp            web requests and opening pages, for the update check and the menu
+src/core/update.*           versions, and the pages on GitHub (pure)
 ```
 
 **How it drives**: `src/trans/`, all pure
@@ -176,6 +178,7 @@ src/hud/renderer.hpp        draws ImGui into the game's frame
 src/hud/renderer_dx12.cpp   on Windows, by hooking Present
 src/hud/gauge.*             driving HUD: its place, movement and notices
 src/hud/gauge_looks.*       the looks of the gauge
+src/hud/inputs.*            the pedals and shift buttons beside the gauge
 src/hud/look.hpp            which look a vehicle gets by itself (pure)
 src/hud/motion.hpp          easing, springs and the mark of the revs to match (pure)
 src/hud/menu_view.*         look of the in-game menu

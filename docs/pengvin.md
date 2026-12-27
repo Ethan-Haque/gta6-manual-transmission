@@ -2,7 +2,7 @@
 
 PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it. You need:
 
-- a PengVIn with mod interface 1.2 or newer
+- PengVIn 0.3.1 or newer (mod interface 1.6)
 - glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Arch)
 - `unzip`, to install from the launcher
 
@@ -57,8 +57,9 @@ Then reconnect the controller. PengVIn's log says `Sony pad: output reports enab
 - The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
 - PengVIn makes a DualSense's touchpad click View, and Create a change of the camera. In a car the mod makes Create work as on Windows:
   hold it for the game's own buttons, with Triangle for the menu. A tap still changes the camera; for that the mod presses V, PengVIn's camera key, so it
-  needs PengVIn's keyboard controls on and V not bound to something else. The touchpad click does the same, but a tap opens the map. PengVIn
-  tells the mod about Create from 0.3.1 on; with an older one use the touchpad.
+  needs PengVIn's keyboard controls on and V not bound to something else. The touchpad click does the same, but a tap opens the map.
+- PengVIn cuts the game and its mods off from the internet. The launcher shows that this mod asks for it (`network = true` in `mod.toml`): it is for the
+  [update check](settings.md#updates-and-feedback) and for opening pages in your browser.
 - `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.
 - With manual mode off the mod's hooks stay in the game's code and do nothing. On Windows most of them are taken out.
 - If the mod crashes it stays off until the game restarts, and the car goes back to the automatic gearbox.

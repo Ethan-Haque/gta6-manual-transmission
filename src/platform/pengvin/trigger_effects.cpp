@@ -152,4 +152,10 @@ void release() noexcept {
     give_back();
 }
 
+GameEffect game_effect() noexcept {
+    if (!g_next.load(std::memory_order_acquire)) return {};
+    const std::lock_guard lock(g_mutex);
+    return {g_game.kind, {g_game.values[0], g_game.values[1], g_game.values[2]}};
+}
+
 } // namespace trigger_effects

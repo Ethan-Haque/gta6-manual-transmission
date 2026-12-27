@@ -14,6 +14,7 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -266,6 +267,42 @@ std::uint32_t pad_extras(std::uintptr_t, std::uint32_t slot) { return slot == 0 
 std::vector<std::pair<int, bool>> g_injected;
 bool inject_key(std::uintptr_t, std::uint8_t vk, bool down) { g_injected.emplace_back(vk, down); return true; }
 
+// ---------- the internet and the desktop ----------
+
+std::string g_url, g_headers, g_reply;
+int g_gets = 0, g_http_error = 0;
+std::uint32_t g_status = 200;
+std::int64_t http_get(std::uintptr_t, const pengvin_http_get_t* request) {
+    ++g_gets;
+    g_url.assign(reinterpret_cast<const char*>(request->url.data), request->url.len);
+    g_headers.assign(reinterpret_cast<const char*>(request->headers.data), request->headers.len);
+    std::thread([done = request->done, user = request->user] {
+        pengvin_http_answer_t answer{};
+        answer.error = g_http_error;
+        answer.status = g_http_error ? 0 : g_status;
+        answer.body = reinterpret_cast<const std::uint8_t*>(g_reply.data());
+        answer.len = g_reply.size();
+        done(user, 1, &answer);
+    }).detach();
+    return 1;
+}
+
+std::vector<std::string> g_program;
+std::uint32_t g_program_flags = 0;
+bool g_no_opener = false;
+std::int32_t run_program(std::uintptr_t, const pengvin_program_run_t* run, pengvin_program_started_t* started) {
+    g_program.assign(run->argv, run->argv + run->argc);
+    g_program_flags = run->flags;
+    int output[2], errors[2];
+    if (pipe(output) || pipe(errors)) return EMFILE;
+    if (g_no_opener && write(output[1], "missing\n", 8) != 8) return EIO;
+    close(output[1]);
+    close(errors[1]);
+    started->output = output[0];
+    started->errors = errors[0];
+    return 0;
+}
+
 pengvin_host_api_t g_host{};
 pengvin_mod_callbacks_t g_callbacks{};
 
@@ -293,6 +330,8 @@ void build_host() {
     g_host.input.window_focused = &focused;
     g_host.input_ext.inject_key = &inject_key;
     g_host.input_more.pad_extras = &pad_extras;
+    g_host.http.get = &http_get;
+    g_host.programs.run = &run_program;
     g_callbacks.size = sizeof(g_callbacks);
 }
 
@@ -430,6 +469,36 @@ pengvin_overlay_t surface() {
     o.canvas_destroy = &canvas_destroy;
     o.draw_mesh = &draw_mesh;
     return o;
+}
+
+// The pedals and shift buttons, here without the gauge: nothing else is on the screen.
+void inputs(const char* library) {
+    settings(3, "[hud]\nenabled = false\ninputs = true\n");
+    CHECK(start(library));
+    frames(20);
+    const auto o = surface();
+    const auto drawn = [&](const pengvin_pad_t& pad) {
+        for (int i = 0; i < 40; ++i) { frame(pad); g_callbacks.overlay(0, &o); }
+        g_triangles = 0;
+        g_callbacks.overlay(0, &o);
+        return g_triangles;
+    };
+    const auto still = drawn({});
+    CHECK(still > 50);
+    pengvin_pad_t gas{};
+    gas.right_trigger = 0.6f;
+    CHECK(drawn(gas) > still);
+    pengvin_pad_t brake{};
+    brake.left_trigger = 0.8f; // standing, the game does not get it
+    CHECK(drawn(brake) > still);
+    pengvin_pad_t clutch{};
+    clutch.buttons = PENGVIN_PAD_LEFT_SHOULDER;
+    CHECK(drawn(clutch) > still);
+    CHECK(drawn({}) == still);
+    CHECK(!g_bad_mesh && g_clips == 0);
+    g_in_car = false;
+    CHECK(drawn({}) == 0);
+    g_callbacks.shutdown(0);
 }
 
 // Stage 2 draws nothing, so there must not be a menu that takes buttons unseen.
@@ -581,20 +650,6 @@ void create(const char* library) {
     CHECK(frame().buttons == 0 && g_taken == 0); // and stays so until it is let go
     g_extras = 0;
     CHECK(frame().buttons == 0);
-}
-
-// A PengVIn that cannot tell about Create: the touchpad, which is View, does the same.
-void create_old_host(const char* library) {
-    g_host.size = offsetof(pengvin_host_api_t, input_more);
-    settings(3, kAutoClutch);
-    CHECK(start(library));
-    frames(20);
-    g_extras = PENGVIN_PAD_EXTRA_CREATE;
-    CHECK(frame().buttons == 0 && g_taken == 0);
-    g_extras = 0;
-    frames(60, pad_of(PENGVIN_PAD_VIEW | PENGVIN_PAD_Y));
-    frames(5);
-    CHECK(menu_open());
 }
 
 // In the back of a taxi: nobody has left its driver's seat before, and it is not the player who sits there.
@@ -770,7 +825,7 @@ void triggers(const char* library) {
     CHECK(start(library));
     CHECK(effects_slot() != pengvins);
     const PadEffect brake{kPadEffectTable, kL2, 0, {1, 2}, 3}, gas{kPadEffectTable, kR2, 0, {4, 5}, 3};
-    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0}, free{kR2, 2, 0, 0, 0};
+    const Sent brake_sent{kL2, 3, 1, 2, 0}, gas_sent{kR2, 3, 4, 5, 0};
     g_in_car = false;
     frames(10);
     CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent})); // on foot nothing is added
@@ -779,25 +834,31 @@ void triggers(const char* library) {
     g_sent.clear();
     g_in_car = true;
     frames(20);
-    CHECK(g_sent == std::vector{free}); // taken at once, without a call of the game's
-    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, free})); // ours comes last, the brake is the game's
+    CHECK(g_sent.empty()); // nothing to tell: the trigger stays the game's
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent}));
     CHECK(game_effects({brake}) == std::vector{brake_sent});
     pengvin_pad_t pressed{};
     pressed.right_trigger = 0.8f;
     g_revs = 698.0f; // at the limiter; the game is silent all the while
     frames(5, pressed); // soon the mod simulates the engine itself, which slows down
     CHECK(g_sent.size() == 1 && g_sent[0].kind == 5 && g_sent[0].b == 1 && g_sent[0].c > 0);
+    const Sent own = g_sent[0];
+    CHECK(game_effects({brake, gas}) == (std::vector{brake_sent, gas_sent, own})); // ours comes last, the brake is the game's
     g_revs = 110.0f;
     frames(20);
-    CHECK(g_sent == std::vector{free}); // and it ends
+    CHECK(g_sent == std::vector{gas_sent}); // it ends, and the game has back what it wanted last
 
+    g_revs = 698.0f;
+    frames(5, pressed);
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5);
     g_in_car = false;
     frames(10);
-    CHECK(g_sent == std::vector{gas_sent}); // what the game wanted last
+    CHECK(g_sent == std::vector{gas_sent}); // left in the middle of it
     CHECK(game_effects({}).empty());
     g_in_car = true;
-    frames(10);
-    CHECK(g_sent == std::vector{free});
+    frames(20);
+    frames(5, pressed);
+    CHECK(g_sent.size() == 1 && g_sent[0].kind == 5);
     std::this_thread::sleep_for(std::chrono::milliseconds(900)); // the tick stands still
     CHECK(g_sent == std::vector{gas_sent});
     g_callbacks.shutdown(0);
@@ -811,6 +872,98 @@ void triggers_unsent(const char* library) {
     CHECK(start(library));
     CHECK(effects_slot() == games);
     CHECK(mod_log().find("does not bring them") != std::string::npos);
+}
+
+std::string saved() {
+    std::ifstream in(g_data / "mt.ini");
+    std::stringstream s;
+    s << in.rdbuf();
+    return s.str();
+}
+bool logged(const char* text) { return mod_log().find(text) != std::string::npos; }
+
+void update_new(const char* library) {
+    g_reply = R"({"tag_name":"v99.0.0"})";
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    CHECK(g_gets == 0); // not before the player is there
+    frames(20);
+    CHECK(g_url == "https://api.github.com/repos/Ethan-Haque/gta6-manual-transmission/releases/latest");
+    CHECK(g_headers.rfind("User-Agent: gta6-manual-transmission/", 0) == 0);
+    CHECK(logged("the latest version is 99.0.0"));
+    const auto o = surface();
+    const auto drawn = [&] {
+        for (int i = 0; i < 60; ++i) { frame(); g_callbacks.overlay(0, &o); }
+        g_triangles = 0;
+        g_callbacks.overlay(0, &o);
+        return g_triangles;
+    };
+    const auto with_tip = drawn();
+    for (int i = 0; i < 1700 && saved().find("update_told = 99.0.0") == std::string::npos; ++i) frame();
+    CHECK(saved().find("update_told = 99.0.0") != std::string::npos); // told, and only once
+    CHECK(drawn() < with_tip);
+    CHECK(g_gets == 1);
+    g_callbacks.shutdown(0);
+}
+
+void update_same(const char* library) {
+    g_reply = R"({"tag_name":"v0.0.1"})"; // older even
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(200);
+    CHECK(g_gets == 1 && logged("the latest version is 0.0.1"));
+    g_callbacks.shutdown(0);
+    CHECK(saved().find("update_told = 0") == std::string::npos);
+}
+
+void update_failed(const char* library) {
+    g_http_error = -ETIMEDOUT;
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(200);
+    CHECK(g_gets == 1 && logged("Update check failed"));
+    pengvin_pad_t b{};
+    b.buttons = PENGVIN_PAD_B;
+    frames(5, b);
+    frames(60);
+    CHECK(held_gear() == 2); // it drives all the same
+}
+
+void update_off(const char* library) {
+    std::ofstream(g_data / "mt.ini") << "[general]\ncheck_updates = false\nmenu_hint_shown = true\n[pengvin]\nstage = 3\n";
+    CHECK(start(library));
+    frames(60);
+    CHECK(g_gets == 0);
+}
+
+// From the first page: up to Updates and Feedback, and there up past Open Log Folder and the idea to the problem.
+void feedback(const char* library) {
+    g_reply = R"({"tag_name":"v0.0.1"})";
+    settings(3, kAutoClutch);
+    CHECK(start(library));
+    frames(20);
+    const auto tap = [](std::uint32_t button) { frames(3, pad_of(button)); frames(3); };
+    const auto pick = [&](int up) {
+        frames(5, pad_of(PENGVIN_PAD_VIEW | PENGVIN_PAD_Y));
+        frames(5);
+        tap(PENGVIN_PAD_DPAD_UP);
+        tap(PENGVIN_PAD_A);
+        for (int i = 0; i < up; ++i) tap(PENGVIN_PAD_DPAD_UP);
+        g_program.clear();
+        tap(PENGVIN_PAD_A);
+        frames(10);
+        CHECK(!menu_open());
+        return g_program.empty() ? std::string{} : g_program.back();
+    };
+    const auto problem = pick(3);
+    CHECK(problem.find("/issues/new?template=bug.yml&version=") != std::string::npos);
+    CHECK(g_program_flags == PENGVIN_PROGRAM_NETWORK);
+    CHECK(pick(2).find("/issues/new?template=idea.yml") != std::string::npos);
+    CHECK(pick(1) == g_data_text);
+    CHECK(!logged("could not open"));
+    g_no_opener = true;
+    pick(3);
+    CHECK(logged("could not open"));
 }
 
 } // namespace
@@ -833,21 +986,26 @@ int main(int argc, char** argv) {
     build_host();
     const std::string name = argv[2];
     if (name == "refuse_abi") { g_host.abi_version = 2; CHECK(!start(argv[1])); CHECK(!g_callbacks.tick); }
-    else if (name == "refuse_old") { g_host.size = offsetof(pengvin_host_api_t, fibers); refused(argv[1], "too old"); }
+    else if (name == "refuse_old") { g_host.size = offsetof(pengvin_host_api_t, http); refused(argv[1], "too old"); }
     else if (name == "refuse_image") { at<std::uint32_t>(g_image, 0x88) ^= 1; refused(argv[1], "another build"); }
     else if (name == "refuse_code") { *reinterpret_cast<std::uint8_t*>(g_code["engine"]) = 0x90; refused(argv[1], "engine step"); }
     else if (name == "look") look(argv[1]);
     else if (name == "arguments") arguments(argv[1]);
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
+    else if (name == "inputs") inputs(argv[1]);
     else if (name == "create") create(argv[1]);
-    else if (name == "create_old_host") create_old_host(argv[1]);
     else if (name == "passenger") passenger(argv[1]);
     else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
     else if (name == "triggers") triggers(argv[1]);
     else if (name == "triggers_unsent") triggers_unsent(argv[1]);
+    else if (name == "update_new") update_new(argv[1]);
+    else if (name == "update_same") update_same(argv[1]);
+    else if (name == "update_failed") update_failed(argv[1]);
+    else if (name == "update_off") update_off(argv[1]);
+    else if (name == "feedback") feedback(argv[1]);
     else return 2;
     if (g_failures) std::printf("--- mt.log\n%s", mod_log().c_str());
     std::error_code error;
