@@ -58,7 +58,8 @@ The default is 4, everything:
 
 - The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
 - PengVIn makes a DualSense's touchpad click View, and Create a change of the camera. In a car the mod makes Create work as on Windows:
-  hold it for the game's own buttons, with Triangle for the menu, tap it to change the camera. The touchpad click does the same. PengVIn
+  hold it for the game's own buttons, with Triangle for the menu. A tap still changes the camera; for that the mod presses V, PengVIn's camera key, so it
+  needs PengVIn's keyboard controls on and V not bound to something else. The touchpad click does the same, but a tap opens the map. PengVIn
   tells the mod about Create from 0.3.1 on; with an older one use the touchpad.
 - `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.
 - With manual mode off the mod's hooks stay in the game's code and do nothing. On Windows most of them are taken out.

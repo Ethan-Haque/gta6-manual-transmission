@@ -69,6 +69,7 @@ bool mouse_callback(std::uintptr_t, std::uint8_t buttons, std::int32_t, std::int
 
 // The pad is changed in place; the returned mask takes more away.
 std::uint32_t gamepad_callback(std::uintptr_t, std::uint32_t slot, bool connected, pengvin_pad_t* pad) {
+    release_camera_key();
     if (stage() >= kDrive && healthy()) return on_gamepad(slot, connected, pad);
     return 0;
 }

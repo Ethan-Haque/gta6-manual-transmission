@@ -382,8 +382,9 @@ reads the pad.
 PengVIn splits a DualSense's Create from View once it can read the touchpad: the click is View, and a press of Create asks the game's
 view update for a camera change (`create_and_touchpad` in its `evdev.rs`). The pad a mod gets then has no Create; only
 `input_more.pad_extras` tells. The camera change is left out only for a pad whose whole reading is blocked, so `on_gamepad` returns
-`UINT32_MAX` for the one reading with the press. Sticks and triggers are blank in it too. That camera change is the game's own View press,
-so the View that `view_layer.hpp` sends after a tap does the same.
+`UINT32_MAX` for the one reading with the press. Sticks and triggers are blank in it too. A View press on the pad
+opens the map as well, so for a tap of Create the mod does not send it but injects PengVIn's camera key V for 60 ms, which asks for the
+same camera change.
 
 ## Other runners
 

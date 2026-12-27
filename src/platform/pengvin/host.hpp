@@ -34,6 +34,7 @@ void claim_menu_keys(bool on) noexcept;
 bool on_key(std::uint8_t vk, bool down) noexcept;
 bool on_mouse(std::uint8_t buttons, std::int32_t wheel) noexcept;
 std::uint32_t on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept; // what PengVIn is to take away
+void release_camera_key() noexcept; // at every reading, whatever else works, so that the key is never left held
 int pad_slot() noexcept; // of the controller in use, -1 for none
 void draw(const pengvin_overlay_t* surface);
 

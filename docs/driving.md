@@ -202,7 +202,8 @@ Change the controls in the menu under **Controls**, or in `[controls]` in `mt.in
 
 **The game's own buttons**
 - In a car, hold **View** and the other buttons are the game's own: hold LB for the weapon chooser, tap B for the headlights, X hits someone
-  beside the car. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it.
+  beside the car. You can let go of View once the other button is down. A tap on View still opens the map, when you let go of it
+  ([on PengVIn](pengvin.md#what-differs-from-windows) a DualSense's Create changes the camera instead).
 - On foot and with the phone out View is only the game's. `game_buttons` in `mt.ini` picks another button; leave it empty to turn this off.
 - While the engine runs, D-pad right is the game's too: a tap works the indicator.
 - While you hold the D-pad for one of the game's menus in the bottom right corner, or have the phone out, the gauge makes room for them.

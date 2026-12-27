@@ -263,6 +263,8 @@ void draw_mesh(std::uintptr_t, std::uint32_t canvas, const pengvin_mesh_vertex_t
 
 std::uint32_t g_extras = 0, g_taken = 0; // held on the first pad besides its buttons; what the mod took of it
 std::uint32_t pad_extras(std::uintptr_t, std::uint32_t slot) { return slot == 0 ? g_extras : 0; }
+std::vector<std::pair<int, bool>> g_injected;
+bool inject_key(std::uintptr_t, std::uint8_t vk, bool down) { g_injected.emplace_back(vk, down); return true; }
 
 pengvin_host_api_t g_host{};
 pengvin_mod_callbacks_t g_callbacks{};
@@ -289,6 +291,7 @@ void build_host() {
     g_host.hooks.install_detour = &install_detour;
     g_host.input.is_key_down = &key_state;
     g_host.input.window_focused = &focused;
+    g_host.input_ext.inject_key = &inject_key;
     g_host.input_more.pad_extras = &pad_extras;
     g_callbacks.size = sizeof(g_callbacks);
 }
@@ -556,9 +559,13 @@ void create(const char* library) {
     g_extras = PENGVIN_PAD_EXTRA_CREATE;
     frames(5);
     g_extras = 0;
-    CHECK(frame().buttons == PENGVIN_PAD_VIEW); // a tap is the game's
+    CHECK(g_injected.empty());
+    for (int i = 0; i < 40; ++i) CHECK(frame().buttons == 0); // a tap is no View, which opens the map
+    CHECK((g_injected == std::vector<std::pair<int, bool>>{{'V', true}, {'V', false}}));
+    frames(5, pad_of(PENGVIN_PAD_VIEW)); // the touchpad's is
+    CHECK(frame().buttons == PENGVIN_PAD_VIEW);
     frames(40);
-    CHECK(frame().buttons == 0);
+    CHECK(g_injected.size() == 2);
 
     g_extras = PENGVIN_PAD_EXTRA_CREATE; // other pads: View and Create are one button
     for (int i = 0; i < 5; ++i) CHECK(frame(pad_of(PENGVIN_PAD_VIEW)).buttons == 0 && g_taken == 0);
