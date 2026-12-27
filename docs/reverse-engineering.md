@@ -337,8 +337,8 @@ Read from its source (v2026.12.26.01) and driven by hand with a DualSense and th
 - View comes up to 120 ms late (`chord_gate.rs`), and a button pressed in that time reaches the game first. View + Menu opens Darner's F1 menu and
   never arrives, so the developer pages need a key there.
 
-Vodka Continued 1.1.1 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook
-installs as in VODKA, and Create is View without help. A native renderer is being tested there.
+Vodka Continued 1.1.2 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook
+installs as in VODKA, and Create is View without help. Its native renderer is experimental.
 
 ## State of the game
 

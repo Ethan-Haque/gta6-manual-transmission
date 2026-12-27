@@ -31,15 +31,17 @@ A mod for single player on Windows and Linux, written in C++20.
 
 You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod with these:
 
-- VODKA
-- LARP (larp-amd)
-- LarpMoreBetter (LMB)
-- VIctory Bogdy
-- Vodka Continued
-- Darner
-- PengVIn (Linux)
+| Runner | Tested up to |
+|---|---|
+| VODKA | 0.9.0 |
+| Vodka Continued | 1.1.2 |
+| Darner | v2026.12.26.01 |
+| LARP (larp-amd) | 4.6.1 |
+| LarpMoreBetter (LMB) | 0.8.1 |
+| VIctory Bogdy | 3.1.1 |
+| PengVIn (Linux) | about 0.3.2 |
 
-Others may work, but are not tested.
+Newer versions and other runners may work, but are not tested.
 
 ### Windows
 
@@ -52,7 +54,7 @@ The mod is a single file:
 | Runner | Its `mods` folder |
 |---|---|
 | VODKA | beside `vodka.exe`; its launcher opens it with **Mods > Folders > Open folder** |
-| Vodka Continued | beside `vodka-continued.exe`; its launcher opens it with **Mods > Folders > Open folder** |
+| Vodka Continued | beside `vodka-continued.exe`, usually `%LOCALAPPDATA%\vodka-continued\mods` |
 | Darner | `%LOCALAPPDATA%\darner\mods`, or `mods` beside `darner.exe` |
 | LARP (larp-amd) | beside its `bin` folder, usually `%LOCALAPPDATA%\CNF-Larp-AMD\mods` |
 | LarpMoreBetter (LMB) | beside `larp-launcher.exe`; or drop the file on the launcher's window |
@@ -120,6 +122,9 @@ The log tells most of it: `%LOCALAPPDATA%\gta6-mt\mt.log` on Windows, `.pengvin/
   rather not trust the download, [build it yourself](docs/development.md#build).
 - **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
   the game.
+- **Create + Triangle gets you out of the car in Darner**: hold Create for a moment first, since Darner passes it on a little late.
+- **Create does nothing in Darner**: restart the game, as the mod can only change that when it starts. The touchpad's click works too.
+- **The mod's rumble is missing in Darner**: it does not pass that on. The game's own rumble stays.
 - **A button does two things at once**: the mod knows the runners' default keys only, see [Keyboard and mouse](docs/driving.md#keyboard-and-mouse).
 - **A vehicle has no gauge or gears**: planes, helicopters, boats and vehicles with one gear are left to the game, and so is a car until it is
   [stolen](docs/driving.md#starting-the-engine).
