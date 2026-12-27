@@ -80,6 +80,7 @@ float g_update_hint_left{}; // seconds the tip about a new version stays
 std::string g_tip;          // answers something the player picked in the menu
 float g_tip_left{};
 menu::Lesson g_lesson;
+menu::Lesson::Tip g_lesson_tip; // shown last
 bool g_lesson_on{};         // it was on in the last tick
 trans::Gearbox g_gearbox;
 trans::SlideAmount g_slide;
@@ -1223,10 +1224,13 @@ std::string menu_hint(float dt, bool is_driver) {
 
 // The lesson of the first drive. `out`: the manual gearbox works this car.
 menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float speed, float throttle, float clutch) {
-    if (g_config.lesson && !g_lesson_on) g_lesson.restart();
+    if (g_config.lesson && !g_lesson_on) {
+        g_lesson.restart();
+        g_lesson_tip = {};
+    }
     g_lesson_on = g_config.lesson;
     if (!g_config.lesson || !out || g_menu.is_open() || g_phone || g_without_menu) return {};
-    if (g_engine_watch.stopped()) return {}; // in a moment it is known whether the game starts it
+    if (g_engine_watch.stopped()) return g_lesson_tip; // in a moment it is known whether the game starts it
     menu::Lesson::Car car{out->gear, out->engagement, speed, out->engine_on, throttle, g_starter.cranking()};
     const auto engine = physics_hook::engine();
     car.matched = engine.live ? engine.wheel_rpm > 0.0f && engine.rpm >= engine.wheel_rpm - trans::kCleanMatch * engine.max_rpm : throttle > 0.1f;
@@ -1242,6 +1246,7 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
         g_config.lesson = g_lesson_on = !tip.finished;
         config_changed();
     }
+    g_lesson_tip = tip;
     return tip;
 }
 

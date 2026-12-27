@@ -101,7 +101,7 @@ Manual mode is on from the first start. The basics:
 | Neutral | Z | shift down to N | shift down to N |
 | Start a stalled engine | X | D-pad right | D-pad right |
 | Handbrake: tap while standing to set or release it, hold for a slide | Space | A | Cross |
-| The game's own buttons, in a car | — | hold View | hold Create |
+| The game's own buttons, in a car, such as when it shows one to press | — | hold View | hold Create |
 | **Open the menu** | **F4** | **View + Y**, in a car | **Create + Triangle**, in a car |
 
 \* On Linux only the mouse wheel shifts, since the game uses E and Q there.

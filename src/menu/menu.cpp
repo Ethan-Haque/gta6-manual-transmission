@@ -283,8 +283,8 @@ void add_binding(Page& page, std::string label, std::string help, std::function<
 
 Item game_buttons_item() {
     const auto name = [](const char* pad) { return display_name(*keys::parse_one(pad)); };
-    Item item{"Game Buttons", "In a car, the other buttons are the game's while you hold it: hold " + name("PAD_LB") +
-        " for the weapons, tap " + name("PAD_B") + " for the headlights, " + name("PAD_X") + " hits someone beside the car."};
+    Item item{"Game Buttons", "In a car, hold it when the game shows a button to press: the other buttons are then the game's. " +
+        name("PAD_X") + " fights off a carjacker, hold " + name("PAD_LB") + " for the weapons, tap " + name("PAD_B") + " for the headlights."};
     item.value = [](const Config& c) {
         const auto& layer = c.bindings.game_buttons;
         return layer.empty() ? std::string("Not set") : "Hold " + keys_text(layer);

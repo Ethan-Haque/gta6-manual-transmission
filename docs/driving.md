@@ -179,9 +179,11 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
 ## The game's own buttons
 
 The mod needs some buttons that the game uses too. In a car, **hold View** (Create on a PlayStation controller, left of the touchpad) and the others
-are the game's own:
+are the game's own. Do that whenever the game shows a button to press, such as X (Square) when someone pulls you out of the car: without View it
+would shift down.
 
-- hold LB for the weapon chooser, tap B for the headlights, X hits someone beside the car. You can let go of View once the other button is down.
+- X hits someone beside the car, hold LB for the weapon chooser, tap B for the headlights. Only Y is the mod's: it opens the menu. You can let go of View
+  once the other button is down.
 - A tap on View still opens the map, when you let go of it. [On Linux](pengvin.md#what-differs-from-windows) a DualSense's Create changes the camera
   instead.
 - On foot and with the phone out View is only the game's.
