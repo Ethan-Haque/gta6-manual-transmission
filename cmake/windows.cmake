@@ -61,6 +61,7 @@ add_executable(hud_preview EXCLUDE_FROM_ALL
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
+    src/hud/inputs.cpp
     src/hud/menu_view.cpp
     src/hud/glyphs.cpp
     src/hud/panel.cpp)

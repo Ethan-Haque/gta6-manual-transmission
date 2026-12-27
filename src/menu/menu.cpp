@@ -235,10 +235,14 @@ Page hud_page() {
     page.items.push_back(std::move(position));
     page.items.push_back(toggle("Speed Unit", "Unit for the speed on the gauge.",
         [](Config& c) -> bool& { return c.hud.mph; }, "mph", "km/h"));
+    const std::size_t inputs = page.items.size();
+    page.items.push_back(toggle("Show Inputs", "Shows your pedals and shift buttons beside the gauge, for example in a video.",
+        [](Config& c) -> bool& { return c.hud.inputs; }));
     page.items.push_back(toggle("Shift Feedback", "The gauge lights up to show how well you matched the revs. Green: matched. Blue: too low. Orange: too high.",
         [](Config& c) -> bool& { return c.hud.shift_notice; }));
     const auto off = [](const Config& c) { return !c.hud.enabled; };
-    for (std::size_t i = 1; i < page.items.size(); ++i) page.items[i].dim = off;
+    for (std::size_t i = 1; i < page.items.size(); ++i)
+        if (i != inputs) page.items[i].dim = off; // they show without the gauge as well
     return page;
 }
 

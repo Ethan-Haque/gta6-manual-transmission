@@ -63,6 +63,7 @@ The two [presets](driving.md#presets) are at the top. The defaults here are thos
 | Size | `[hud] scale` | 1 | |
 | Position | `[hud] x`, `y` | 0.86, 0.78 | shares of the window; any other place only in `mt.ini` |
 | Speed Unit | `[hud] mph` | km/h (`false`) | |
+| Show Inputs | `[hud] inputs` | off | your [pedals and shift buttons](driving.md#the-gauge) beside the gauge, for videos |
 | Shift Feedback | `[hud] shift_notice` | on | lights up after a shift: how well the revs matched |
 
 ### Controls

@@ -432,6 +432,36 @@ pengvin_overlay_t surface() {
     return o;
 }
 
+// The pedals and shift buttons, here without the gauge: nothing else is on the screen.
+void inputs(const char* library) {
+    settings(3, "[hud]\nenabled = false\ninputs = true\n");
+    CHECK(start(library));
+    frames(20);
+    const auto o = surface();
+    const auto drawn = [&](const pengvin_pad_t& pad) {
+        for (int i = 0; i < 40; ++i) { frame(pad); g_callbacks.overlay(0, &o); }
+        g_triangles = 0;
+        g_callbacks.overlay(0, &o);
+        return g_triangles;
+    };
+    const auto still = drawn({});
+    CHECK(still > 50);
+    pengvin_pad_t gas{};
+    gas.right_trigger = 0.6f;
+    CHECK(drawn(gas) > still);
+    pengvin_pad_t brake{};
+    brake.left_trigger = 0.8f; // standing, the game does not get it
+    CHECK(drawn(brake) > still);
+    pengvin_pad_t clutch{};
+    clutch.buttons = PENGVIN_PAD_LEFT_SHOULDER;
+    CHECK(drawn(clutch) > still);
+    CHECK(drawn({}) == still);
+    CHECK(!g_bad_mesh && g_clips == 0);
+    g_in_car = false;
+    CHECK(drawn({}) == 0);
+    g_callbacks.shutdown(0);
+}
+
 // Stage 2 draws nothing, so there must not be a menu that takes buttons unseen.
 void controller(const char* library) {
     settings(2, kAutoClutch);
@@ -840,6 +870,7 @@ int main(int argc, char** argv) {
     else if (name == "arguments") arguments(argv[1]);
     else if (name == "controller") controller(argv[1]);
     else if (name == "drive") drive(argv[1]);
+    else if (name == "inputs") inputs(argv[1]);
     else if (name == "create") create(argv[1]);
     else if (name == "create_old_host") create_old_host(argv[1]);
     else if (name == "passenger") passenger(argv[1]);

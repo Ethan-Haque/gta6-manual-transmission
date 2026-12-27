@@ -85,6 +85,7 @@ set(MT_SHARED_SOURCES
     src/hud/theme.cpp
     src/hud/gauge.cpp
     src/hud/gauge_looks.cpp
+    src/hud/inputs.cpp
     src/hud/panel.cpp)
 
 # Drives the car by script and makes cars to test (docs/test-driver.md). Not for players: the releases are built without.

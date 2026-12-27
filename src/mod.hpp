@@ -26,6 +26,16 @@ enum class HandbrakeLamp { None, Off, On };
 // What the game shows in the bottom right corner, while the D-pad is held or the phone is out.
 enum class CornerMenu { None, Car, People, Couple, View, Phone };
 
+// What the player does, not what the gearbox makes of it.
+struct Inputs {
+    bool visible{};
+    bool has_clutch{};        // not with the automatic clutch
+    float clutch{}, brake{}, throttle{}; // 0..1, pressed
+    float shift_up_age{99.0f}, shift_down_age{99.0f}; // seconds since the press
+    // Pictures for hud/glyphs.hpp, empty for none.
+    std::string clutch_key, brake_key, throttle_key, shift_up_key, shift_down_key;
+};
+
 struct HudState {
     bool visible{};          // the player is driving and manual mode is on
     bool drivetrain_mapped{}; // the gear field is known, so shifts reach the game
@@ -49,6 +59,7 @@ struct HudState {
     float message_age{99.0f};
     Match match{Match::None}; // of the last shift
     float match_age{99.0f};
+    Inputs inputs;
     menu::View menu;
     bool status_card{};       // a mapping, test or recording is running
     std::string hint;         // tip about the menu, empty for none

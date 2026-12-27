@@ -207,8 +207,8 @@ bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, Lesson
     for (const auto& line : lines) width = std::max(width, glyphs::width(line, style) + indent);
     width += 44.0f * s;
     const float height = (56.0f + kPitch * static_cast<float>(count)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
-    float x = gauge.x - gauge.radius - gap - width;
-    if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gap, screen.x - width - 8.0f * s);
+    float x = gauge.x - gauge.radius - gauge.left - gap - width;
+    if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gauge.right + gap, screen.x - width - 8.0f * s);
     const float y = std::clamp(gauge.y - height * 0.5f, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
 
     auto* draw = ImGui::GetForegroundDrawList();

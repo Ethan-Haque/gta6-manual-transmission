@@ -169,6 +169,9 @@ TEST(menu_has_the_downshift_settings) {
     tap(m, c, key(&Input::up)); // the last one on the gauge page
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(!c.hud.shift_notice);
+    tap(m, c, key(&Input::up));
+    CHECK(tap(m, c, key(&Input::select)).changed);
+    CHECK(c.hud.inputs);
 }
 
 TEST(menu_keeps_the_closing_button_until_it_is_let_go) {

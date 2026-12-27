@@ -155,6 +155,8 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
 
 - **The ring** shows the revs to match on a downshift. **The green arrows** flash while an indicator is on (tap D-pad left or right). They keep their own beat,
   not that of the car's lamps.
+- **Your inputs, for videos**: **Gauge > Show Inputs** adds bars for clutch, brake and gas beside the gauge, and the two shift buttons, which light up
+  when you press them. It also works with the gauge off. With the automatic clutch there is no clutch bar.
 - **It steps aside for the game.** In the pause menu, the map, loading screens and fades the gauge and menu disappear, and all buttons go back to
   the game. The same goes for a mod shop, a scene or the slow-motion shot of a crash. While you have the phone out, or hold the D-pad for one of the
   game's menus in the bottom right corner, the gauge makes room.

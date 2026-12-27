@@ -258,6 +258,8 @@ TEST(engine_settings_round_trip) {
     c.downshift_time = 0.55f;
     c.drift_momentum = 0.8f;
     c.hud.shift_notice = false;
+    CHECK(!c.hud.inputs);
+    c.hud.inputs = true;
     c.clutch_button_time = 0.2f;
     c.rev_rise_time = 0.45f;
     c.rev_fall_time = 1.7f;
@@ -275,6 +277,7 @@ TEST(engine_settings_round_trip) {
     CHECK_NEAR(parsed.downshift_time, 0.55f, 1e-6f);
     CHECK_NEAR(parsed.drift_momentum, 0.8f, 1e-6f);
     CHECK(!parsed.hud.shift_notice);
+    CHECK(parsed.hud.inputs);
     CHECK_NEAR(parsed.clutch_button_time, 0.2f, 1e-6f);
     CHECK_NEAR(parsed.rev_rise_time, 0.45f, 1e-6f);
     CHECK_NEAR(parsed.rev_fall_time, 1.7f, 1e-6f);

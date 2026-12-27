@@ -109,6 +109,7 @@ std::string g_message;
 float g_message_age{99.0f};
 Match g_match{Match::None};
 float g_match_age{99.0f};
+float g_shift_up_age{99.0f}, g_shift_down_age{99.0f}; // since its button was pressed
 input::DpadHold g_dpad;
 float g_money_shift_age{99.0f};
 std::vector<std::string> g_warnings;
@@ -769,7 +770,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake,r2_game,r2_game_a,r2_game_b,r2_game_c,r2_mod,r2_mod_hz";
     g_csv << '\n';
     return true;
 }
@@ -1235,6 +1236,7 @@ void publish_hidden() {
     std::lock_guard lock(g_publish_mutex);
     g_hud.visible = false;
     g_hud.corner = CornerMenu::None;
+    g_hud.inputs.visible = false;
     g_hud.menu = {};
     g_hud.status_card = false;
     g_hud.hint.clear();
@@ -1282,7 +1284,33 @@ DebugState gather_debug(const physics_hook::Engine& engine, float speed, bool is
     return debug;
 }
 
-void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool handbrake_held, std::string hint, menu::Lesson::Tip lesson) {
+// Only while the mod works the pedals: otherwise the last ones it saw may be old.
+Inputs read_inputs(const input::Frame& frame) {
+    const auto& b = g_config.bindings;
+    const bool keyboard = g_config.keyboard_active;
+    const auto picture = [keyboard](const std::vector<keys::Binding>& list) {
+        const auto all = keys::glyphs_for(list, keyboard, "");
+        return all.substr(0, all.find(']') + 1); // the first is enough
+    };
+    Inputs in;
+    in.visible = true;
+    in.has_clutch = !g_config.gearbox.auto_clutch;
+    in.clutch = frame.driver.clutch_pedal;
+    in.brake = pad_hook::player_brake();
+    in.throttle = pad_hook::player_throttle();
+    in.shift_up_age = g_shift_up_age;
+    in.shift_down_age = g_shift_down_age;
+    in.clutch_key = picture(b.clutch);
+    in.throttle_key = picture(b.throttle);
+    in.shift_up_key = picture(b.shift_up);
+    in.shift_down_key = picture(b.shift_down);
+    // The brake is the game's own button. A left trigger that is the clutch does not brake.
+    if (keyboard) in.brake_key = "[S]";
+    else if (!in.has_clutch || !binds(b.clutch, keys::Kind::PadLeftTrigger)) in.brake_key = "[PAD_LT]";
+    return in;
+}
+
+void publish(const trans::GearboxOutput* out, float speed, bool is_driver, const input::Frame& frame, std::string hint, menu::Lesson::Tip lesson) {
     const auto engine = physics_hook::engine();
     auto status = test_status();
     DebugState debug;
@@ -1295,7 +1323,9 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
     hud.hint = std::move(hint);
     hud.lesson = std::move(lesson);
     hud.drivetrain_mapped = g_config.drivetrain.gear.has_value();
-    hud.visible = g_config.hud.enabled && is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
+    const bool driving = is_driver && g_vehicle_object && g_manual_enabled && !g_handed && !games_own() && !g_theft.locked();
+    hud.visible = g_config.hud.enabled && driving;
+    if (g_config.hud.inputs && driving && out && !g_engine_dead) hud.inputs = read_inputs(frame);
     hud.speed = speed;
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
@@ -1313,7 +1343,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, bool 
         hud.stalled = !out->engine_on;
         hud.shift_light = out->shift_light;
         if (handbrake_works() && g_brake.state() != trans::Handbrake::State::Unknown)
-            hud.handbrake = g_brake.on() || handbrake_held ? HandbrakeLamp::On : HandbrakeLamp::Off;
+            hud.handbrake = g_brake.on() || frame.handbrake ? HandbrakeLamp::On : HandbrakeLamp::Off;
         if (engine.live) hud.max_rpm = engine.max_rpm;
         hud.no_reverse = g_no_reverse;
         if (engine.live) hud.forward_gears = engine.game_gears;
@@ -1399,6 +1429,8 @@ void tick() {
     const float dt = tick_seconds();
     g_message_age += dt;
     g_match_age += dt;
+    g_shift_up_age += dt;
+    g_shift_down_age += dt;
     g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
@@ -1801,12 +1833,14 @@ void tick() {
             g_automap_result = g_automap.result();
         }
     }
+    if (frame.driver.shift_up) g_shift_up_age = 0.0f;
+    if (frame.driver.shift_down) g_shift_down_age = 0.0f;
     if (in_play) {
         const auto* gearbox = out ? &*out : nullptr;
         auto lesson = lesson_tip(dt, gearbox, speed, raw_throttle, frame.driver.clutch_pedal);
         std::string hint;
         if (!gearbox || !g_config.lesson) hint = menu_hint(dt, is_driver && g_vehicle_object && !games_own());
-        publish(gearbox, speed, is_driver, frame.handbrake, std::move(hint), std::move(lesson));
+        publish(gearbox, speed, is_driver, frame, std::move(hint), std::move(lesson));
     } else {
         publish_hidden();
     }

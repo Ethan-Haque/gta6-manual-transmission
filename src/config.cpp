@@ -451,6 +451,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
     c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
     c.hud.shift_notice = doc.get_bool("hud", "shift_notice", c.hud.shift_notice);
+    c.hud.inputs = doc.get_bool("hud", "inputs", c.hud.inputs);
     c.hud.hdr_nits = doc.get_float("hud", "hdr_nits", c.hud.hdr_nits);
 
     Feel k = active_feel(c); // files from before it: the same for both
@@ -672,6 +673,7 @@ std::string serialize_config(const Config& config) {
       << "scale = " << number(c.hud.scale) << "\n"
       << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
       << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a shift: green matched, blue revs too low, orange too high\n"
+      << "inputs = " << (c.hud.inputs ? "true" : "false") << " ; shows your pedals and shift buttons beside the gauge\n"
       << "hdr_nits = " << number(c.hud.hdr_nits) << " ; brightness of white with HDR on\n";
     return o.str();
 }

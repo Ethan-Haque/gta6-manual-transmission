@@ -4,6 +4,7 @@
 #include "hud/free_fonts.hpp"
 #include "hud/gauge.hpp"
 #include "hud/glyphs.hpp"
+#include "hud/inputs.hpp"
 #include "hud/menu_view.hpp"
 #include "hud/panel.hpp"
 #include "hud/theme.hpp"
@@ -372,6 +373,48 @@ int main(int argc, char** argv) {
     ok &= render(out / "lesson-keys.png", 1920, 1080, 1.0f, lesson(0.86f, 0.78f, true, {0, 0.0f}));
     ok &= render(out / "lesson-pad.png", 1920, 1080, 1.0f, lesson(0.46f, 0.78f, false, {2, 1.0f, 8.0f}));
     ok &= render(out / "lesson-left.png", 2560, 1440, 1.0f, lesson(0.0f, 0.04f, true, {1, 0.0f, 0.0f, true, 0.5f}));
+
+    // The player's inputs, in the middle of a blipped downshift.
+    const auto pressed = [&](float x, bool keyboard, bool clutch, bool with_lesson) {
+        return [=] {
+            Config c = default_config();
+            c.keyboard_active = keyboard;
+            c.hud.x = x;
+            auto state = hud(3, 0.62f, 24.0f);
+            state.engagement = 0.0f;
+            state.match_rpm = 0.7f;
+            gauge::paint(c, settled(state, c));
+            mod::Inputs in;
+            in.visible = true;
+            in.has_clutch = clutch;
+            in.clutch = 1.0f;
+            in.brake = 0.35f;
+            in.throttle = 0.7f;
+            in.shift_down_age = 0.05f;
+            in.clutch_key = keyboard ? "[LSHIFT]" : "[PAD_LB]";
+            in.brake_key = keyboard ? "[S]" : "[PAD_LT]";
+            in.throttle_key = keyboard ? "[W]" : "[PAD_RT]";
+            in.shift_up_key = keyboard ? "[E]" : "[PAD_B]";
+            in.shift_down_key = keyboard ? "[Q]" : "[PAD_X]";
+            inputs::Animation animation;
+            animation.shown = 1.0f;
+            auto place = gauge::place(c);
+            inputs::draw(in, place, animation);
+            if (!with_lesson) return;
+            menu::Lesson l;
+            menu_view::LessonAnimation a;
+            a.shown = 1.0f;
+            menu_view::draw_lesson(l.update(0.1f, {1, 0.0f}, c), place, a);
+        };
+    };
+    ok &= render(out / "inputs-pad.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, false));
+    ok &= render(out / "inputs-keys.png", 2560, 1440, 1.0f, pressed(0.3f, true, true, false));
+    ok &= render(out / "inputs-auto.png", 1920, 1080, 1.0f, pressed(0.86f, false, false, false));
+    ok &= render(out / "inputs-lesson.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, true));
+    ok &= render(out / "inputs-left.png", 1920, 1080, 1.0f, pressed(0.0f, true, true, true));
+    keys::use_playstation_names(true);
+    ok &= render(out / "inputs-ps.png", 1920, 1080, 1.0f, pressed(0.86f, false, true, false));
+    keys::use_playstation_names(false);
 
     // Beside the game's D-pad menus, whose measured places are the boxes: {from the right, from the bottom} at 1080.
     const auto corner = [&](mod::CornerMenu menu, float scale) {
