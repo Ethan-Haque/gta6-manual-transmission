@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <vector>
 
 // Finds the drivetrain fields on its own while the player drives on the game's automatic box.

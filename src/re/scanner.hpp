@@ -3,7 +3,6 @@
 #include "core/field_spec.hpp"
 
 #include <cstdint>
-#include <string>
 #include <vector>
 
 // Cheat-Engine-style value scanner over copies of the player vehicle's memory: the entity
@@ -39,7 +38,6 @@ public:
     void clear();
 
     [[nodiscard]] bool active() const noexcept { return active_; }
-    [[nodiscard]] ValueType type() const noexcept { return type_; }
     [[nodiscard]] std::size_t count() const noexcept { return candidates_.size(); }
     [[nodiscard]] const std::vector<Candidate>& candidates() const noexcept { return candidates_; }
     // The value of a candidate in `snapshot`; false if its region is not there.

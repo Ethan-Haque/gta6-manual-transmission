@@ -6,8 +6,6 @@
 #include "game/patterns.hpp"
 #include "re/placement.hpp"
 
-#include <limits>
-
 namespace entity {
 namespace {
 

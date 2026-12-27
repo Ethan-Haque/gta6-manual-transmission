@@ -6,8 +6,6 @@
 #include "core/pattern.hpp"
 #include "input/keys.hpp"
 
-#include <string_view>
-
 TEST(ini_sections_comments_and_types) {
     const auto doc = ini::Document::parse(
         "; comment\n[General]\nEnabled = yes\ncount = 0x10 ; inline\nratio=0.5\n# other\n[x]\nname = #1\n");

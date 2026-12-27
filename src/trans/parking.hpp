@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 
 // A car that nothing drives: left by the player, or standing with the clutch open. Its handbrake is in handbrake.hpp. Pure logic, unit tested.
