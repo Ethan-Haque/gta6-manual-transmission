@@ -16,17 +16,20 @@ struct GameDrives {
 // pedals away and pulls the handbrake at once. Without a player at the controls it gives the steering in place of the stick, too.
 class ClimbingOut {
 public:
-    // `pulled`: the player holds the handbrake button.
-    bool update(const GameDrives& game, bool pulled, float speed) {
+    // `pulled`: the player holds the handbrake button. `engine_runs`: with a dead engine the game takes the pedals from a driver who
+    // stays, too. So whoever loses them that way is not climbing out until they had them back.
+    bool update(const GameDrives& game, bool pulled, float speed, bool engine_runs = true) {
         const bool away = game.throttle == 0.0f && game.brake == 0.0f && game.handbrake > kHeld && !pulled && game.steer == game.stick;
-        return on_ = away && (on_ || std::fabs(speed) > kRolls);
+        if (!away) stalled_ = false;
+        else if (!engine_runs && !on_) stalled_ = true;
+        return on_ = away && (on_ || (!stalled_ && std::fabs(speed) > kRolls));
     }
-    void reset() noexcept { on_ = false; }
+    void reset() noexcept { on_ = stalled_ = false; }
 
 private:
     static constexpr float kHeld = 0.2f;  // on flat ground a car that only stands gets 0.03 at most
     static constexpr float kRolls = 0.3f; // m/s; one that stands is held on a slope in the same way
-    bool on_{};
+    bool on_{}, stalled_{};
 };
 
 // Nobody holds the wheel: it runs back to straight, whatever the game goes on to steer.

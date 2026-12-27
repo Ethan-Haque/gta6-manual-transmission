@@ -317,12 +317,12 @@ float heading(Guid car) {
 }
 
 // The game goes on to steer a car while the player climbs out and after. It would curve, now and then back over them.
-void straighten_left(bool drives, bool pulled, float speed, float dt) {
+void straighten_left(bool drives, bool engine_runs, bool pulled, float speed, float dt) {
     static bool before = false;
     const auto game = physics_hook::game_inputs();
     const auto now = physics_hook::steering();
     if (!drives) g_climbing_out.reset();
-    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed);
+    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
     const bool left = !g_vehicle.valid() && g_left.car.valid() && g_manual_enabled;
     const auto vehicle = climbing ? g_vehicle_object : left ? entity::resolve_vehicle(g_left.car) : 0;
     const float steer = g_left_steering.update(now.steer + now.assist, vehicle != 0, dt);
@@ -1767,7 +1767,7 @@ void tick() {
         wake_vehicle();
     }
     physics_hook::set_control(control);
-    straighten_left(out.has_value(), frame.handbrake, speed, game_dt);
+    straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
     update_rumble(out && in_play ? &*out : nullptr, dt);
     pad_hook::set_keyboard(frame.keyboard);

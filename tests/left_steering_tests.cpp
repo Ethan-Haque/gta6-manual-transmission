@@ -31,6 +31,18 @@ TEST(a_driver_who_stays_is_not_climbing_out) {
     CHECK(!out.update({0.0f, 0.0f, 0.585f, nan, nan}, false, 3.0f));
 }
 
+TEST(a_driver_who_stalls_while_rolling_is_not_climbing_out) {
+    ClimbingOut out;
+    CHECK(!out.update({0.3f, 0.0f, 0.0f, 0.0f, 0.0f}, false, 2.2f, true));
+    CHECK(!out.update(kRecorded, false, 2.1f, false)); // stalled
+    CHECK(!out.update({0.0f, 0.0f, 0.585f, 0.8f, 1.0f}, false, 2.0f, false)); // steers, up to the lock
+    CHECK(!out.update({0.0f, 0.0f, 0.585f, 1.0f, 1.0f}, false, 1.9f, false));
+    CHECK(!out.update(kRecorded, false, 1.8f, true));  // it runs again; the game gives the pedals back a moment later
+    CHECK(!out.update({0.0f, 0.0f, 0.0f, 0.0f, 0.0f}, false, 1.8f, true));
+    CHECK(out.update(kRecorded, false, 1.8f, true));   // now they do climb out
+    CHECK(out.update(kRecorded, false, 1.5f, false));  // and the engine dies meanwhile
+}
+
 TEST(climbing_out_ends_with_the_car) {
     ClimbingOut out;
     CHECK(out.update(kRecorded, false, 2.2f));
