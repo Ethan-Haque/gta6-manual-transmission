@@ -90,7 +90,8 @@ The **P** at the bottom of the gauge is red while the handbrake is on, grey whil
 - **Tap it while you stand** (Space, A or Cross) to set or release it. It comes off by itself as you pull away: in gear, with gas, when the clutch
   bites. Drop the clutch without gas and the engine stalls against it.
 - **Hold it, or press it while driving**, for the game's own handbrake for slides. The mod makes it strong enough to lock the rear wheels in any gear.
-  Press the clutch as you pull it: an engine left in gear works against it, and can stall.
+  Press the clutch as you pull it: an engine left in gear works against it, and can stall. Let the clutch out on the gas right after it, and the
+  wheels spin at once.
 - **Getting out** of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
 - **Jump out of a moving car** and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. Its
   wheels straighten. If it has stopped by the time you drive another car, its handbrake is set.

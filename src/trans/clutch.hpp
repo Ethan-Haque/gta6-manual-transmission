@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 // How the player's clutch is combined with the game's own. Pure logic, unit tested.
 namespace trans {
@@ -48,6 +49,8 @@ struct SlipInput {
     bool slipping{}; // the game says they still do, however close the speeds are
     float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
     float slide{};         // SlideAmount: in a drift the wheels are meant to spin
+    float spin_rpm{};      // the wheels may always turn this much faster than the road, see low_speed_spin()
+    float travel_rpm{-1.0f}; // as road_rpm, for all of the car's speed, sideways too; negative: not known
 };
 
 // A clutch that slips. The game's one overpowers the engine at around half engagement, so the revs
@@ -79,10 +82,13 @@ public:
         if (locked_ && !in.slipping) held_ = true;
         // The speeds have met, but the game still slips the clutch. At its normal strength the engine could not
         // hold spinning wheels in a high gear, and the game would cut the throttle to match them.
-        if (locked_ && !held_ && in.wheel_rpm > kRolling * in.max_rpm) {
+        // Nor may it count as held at low speed while the engine is away: the game cuts the throttle to match the revs then
+        // (recorded: 5500 to 1300 rpm at full gas).
+        const bool away_again = gap > kLockedSlip * in.max_rpm;
+        if (locked_ && !held_ && (away_again || in.wheel_rpm > kRolling * in.max_rpm)) {
             weak_ = false;
             // The engine has got away again: the tyres have to give way here as well, or it never comes back (recorded: 9 s of slipping).
-            if (gap > kLockedSlip * in.max_rpm) let_spin(pedal, in.dt);
+            if (away_again) let_spin(pedal, in.dt);
             // Only a little more than the engine makes: all of kMaxGrip here gave the car 6 m/s for nothing (recorded).
             // Unless the engine gets away again: at full gas it can be stronger than that (recorded: 1.4 s of slipping).
             const float away = std::clamp((gap / in.max_rpm - kAwayFrom) / (kAwayFull - kAwayFrom), 0.0f, 1.0f);
@@ -119,8 +125,9 @@ public:
     void lock() { locked_ = held_ = true; }
     // Engine and wheels turn together now, but the game may still slip the clutch.
     void meet() {
-        locked_ = true;
+        locked_ = handed_ = true;
         held_ = weak_ = false;
+        tyres_.trust();
     }
     void release() { *this = SlipClutch{}; }
     // The clutch holds: nothing more to do.
@@ -147,7 +154,17 @@ private:
 
     // The wheels turn faster than the road after an upshift: a clutch stronger than the tyres only spins them.
     float tyres(const SlipInput& in) {
-        return in.road_rpm > 0.0f ? tyres_.update(in.wheel_rpm - in.road_rpm, (kMaySpin + kDriftSpin * in.slide + spin_) * in.road_rpm, in.dt) : 1.0f;
+        if (!(in.road_rpm > 0.0f)) return 1.0f;
+        const float excess = in.wheel_rpm - in.road_rpm;
+        // The further round the car has come, the slower it moves along itself: a drift is measured by all of its speed
+        // (recorded: at 67 degrees the clutch opened, and the wheels fell from 4370 to 1355 rpm in 0.07 s).
+        const float slide = std::clamp(in.slide, 0.0f, 1.0f);
+        const float base = in.road_rpm + slide * std::max(0.0f, in.travel_rpm - in.road_rpm);
+        // Wheels that spun already when another model handed over may go on, until they slow down by themselves.
+        if (std::exchange(handed_, false)) kept_ = std::max(0.0f, excess);
+        kept_ = std::min(kept_, std::max(0.0f, excess));
+        const float allowed = std::max({(kMaySpin + kDriftSpin * slide + spin_) * base, in.spin_rpm, kept_});
+        return tyres_.update(excess, allowed, in.dt);
     }
 
     // Nor does it wait for the car to get as fast as the engine: the tyres give way (recorded: 1.4 s of slipping).
@@ -168,6 +185,8 @@ private:
     float last_gap_{};
     float released_{}; // seconds with the pedal up
     float spin_{};     // what the wheels may do on top by now
+    bool handed_{};    // meet() was just called
+    float kept_{};     // how much faster than the road the wheels turned then, or since
     TyreGrip tyres_;
 };
 

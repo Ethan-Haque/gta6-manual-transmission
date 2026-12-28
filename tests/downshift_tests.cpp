@@ -195,3 +195,31 @@ TEST(a_gear_counts_once_the_pedal_is_up_even_if_the_clutch_slips) {
     CHECK(!gear_taken(false, false, 1.0f, 2500.0f, 4800.0f)); // a launch or downshift still under way
     CHECK(!gear_taken(true, true, 1.0f, 6400.0f, 4800.0f)); // a money shift
 }
+
+// Recorded in the '85 Futo, second to first at 5.7 m/s and full gas: 6200 to 7070 rpm for 0.6 s, with wheels at 2100, until the player gave up.
+TEST(full_gas_into_a_lower_gear_catches_by_spinning_the_wheels) {
+    const auto caught = [](float throttle, float engine, float dt) {
+        DownshiftConfig config;
+        config.time = 0.55f;
+        config.kick = 3.5f;
+        DownshiftEngine model;
+        float rpm = engine, wheels = 1870.0f;
+        const float road = 1870.0f;
+        for (float t = 0.0f; t < 3.0f; t += dt) {
+            const auto out = model.update({std::min(1.0f, 0.15f + 0.85f * t / 0.1f), throttle, rpm, wheels, 800.0f, 7100.0f, dt, road, wheels}, config);
+            if (out.met) return t - 0.1f;
+            if (!out.active) continue;
+            rpm = out.rpm;
+            const float tyres = 200.0f * std::clamp((wheels - road) / (0.12f * road), -1.0f, 1.0f);
+            const float push = std::copysign(out.engagement * 0.85f * 362.0f, rpm - wheels);
+            wheels = std::clamp(wheels + (push - tyres) / 0.05f * 9.5493f * dt, 0.0f, std::max(rpm, road));
+        }
+        return 99.0f;
+    };
+    for (const float dt : kSteps) {
+        const float full = caught(1.0f, 6300.0f, dt), none = caught(0.0f, 6300.0f, dt);
+        std::printf("    full gas: %.2f s after the pedal, none: %.2f s\n", full, none);
+        CHECK(full < 0.35f);
+        CHECK(none < 0.6f);
+    }
+}

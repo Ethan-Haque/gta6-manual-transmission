@@ -138,3 +138,17 @@ TEST(slide_survives_bad_numbers) {
     in.max_rpm = 0.0f;
     CHECK(!SlideEngine{}.update(in).active);
 }
+
+// Recorded: a clutch kick right after the handbrake took half a second to spin the wheels, as the car still went straight.
+TEST(the_handbrake_counts_as_a_slide_until_shortly_after) {
+    SlideAmount s;
+    CHECK_NEAR(s.update(0.0f, 10.0f, true, 0.01f, true), 1.0f, 1e-6f);
+    float now = 1.0f;
+    for (int i = 0; i < 20; ++i) now = s.update(0.0f, 9.0f, true, 0.01f);
+    CHECK(now > 0.4f);
+    for (int i = 0; i < 30; ++i) now = s.update(0.0f, 9.0f, true, 0.01f);
+    CHECK_NEAR(now, 0.0f, 1e-6f);
+    CHECK_NEAR(SlideAmount{}.update(0.0f, 1.0f, true, 0.01f, true), 0.0f, 1e-6f);   // standing: a burnout or parking
+    CHECK_NEAR(SlideAmount{}.update(0.0f, -10.0f, true, 0.01f, true), 0.0f, 1e-6f); // backwards
+    CHECK_NEAR(SlideAmount{}.update(0.0f, 10.0f, false, 0.01f, true), 0.0f, 1e-6f); // neutral
+}

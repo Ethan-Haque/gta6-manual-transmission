@@ -134,12 +134,9 @@ public:
             if (bearable < carried) carried += (bearable - carried) * foot * deep;
         }
 
-        // With gas the tyres are the other limit. The car is slow, so they may turn faster by a share of idle: enough for a
-        // chirp. Full gas or high revs are meant to spin them.
+        // With gas the tyres are the other limit.
         const bool road_known = in.road_rpm >= 0.0f;
-        const float asked = std::max(pedal, (speed_ - idle) / (in.max_rpm - idle));
-        const float eager = std::clamp((asked - kSpinFrom) / (kSpinFull - kSpinFrom), 0.0f, 1.0f);
-        const float may_spin = idle * (kChirp + kSpin * eager * eager) + kRollSpin * std::max(in.road_rpm, 0.0f);
+        const float may_spin = power_spin(idle, in.max_rpm, pedal, speed_) + kRollSpin * std::max(in.road_rpm, 0.0f);
         const float excess = std::max(0.0f, in.driven_rpm) - in.road_rpm;
         if (road_known && !in.against && !heavy && in.throttle > config.assist_throttle) carried *= tyres_.update(excess, may_spin, dt);
         else tyres_.release();
@@ -150,6 +147,10 @@ public:
         if (gas) doomed_ = false;
         if (config.stalling && !gas && help <= 0.3f && !together_ && !moved_ && carried > 0.3f * in.peak_torque)
             doomed_ = true;
+
+        // Wheels that spin at idle under a slow car are no launch yet: the game's engine makes little there, just what such
+        // tyres eat (recorded: 2 s at 800 rpm and full gas).
+        const bool low = gas && !heavy && road_known && !in.against && in.road_rpm < idle && wheels >= idle && wheels < kClearOfIdle * idle;
 
         float passed; // to the wheels, positive drives the car
         const float free = speed_ + torque * to_rpm * dt;
@@ -170,6 +171,11 @@ public:
             // The clutch holds: both turn together, and the car gets what the engine makes, plus its momentum.
             passed = dt > 0.0f ? std::clamp((free - wheels) / (to_rpm * dt), -carried, carried) : 0.0f;
             speed_ = wheels;
+            // Turning as one neither gets away from idle: the engine keeps a little for itself and leads the wheels up.
+            if (low && torque > 0.0f && free > wheels) {
+                passed = std::min(carried, kLowShare * torque);
+                speed_ = std::max(wheels, free - passed * to_rpm * dt);
+            }
             together_ = true;
         } else {
             passed = free > wheels ? carried : -carried;
@@ -191,7 +197,7 @@ public:
         // In a car it only means that the clutch has more to do, unless the player wants them to spin.
         const bool spinning = road_known && in.road_rpm < idle && (heavy || excess > may_spin);
         // Nor is a car that still rolls the other way: its launch would begin anew as soon as the tyres grip.
-        if (together_ && wheels >= (coasting ? kHandBack : 1.0f) * idle && !spinning && !in.against) {
+        if (together_ && wheels >= (coasting ? kHandBack : 1.0f) * idle && !spinning && !low && !in.against) {
             release();
             return {false, true, false, 0.0f, wheels};
         }
@@ -213,6 +219,8 @@ private:
     static constexpr float kGotGoing = 0.9f;    // of idle, turning with the wheels
     static constexpr float kTakeOver = 1.05f;   // of idle, and
     static constexpr float kHandBack = 1.1f;    // back to the game's engine
+    static constexpr float kClearOfIdle = 1.5f; // of idle, at wheels that spin
+    static constexpr float kLowShare = 0.8f;    // of the engine's torque, that they get until then
     static constexpr float kTurnsWith = 0.1f;   // of idle, between engine and wheels
     static constexpr float kPedalUp = 0.99f;
     static constexpr float kPedalTorque = 0.6f;  // of the peak torque, at full gas: cars really make more
@@ -227,10 +235,7 @@ private:
     static constexpr float kBog = 0.14f;         // of idle
     static constexpr float kFootFrom = 0.1f, kFootOver = 0.05f;  // of the gas
     static constexpr float kFootAt = 0.9f;       // of idle
-    static constexpr float kChirp = 0.3f;        // of idle: about 0.7 m/s in a usual first gear
-    static constexpr float kSpin = 8.0f;         // the same with all the gas
     static constexpr float kRollSpin = 0.1f;     // of the road's speed, on top
-    static constexpr float kSpinFrom = 0.6f, kSpinFull = 0.95f; // of the gas, or of the revs
     static constexpr float kLurchTo = 0.75f;     // of idle, at the road: as fast as a stalling engine throws the car
     static constexpr float kSpareTime = 0.15f;   // seconds in which the assist spends spare revs
     static constexpr float kHeavy = 1.0f;        // kg m2: flywheels of trucks, no car comes near

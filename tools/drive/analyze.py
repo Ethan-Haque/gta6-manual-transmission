@@ -166,6 +166,23 @@ def wheelspin(rows):
     return worst
 
 
+def full_gas(rows):
+    """Seconds at full gas with the pedal up, and what went wrong in them: the game cutting the throttle short of the limiter, the engine
+    stuck near idle, and the clutch jumping between open and closed from one row to the next."""
+    out = {"full_gas_s": 0.0, "gas_cut_s": 0.0, "near_idle_s": 0.0, "clutch_jumps": 0}
+    for before, r in zip(rows, rows[1:]):
+        if not (r["mod_gear"] > 0 and r["player_throttle"] > 0.95 and r["engagement"] > 0.99 and r["engine_live"]):
+            continue
+        dt = r["t"] - before["t"]
+        out["full_gas_s"] += dt
+        if r["engine_throttle"] < 0.05 and r["engine_rpm"] < 0.93 * r["max_rpm"]:
+            out["gas_cut_s"] += dt
+        if r["engine_rpm"] < 1.15 * r["idle_rpm"]:
+            out["near_idle_s"] += dt
+        out["clutch_jumps"] += abs(r["clutch_used"] - before["clutch_used"]) > 0.7
+    return out
+
+
 def slide_angle(rows):
     angles = [abs(math.degrees(math.atan2(r["rel_x"], abs(r["rel_y"])))) for r in rows if r["speed"] > 4]
     return max(angles, default=0.0)
@@ -202,7 +219,7 @@ def segments(rows):
 def figures(rows):
     """One flat table of numbers for a run, to compare with other runs of the same script."""
     out = {"seconds": rows[-1]["t"] - rows[0]["t"], "stalls": len(stalls(rows)), "top_speed": max(r["speed"] for r in rows),
-           "wheelspin": wheelspin(rows), "slide_deg": slide_angle(rows), "creep_m": creep(rows)}
+           "wheelspin": wheelspin(rows), "slide_deg": slide_angle(rows), "creep_m": creep(rows), **full_gas(rows)}
     for n, s in enumerate(shifts(rows), 1):
         key = f"shift{n}_{s['from']}{s['to']}_"
         for name in ("miss_rpm", "gap_s", "sync_s", "jolt_back", "jolt_ahead", "gained", "surge"):
@@ -236,6 +253,8 @@ def report(path):
     f = figures(rows)
     print(f"{path}\n  {f['seconds']:.1f} s, {len(rows)} rows, {len(rows) / f['seconds']:.0f} a second, top {f['top_speed']:.1f} m/s, "
           f"stalls {f['stalls']}, wheelspin {f['wheelspin']:.1f} m/s, slide {f['slide_deg']:.0f} deg, creep {f['creep_m']:.3f} m")
+    print(f"  full gas {f['full_gas_s']:.1f} s: throttle cut {f['gas_cut_s']:.2f} s, near idle {f['near_idle_s']:.2f} s, "
+          f"clutch jumps {f['clutch_jumps']}")
     for l in launches(rows):
         print(f"  {l['t']:6.2f}  launch in {l['gear']}: together after {show(l['together_s'])} s, lowest {l['lowest_rpm']:.0f} rpm, "
               f"strongest {l['strongest']:.1f} m/s2, 50 km/h {show(l['to_50_s'])} s")

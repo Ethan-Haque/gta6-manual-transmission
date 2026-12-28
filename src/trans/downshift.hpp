@@ -111,14 +111,20 @@ public:
         const float pull = kStandardMiss / std::clamp(config.time, 0.05f, 2.0f) * grip * (1.0f + growth * growth);
         // The engine's friction is left out: how long a miss lasts is up to `time`.
         cut_ -= dt;
-        const float gas = cut_ > 0.0f ? 0.0f : std::clamp(in.throttle, 0.0f, 1.0f);
+        const float gas_now = std::clamp(in.throttle, 0.0f, 1.0f);
+        const float gas = cut_ > 0.0f ? 0.0f : gas_now;
         const float push = std::max(0.0f, free_rev_rate(speed_, gas, in.idle_rpm, in.max_rpm, config.revs)) *
             (1.0f - kLoad * travel);
 
         const float free = speed_ + push * dt;
         const float gap = free - target;
         const bool together = std::fabs(gap) <= pull * dt;
-        if (in.engagement >= kLockPedal && pull >= push && (together || std::fabs(gap) < kLockedSlip * in.max_rpm)) {
+        // Real gas wants to go on, not to be matched: the tyres give way (recorded: 0.6 s at the limiter, until the player gave up).
+        // Once they spin with the engine it is a clutch kick like any other.
+        const float power = std::clamp((gas_now - kPowerFrom) / (1.0f - kPowerFrom), 0.0f, 1.0f);
+        const bool spun_up = power > 0.0f && in.engagement >= 0.99f && in.road_rpm > 0.0f && wheels > kSpun * in.road_rpm &&
+            gap >= 0.0f && gap < kSpunSlip * in.max_rpm;
+        if (spun_up || (in.engagement >= kLockPedal && pull >= push && (together || std::fabs(gap) < kLockedSlip * in.max_rpm))) {
             const bool judged = out.judged;
             const float miss = out.miss;
             release();
@@ -137,7 +143,8 @@ public:
         const float push_kick = kLaunchPush + (kPush - kLaunchPush) * moving;
         const float torque = 0.5f * std::clamp(config.kick, 0.0f, 10.0f) * share * (speed_ > wheels ? push_kick : 1.0f);
         out.active = true;
-        out.engagement = std::min(grip * torque / kGameClutch, kMaxEngagement) * tyres(in, wheels, share * config.kick, dt);
+        const float spin = speed_ > wheels ? kPowerSpin * power * std::max(0.0f, released_ - kPowerAfter) : 0.0f;
+        out.engagement = std::min(grip * torque / kGameClutch, kMaxEngagement) * tyres(in, wheels, share * config.kick, spin, dt);
         out.rpm = speed_;
         return out;
     }
@@ -148,9 +155,9 @@ public:
 
 private:
     // How much of the kick the tyres take: they slip further for a harder one.
-    float tyres(const DownshiftInput& in, float wheels, float kick, float dt) {
+    float tyres(const DownshiftInput& in, float wheels, float kick, float spin, float dt) {
         if (!(in.road_rpm > 0.0f)) return 1.0f;
-        const float allowed = std::max(kLeastSlip, kSlipPerKick * kick) * in.road_rpm;
+        const float allowed = (std::max(kLeastSlip, kSlipPerKick * kick) + spin) * in.road_rpm;
         const bool brakes = speed_ < wheels;
         // Wheels slower than the engine would be pushed by it, though the car is faster than both.
         if (brakes && in.driven_rpm <= speed_) return 0.0f;
@@ -158,6 +165,11 @@ private:
     }
 
     static constexpr float kSlipPerKick = 0.025f, kLeastSlip = 0.01f; // of the road's speed
+    static constexpr float kPowerFrom = 0.4f;   // throttle
+    static constexpr float kPowerSpin = 12.0f;  // of the road's speed more per second, at full gas
+    static constexpr float kPowerAfter = 0.05f; // seconds with the pedal up
+    static constexpr float kSpun = 1.3f;        // of the road's speed
+    static constexpr float kSpunSlip = 0.12f;   // of the maximum engine speed
     static constexpr float kStandardMiss = 2000.0f; // rpm
     static constexpr float kCatchTime = 0.3f;       // seconds with the pedal up until the clutch pulls twice as hard
     static constexpr float kLoad = 0.2f;            // of the engine's free climb, lost with the clutch fully in

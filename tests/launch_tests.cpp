@@ -759,3 +759,30 @@ TEST(a_supercar_rolls_on_at_idle_in_any_gear) {
         }
     }
 }
+
+// Recorded in second on a slight slope: the wheels spun at idle, the launch ended there, and the game's engine makes at idle just what
+// such tyres eat. 800 to 866 rpm for 2 s at full gas.
+TEST(full_gas_pulls_an_engine_away_from_idle_though_the_wheels_spin) {
+    for (const float dt : kRates) {
+        constexpr float kFutoIdle = 800.0f, kFutoPeak = 362.0f;
+        LaunchEngine launch;
+        float rpm = 888.0f, wheels = 560.0f, t = 0.0f;
+        const float road = 450.0f;
+        for (; t < 2.0f; t += dt) {
+            const float gas = t < 0.2f ? 0.0f : t < 0.27f ? 0.5f : 1.0f; // as recorded: the clutch grips already when it comes
+            const auto out = launch.update({1.0f, gas, rpm, wheels, kFutoIdle, 7100.0f, gas * 114.0f - 5.0f, kFutoPeak, dt, false, road, wheels},
+                {0.15f, 0.25f, true, false, 0.06f, 2.0f});
+            CHECK(!out.died);
+            if (!out.active) break;
+            rpm = out.rpm;
+            const float tyres = 109.0f * std::clamp((wheels - road) / 100.0f, 0.0f, 1.0f);
+            // The game's clutch takes the light wheels to its engine, which is never below idle, and no further.
+            const float gap = std::max(rpm, kFutoIdle) - wheels;
+            const float push = std::min(out.engagement * 0.85f * kFutoPeak, std::fabs(gap) * 0.05f / 9.5493f / dt + tyres);
+            wheels = std::max(road, wheels + (std::copysign(push, gap) - tyres) / 0.05f * 9.5493f * dt);
+        }
+        std::printf("    handed over at %.0f rpm after %.2f s\n", wheels, t);
+        CHECK(t < 1.0f);
+        CHECK(wheels > 1.4f * kFutoIdle);
+    }
+}

@@ -1802,7 +1802,7 @@ void tick() {
     }
     const auto along = out ? invoke<natives::Vec3>(n.speed_vector, vehicle, true) : natives::Vec3{};
     const float forward = along.y;
-    g_slide_now = g_slide.update(along.x, along.y, out && out->gear > 0, dt);
+    g_slide_now = g_slide.update(along.x, along.y, out && out->gear > 0, dt, frame.handbrake);
     // Only while the manual gearbox is working this car; otherwise the game's clutch is its own.
     physics_hook::Control control;
     bool dead_hold = false; // stalled in gear, the car stands: the brake does what the engine's compression would
@@ -1846,6 +1846,7 @@ void tick() {
         control.slide = g_slide_now;
         control.drift_momentum = g_config.drift_momentum;
         control.forward = forward;
+        control.travel = std::hypot(along.x, along.y);
         control.rev_rise_time = g_config.rev_rise_time * g_feel.rev_time;
         control.rev_fall_time = g_config.rev_fall_time * g_feel.fall_time;
         // Stalled, it rolls out against the engine: the game's parking brake would cut the lurch off.

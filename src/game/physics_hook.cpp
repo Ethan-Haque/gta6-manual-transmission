@@ -147,7 +147,7 @@ std::atomic<std::uintptr_t> g_gearbox{};
 std::atomic<float> g_limit{1.0f};
 std::atomic<bool> g_direct{}, g_slip_wanted{};
 std::atomic<float> g_bite{}, g_sync_time{}, g_coast_sound{}, g_rev_rise{0.5f}, g_rev_fall{0.9f}, g_flywheel{1.0f}, g_downshift_time{0.4f};
-std::atomic<float> g_slide{}, g_drift_momentum{}, g_forward{}, g_engine_brake{};
+std::atomic<float> g_slide{}, g_drift_momentum{}, g_forward{}, g_travel{}, g_engine_brake{};
 std::atomic<bool> g_stalling{}, g_launch_assist{}, g_rolling_against{};
 std::atomic<float> g_launch_throttle{}, g_engine_inertia{0.25f}, g_stall_lurch{1.0f};
 std::atomic<std::uint32_t> g_vehicle_handle{};
@@ -359,15 +359,18 @@ float driven_rpm(std::uintptr_t gearbox) {
     return std::isfinite(rpm) ? rpm : 0.0f;
 }
 
-// Engine speed the road asks for with this ratio, whatever the wheels do.
-float road_rpm(float ratio) {
+// Engine speed that driven wheels rolling at `speed` ask for with this ratio.
+float rolling_rpm(float speed, float ratio) {
     for (const auto& wheel : g_wheels) {
         const float radius = wheel[2].load(std::memory_order_relaxed);
         if (wheel[0].load(std::memory_order_relaxed) > 0.0f && radius > 0.1f)
-            return std::fabs(g_forward.load(std::memory_order_relaxed) / radius * ratio) * kRpmPerRadian;
+            return std::fabs(speed / radius * ratio) * kRpmPerRadian;
     }
     return 0.0f;
 }
+
+// Engine speed the road asks for with this ratio, whatever the wheels do.
+float road_rpm(float ratio) { return rolling_rpm(g_forward.load(std::memory_order_relaxed), ratio); }
 
 // Has the engine hold the driven wheels back off the gas. The drivetrain step has just given each wheel its share of the clutch's torque, times the
 // ratio without its sign: the integrator, which runs after the brakes, puts that on. After the engine step it would be too late.
@@ -708,9 +711,13 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
             *reinterpret_cast<std::uint8_t*>(gearbox + kClutchSlipping) = 1;
         } else if (slips) {
             if (launch.met || down.met || slide.ended) g_slip.meet();
+            const float ratio = field(gearbox, kRatio), road = gear > 0 ? road_rpm(ratio) : -1.0f;
+            const float gas = g_pedals_known.load(std::memory_order_relaxed) ? g_player_throttle.load(std::memory_order_relaxed) : std::fabs(throttle);
+            const float spin = gear > 0 ? trans::low_speed_spin(idle_speed * kRpmPerRadian, max_speed * kRpmPerRadian, gas,
+                engine_speed * kRpmPerRadian, road) : 0.0f;
             engagement = g_slip.update({limit, engine_speed * kRpmPerRadian, wheels,
-                                        max_speed * kRpmPerRadian, dt, !slipping, slipping,
-                                        gear > 0 ? road_rpm(field(gearbox, kRatio)) : -1.0f, g_slide.load(std::memory_order_relaxed)},
+                                        max_speed * kRpmPerRadian, dt, !slipping, slipping, road, g_slide.load(std::memory_order_relaxed),
+                                        spin, rolling_rpm(g_travel.load(std::memory_order_relaxed), ratio)},
                 {g_bite.load(std::memory_order_relaxed), g_sync_time.load(std::memory_order_relaxed)});
         } else if (cranking) {
             g_slip.release();
@@ -878,6 +885,7 @@ void set_control(const Control& control) noexcept {
     g_slide.store(control.slide, std::memory_order_relaxed);
     g_drift_momentum.store(control.drift_momentum, std::memory_order_relaxed);
     g_forward.store(control.forward, std::memory_order_relaxed);
+    g_travel.store(control.travel, std::memory_order_relaxed);
     g_engine_inertia.store(control.engine_inertia, std::memory_order_relaxed);
     g_stall_lurch.store(control.stall_lurch, std::memory_order_relaxed);
     g_rolling_against.store(control.rolling_against, std::memory_order_relaxed);
