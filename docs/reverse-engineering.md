@@ -297,6 +297,10 @@ own function in the pointer and sends the triggers' effects to the controller; t
 end of the list, where it counts. The game calls only when it has something to send, from about 50 times a second down to once, so the mod also calls PengVIn's
 function itself. PengVIn drops the trigger values of `SetRumbleState`.
 
+A vibration moves the trigger, and the controller reports that as gas. Recorded at 12 Hz: from one frame to the next the gas jumped by 0.04 to 0.05 at
+amplitude 2 and 0.15 at 6, in peaks 83 ms apart, and a gas held at 0.36 read 0.13 to 0.31. Amplitude 1 at 30 Hz (0.01 to 0.02) is no more than
+a free trigger, and the motors in the grips do not move it. So while the car pulls away the mod stays at 1.
+
 VODKA reports the keyboard as pad buttons (its `bindings.ini`), and lets go of such a button some frames after the key. In a
 car Shift and Tab become no button, E is D-pad right, Q RB, X X and R B. The game reads the pad with `GetGamepadState` only:
 in a recorded drive no other reading method was called, and a hidden LB never reached it. The mouse, wheel included, comes

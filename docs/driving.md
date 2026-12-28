@@ -180,8 +180,8 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
 - **Rumble**: the game's own stays as it is. The mod adds a light buzz where the clutch bites and a shake when the engine struggles below idle, both
   only while the game's own rumble is still, and short hits for a stall, a missed downshift, a refused gear and a money shift. A gear that goes in is a
   soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles.
-- **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips, shudders slowly when the engine is about to stall
-  and flutters faintly right at the rev limit. With **Tyre Slip Effect** above 0 it also shakes when you spin the tyres or drift on the gas. The rest of
+- **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips or the engine struggles below idle, and flutters
+  faintly right at the rev limit. How close a stall is, the grips tell: a stronger effect would move the trigger, and your gas with it. With **Tyre Slip Effect** above 0 it also shakes when you spin the tyres or drift on the gas. The rest of
   the time it is the game's. The brake trigger always is, and so are both on foot and with manual mode off. PengVIn has to be
   [allowed to write to the controller](pengvin.md#dualsense-triggers).
 

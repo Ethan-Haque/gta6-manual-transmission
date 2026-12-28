@@ -113,7 +113,7 @@ public:
         // A truck pulls away with a slipping clutch, or its torque in first gear spins the tyres at any gas. A clutch button
         // cannot be let out that gently, so with gas there is always help. Without gas it still stalls.
         const bool heavy = config.inertia > kHeavy;
-        // Its foot off the gas for a moment is no launch without gas (recorded: blips, each lift threw it forward).
+        // A foot off the gas for a moment is no launch without gas (recorded: blips, each lift threw a truck forward).
         gas_ = std::max(std::clamp(in.throttle, 0.0f, 1.0f), gas_ - dt / kGasMemory);
         if (config.assist || heavy) {
             const float from = std::max(config.assist_throttle, 0.01f);
@@ -162,7 +162,8 @@ public:
         // Dropped at a standstill, without gas: it throws the car forward and dies, whatever idle control tries. With gas it
         // may die too, but only as fast as the clutch really drags it down (recorded: half gas kicked with the lurch's 2 g).
         if (gas) doomed_ = false;
-        if (config.stalling && !gas && help <= 0.3f && !together_ && !moved_ && carried > 0.3f * in.peak_torque)
+        // Nor is a dip in the gas a dropped clutch: such an engine only dies if it is really dragged down.
+        if (config.stalling && !gas && gas_ <= config.assist_throttle && help <= 0.3f && !together_ && !moved_ && carried > 0.3f * in.peak_torque)
             doomed_ = true;
 
         // Wheels that spin at idle under a slow car are no launch yet: the game's engine makes little there, just what such
@@ -259,7 +260,7 @@ private:
     static constexpr float kRevvedTime = 4.0f;   // for so many seconds
     static constexpr float kLurchFall = 0.5f;    // a stalling engine slows this much gentler, or the jump is over at once
     static constexpr float kBog = 0.14f;         // of idle
-    static constexpr float kFootFrom = 0.1f, kFootOver = 0.05f;  // of the gas
+    static constexpr float kFootFrom = 0.1f, kFootOver = 0.025f; // of the gas: a held 0.13 must do (recorded)
     static constexpr float kFootAt = 0.9f;       // of idle
     static constexpr float kRollSpin = 0.1f;     // of the road's speed, on top
     static constexpr float kLurchTo = 0.75f;     // of idle, at the road: as fast as a stalling engine throws the car

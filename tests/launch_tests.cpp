@@ -588,12 +588,13 @@ struct Hill {
     LaunchConfig config{0.15f, 0.2f, true, false, 0.06f, 3.5f}; // Hardcore
     LaunchOutput out{};
     float creep{1.0f};
+    float made{};    // by the game's engine with gas, where recorded; 0: from the throttle
 
     [[nodiscard]] float wheels() const { return speed / radius * ratio * 9.5493f; }
 
     void step(float pedal = 1.0f) {
         const bool before = out.active;
-        const float torque = -drag + throttle * (0.7f * peak + drag);
+        const float torque = made > 0.0f && throttle > 0.0f ? made : -drag + throttle * (0.7f * peak + drag);
         const float turns = wheels();
         out = launch.update({pedal, throttle, rpm, turns, idle, max, torque, peak, dt, false, turns, turns, creep}, config);
         switches += before != out.active;
@@ -742,6 +743,45 @@ Hill classic(float dt, bool assist) {
     return car;
 }
 } // namespace
+
+// Recorded: at a steady gas these two pulled away roughly or died, as the controller's own shaking moved the trigger. Here the gas is what the
+// finger held, once steady and once dipping for a moment, which must not count as a clutch dropped without gas.
+TEST(light_gas_pulls_away_smoothly_and_a_dip_in_it_does_not_stall) {
+    struct Start { bool sports; float gas, made; };
+    for (const Start start : {Start{false, 0.19f, 10.0f}, {false, 0.36f, 33.0f}, {true, 0.13f, 15.0f}, {true, 0.30f, 88.0f}}) {
+        for (const float dt : kRates) {
+            for (const float dip : {0.0f, 0.033f}) { // seconds
+                Hill car = classic(dt, false);
+                if (start.sports) {
+                    car.idle = 1000.0f; car.max = 6850.0f; car.peak = 584.0f; car.radius = 0.3365f; car.mass = 1900.0f; car.ratio = 15.17f; car.drag = 8.0f;
+                    car.creep = creep_share(6.0f / 3.6f / car.radius * car.ratio * 9.5493f, car.idle);
+                }
+                car.rpm = car.idle;
+                car.made = start.made;
+                float lowest = car.idle, hardest = 0.0f, before = 0.0f, t = 0.0f;
+                for (; t < 4.0f && !car.out.died && car.wheels() < 1.1f * car.idle; t += dt) {
+                    car.throttle = t > 0.25f && std::fmod(t, 0.25f) < dip ? 0.04f : start.gas;
+                    car.step(std::min(1.0f, 0.15f + t / 0.1f));
+                    if (car.out.active) lowest = std::min(lowest, car.out.rpm);
+                    if (car.out.active) hardest = std::max(hardest, (car.speed - before) / dt); // not the hand-over to the game
+                    before = car.speed;
+                }
+                std::printf("    %s, gas %.2f, dips %.3f s: %.2f s, down to %.0f of %.0f rpm, %.1f m/s2\n", start.sports ? "sports" : "drift",
+                    start.gas, dip, t, lowest, car.idle, hardest);
+                CHECK(!car.out.died);
+                CHECK(car.wheels() >= 1.1f * car.idle);
+                if (dip <= 0.0f) CHECK(hardest < 6.0f);
+                else if (start.gas >= 0.3f) CHECK(hardest < 10.0f); // 11 to 14 when a dip counted as a dropped clutch
+            }
+        }
+    }
+    for (const float dt : kRates) { // and without gas it still dies
+        Hill car = classic(dt, false);
+        car.rpm = car.idle;
+        for (float t = 0.0f; t < 2.0f && !car.out.died; t += dt) car.step(std::min(1.0f, 0.15f + t / 0.1f));
+        CHECK(car.out.died);
+    }
+}
 
 TEST(first_gear_creeps_slower_than_idle_without_stalling) {
     for (const float dt : kRates) {
