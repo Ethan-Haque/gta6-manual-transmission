@@ -279,7 +279,8 @@ them is known.
 
 Under VODKA the controller's motors do not answer to `XInputSetState` (no controller in any slot), only to the game's own
 GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
-hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
+hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own. On PengVIn it
+calls `input_more.rumble` instead, which does the same and ends by itself after the time it is given.
 
 The game passes its controller effects (trigger resistance and vibration, light bar) as a list to a function at RVA `0xC16250`, which it reaches
 through a pointer at `0x65F1CF0`. An effect is an object whose second table entry tells its kind; at +8 is the target (0 and 1 the motors, 2 and 3

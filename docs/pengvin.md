@@ -1,9 +1,10 @@
 # Linux (PengVIn)
 
-PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it.
+PengVIn is a native Linux program and does not load Windows mods, so the mod has a Linux version. To install it, follow the
+[README](../README.md#linux); to build it, see [Development](development.md#linux).
 
-[System requirements](#system-requirements) · [Install](#install) · [DualSense triggers](#dualsense-triggers) · [What differs from Windows](#what-differs-from-windows) ·
-[If something goes wrong](#if-something-goes-wrong) · [Build](#build)
+[System requirements](#system-requirements) · [Files](#files) · [DualSense triggers](#dualsense-triggers) ·
+[What differs from Windows](#what-differs-from-windows) · [If something goes wrong](#if-something-goes-wrong)
 
 ## System requirements
 
@@ -17,70 +18,63 @@ PengVIn is a Linux program of its own and does not load Windows mods, so there i
 
 This is what the mod needs. For the game itself see [PengVIn's requirements](https://git.gtahub.st/joshdude/PengVIn#requirements).
 
-## Install
+## Files
 
-### In the launcher
+All of them are in PengVIn's mods folder:
 
-It then also offers the updates.
+| | |
+|---|---|
+| The mod | `gta6-manual-transmission/`. Keep the name: PengVIn files the settings under it |
+| Settings and log | `mt.ini` and `mt.log` in `.pengvin/data/gta6-manual-transmission/` |
+| PengVIn's log of the mod | `.pengvin/logs/gta6-manual-transmission.log` |
 
-1. Open **Mods**, choose a mods folder if there is none yet, and switch to **Browse**.
-2. Open **Sources**, paste `https://github.com/Ethan-Haque/gta6-manual-transmission`, press **Add**, then **Done**.
-3. Pick **GTA 6 Manual Transmission** and press **Install**. That also switches it on.
-4. Start the game and get in a car. Manual mode is on from the first start. **F4** or **View + Y** opens the menu.
-
-If you have put the mod into the mods folder by hand before, delete it there first. Your settings stay.
-
-### By hand
-
-1. Download the `pengvin-linux` zip from the [Releases](https://github.com/Ethan-Haque/gta6-manual-transmission/releases) page, or
-   [build it](development.md#linux).
-2. Unpack it into PengVIn's mods folder, the one chosen in the launcher's **Mods** tab. The folder `gta6-manual-transmission` has to lie
-   directly in there. Keep its name: PengVIn files the settings under it.
-3. Switch the mod on in the **Mods** tab. New mods are off there.
-
-To update, replace the folder with the game closed. To remove the mod, delete it.
-
-Do not use the launcher's **Add mod** for this: it takes only the library, and PengVIn then shows no author, version or description. Do not
-have both the library and the folder in the mods folder.
-
-### Files
-
-`mt.ini` and `mt.log` are in `.pengvin/data/gta6-manual-transmission/` in the mods folder; PengVIn's own log of the mod is
-`.pengvin/logs/gta6-manual-transmission.log`.
+Keep only one copy of the mod in there. If you put it in by hand and now want to install it from the launcher, delete the old folder first. Your
+settings stay.
 
 ## DualSense triggers
 
-Trigger effects, the game's own as well as the mod's, need write access to the controller. If it is missing, PengVIn's
-launcher says so while the controller is connected, and shows a command that installs a rule for it. By hand that is:
+Trigger effects, the game's own as well as the mod's, need write access to the controller. If it is missing:
 
-```
-sudo cp ~/.local/share/PengVIn/udev/70-dualsense.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
+1. Connect the controller and open PengVIn's launcher. It says so, and shows a command that installs a rule for it. By hand that is:
 
-The launcher puts the file there only when it has found a DualSense without write access, so connect the controller and open the launcher first.
+   ```
+   sudo cp ~/.local/share/PengVIn/udev/70-dualsense.rules /etc/udev/rules.d/
+   sudo udevadm control --reload-rules && sudo udevadm trigger
+   ```
 
-Then reconnect the controller. PengVIn's log says `Sony pad: output reports enabled` if it works, and `output reports unavailable` if not.
+   The file is only there once the launcher has found a DualSense without write access.
+2. Reconnect the controller. PengVIn's log then says `Sony pad: output reports enabled`, or `output reports unavailable` if it did not work.
+
 **Adaptive triggers** and the trigger strength in PengVIn's own settings count for the mod's effects too.
 
 ## What differs from Windows
 
-- The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
-- If PengVIn can read a DualSense's touchpad, it makes the touchpad's click View, and Create a change of the camera. In a car the mod makes Create work as on Windows:
-  hold it for the game's own buttons, with Triangle for the menu. A tap still changes the camera; for that the mod presses V, PengVIn's camera key, so it
-  needs PengVIn's keyboard controls on and V not bound to something else. The touchpad click does the same, but a tap opens the map.
+**Controls**
+
+- With keyboard and mouse, only the wheel shifts by default. E and Q are not bound, since the game uses them itself.
+- On a DualSense whose touchpad PengVIn can read, PengVIn makes the touchpad's click View, and Create a change of the camera. In a car the mod
+  makes both work as View does on Windows: hold one for the game's own buttons, or press it with Triangle for the menu. Only a tap differs:
+
+  | Tap in a car | What it does |
+  |---|---|
+  | Create | changes the camera. The mod presses V for that, PengVIn's camera key, so PengVIn's keyboard controls have to be on and V not bound to something else |
+  | Touchpad | opens the map |
+
   If PengVIn cannot read the touchpad, Create is View, and a tap opens the map.
-- PengVIn cuts the game and its mods off from the internet. The launcher shows that this mod asks for it (`network = true` in `mod.toml`): it is for the
-  [update check](settings.md#updates-and-feedback) and for opening pages in your browser.
-- `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.
+
+**Running the mod**
+
+- PengVIn cuts the game and its mods off from the internet. The launcher shows that this mod asks for it (`network = true` in `mod.toml`): it is for
+  the [update check](settings.md#updates-and-feedback) and for opening pages in your browser.
+- A new build or another `stage` needs a restart of the game: PengVIn keeps a mod until the game ends, so there is no `reload` or `detach`.
 - With manual mode off the mod's hooks stay in the game's code and do nothing. On Windows most of them are taken out.
 - If the mod crashes it stays off until the game restarts, and the car goes back to the automatic gearbox.
 - On another build of the game, or if another mod has changed the same code, it does not load and says why in both logs.
 
 ## If something goes wrong
 
-Look into both logs first, see [Files](#files). If the mod loads but something goes wrong, for example after an update of PengVIn, set `stage` under
-`[pengvin]` in `mt.ini` lower to find the part that does it, and restart the game. The default is 4, everything:
+Look into both [logs](#files) first. If the mod loads but something goes wrong, for example after an update of PengVIn, find the part that does it:
+lower `stage` under `[pengvin]` in `mt.ini` and restart the game. Each stage adds to the ones before; the default is 4, everything.
 
 | `stage` | What is on |
 |---|---|
@@ -88,7 +82,3 @@ Look into both logs first, see [Files](#files). If the mod loads but something g
 | 2 | The gearbox, with a controller. There is no menu yet: `enabled` under `[general]` turns it off and on |
 | 3 | Gauge and menu |
 | 4 | Keyboard, mouse wheel, rumble and trigger effects |
-
-## Build
-
-See [Development](development.md#linux).

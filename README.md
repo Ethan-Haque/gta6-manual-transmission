@@ -109,7 +109,7 @@ The mod is a single file.
 Do not use the launcher's **Add mod**: it takes only the library, without the mod's name and version.
 **Update**: replace the folder with the game closed. **Remove**: delete it.
 
-[Linux (PengVIn)](docs/pengvin.md) covers requirements, files, DualSense triggers and the differences from Windows.
+[Linux (PengVIn)](docs/pengvin.md) covers requirements, files, DualSense triggers, the differences from Windows and what to do if something goes wrong.
 
 ## Controls
 
