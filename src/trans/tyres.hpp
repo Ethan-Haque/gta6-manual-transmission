@@ -24,6 +24,7 @@ public:
         return share_ * std::clamp(2.0f - slip, 0.0f, 1.0f); // far over: nothing until they are back
     }
     void release() noexcept { share_ = kStart; }
+    void trust() noexcept { share_ = 1.0f; } // the wheels turn as they should already
 
 private:
     static constexpr float kEase = 0.04f, kReturn = 0.15f; // seconds
@@ -31,5 +32,26 @@ private:
     static constexpr float kStart = 0.5f; // or the first step already throws the wheels past the limit
     float share_{kStart};
 };
+
+// How much faster than the road gas may turn the driven wheels, in engine rpm, while the car is slow: enough for a chirp.
+// Full gas or high revs are meant to spin them.
+inline float power_spin(float idle_rpm, float max_rpm, float throttle, float rpm) {
+    constexpr float kChirp = 0.3f; // of idle: about 0.7 m/s in a usual first gear
+    constexpr float kSpin = 8.0f;  // the same with all the gas
+    constexpr float kSpinFrom = 0.6f, kSpinFull = 0.95f; // of the gas, or of the revs
+    const float asked = std::max(std::clamp(throttle, 0.0f, 1.0f), (rpm - idle_rpm) / (max_rpm - idle_rpm));
+    const float eager = std::clamp((asked - kSpinFrom) / (kSpinFull - kSpinFrom), 0.0f, 1.0f);
+    return idle_rpm * (kChirp + kSpin * eager * eager);
+}
+
+// The same once the launch is over. It fades out as the car gets going: at speed an upshift must not spin them.
+inline float low_speed_spin(float idle_rpm, float max_rpm, float throttle, float rpm, float road_rpm) {
+    constexpr float kGas = 0.12f;  // throttle; with less nobody asks for it
+    constexpr float kGone = 2.5f;  // of idle, at the road; full up to idle
+    if (!std::isfinite(idle_rpm + max_rpm + throttle + rpm + road_rpm) || !(idle_rpm > 0.0f) || !(max_rpm > idle_rpm) || !(throttle > kGas))
+        return 0.0f;
+    return power_spin(idle_rpm, max_rpm, throttle, rpm) *
+        std::clamp((kGone - road_rpm / idle_rpm) / (kGone - 1.0f), 0.0f, 1.0f);
+}
 
 } // namespace trans

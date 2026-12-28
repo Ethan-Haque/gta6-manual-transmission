@@ -31,6 +31,7 @@ struct Engine {
     bool live{};           // the game stepped this car's clutch a moment ago
     float rpm{};
     float idle_rpm{};
+    float rest_rpm{};      // where the engine settles now: less than idle while the car creeps in first
     float max_rpm{};
     float wheel_rpm{};     // engine speed the road, or driven wheels that spin faster, ask for in the selected gear
     float clutch{};        // engagement the game goes on to use, after our limit
@@ -100,6 +101,7 @@ struct Control {
     float slide{};              // how much the car slides, 0..1
     float drift_momentum{};     // how long the revs last off the gas while it does, 0: as the game
     float forward{};            // road speed along the car, m/s
+    float travel{};             // and of all its movement on the ground, sideways too
     float coast_sound{};        // load the engine sound hears off the throttle, 0 for the game's own
     float engine_brake{};       // Nm the engine drags with at maximum revs, on top of the game's, see trans::EngineBrake
     bool pedals_known{};        // the player's own pedals follow

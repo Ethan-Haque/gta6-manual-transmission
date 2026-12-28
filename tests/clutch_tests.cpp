@@ -1,6 +1,7 @@
 #include "test.hpp"
 
 #include "trans/clutch.hpp"
+#include "trans/launch.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -311,4 +312,116 @@ TEST(held_back_never_passes_the_wheels_and_leaves_a_normal_clutch_alone) {
     CHECK_NEAR(held_back(300.0f, 299.0f, 2.5f, 268.0f, 0.15f, 0.007f), 299.0f, 1e-3f);
     CHECK_NEAR(held_back(150.0f, 200.0f, 2.5f, 268.0f, 0.15f, 0.007f), 150.0f, 1e-3f); // dragged up: not its business
     CHECK_NEAR(held_back(300.0f, 200.0f, 2.5f, 268.0f, 0.0f, 0.007f), 300.0f, 1e-3f);
+}
+
+namespace {
+// The '85 Futo in second at full gas, on tyres that slide at 150 Nm: launch and clutch take turns as in the game, which cuts the
+// throttle to match the revs whenever the clutch counts as locked but still slips.
+struct Futo {
+    static constexpr float kPeak = 362.0f, kIdle = 800.0f, kMax = 7100.0f, kRpm = 9.5493f, kRatio = 6.746f, kRadius = 0.297f;
+    float dt{1.0f / 140.0f};
+    float engine{}, wheels{}, forward{}, sideways{}, slide{};
+    LaunchEngine launch;
+    SlipClutch clutch;
+    float used{}, last{-1.0f}, cut{}, lowest{kMax}, slowest_wheels{kMax};
+    int jumps{};
+    bool stuck{};
+
+    [[nodiscard]] static float rpm_at(float speed) { return speed / kRadius * kRatio * kRpm; }
+
+    void step() {
+        const float road = rpm_at(forward);
+        const auto out = launch.update({1.0f, 1.0f, engine, wheels, kIdle, kMax, torque(), kPeak, dt, false, road, wheels},
+            {0.15f, 0.25f, true, false, 0.06f, 2.0f});
+        const bool slips = !stuck;
+        bool matching = false;
+        if (out.active) {
+            clutch.release();
+            used = out.engagement;
+        } else {
+            if (out.met) clutch.meet();
+            used = clutch.update({1.0f, engine, wheels, kMax, dt, !slips, slips, road, slide,
+                low_speed_spin(kIdle, kMax, 1.0f, engine, road), rpm_at(std::hypot(forward, sideways))}, {0.15f, 0.1f});
+            matching = clutch.locked() && slips;
+        }
+        if (last >= 0.0f && std::fabs(used - last) > 0.7f) ++jumps;
+        last = used;
+        if (matching && engine < 0.93f * kMax) cut += dt;
+
+        const float tyres = 150.0f * std::clamp((wheels - road) / 100.0f, -1.0f, 1.0f);
+        const float gap = engine - wheels;
+        float pull = std::copysign(used * kFullClutch * kPeak, gap);
+        // No more than takes both to one speed in this step, the tyres' load included. The launch sets the engine's speed itself.
+        const float own = matching ? -20.0f : torque();
+        const float together = out.active ? gap / kRpm / dt * kWheelInertia + tyres
+            : (gap / kRpm / dt + own / kInertia + tyres / kWheelInertia) / (1.0f / kInertia + 1.0f / kWheelInertia);
+        pull = gap > 0.0f ? std::clamp(together, 0.0f, pull) : std::clamp(together, pull, 0.0f);
+        // Closed with the speeds together the game's clutch sticks, and then carries whatever the engine makes (recorded: 476 Nm).
+        stuck = !out.active && used >= 1.0f && (stuck || std::fabs(gap) < 20.0f);
+        if (stuck) pull = (torque() * kWheelInertia + tyres * kInertia) / (kWheelInertia + kInertia) + std::clamp(gap, -20.0f, 20.0f);
+        if (out.active) engine = std::max(out.rpm, kIdle);
+        else engine = std::clamp(engine + (own - pull) / kInertia * kRpm * dt, kIdle, kMax);
+        wheels = std::max(0.0f, wheels + (pull - tyres) / kWheelInertia * kRpm * dt);
+        forward += tyres * kRatio / kRadius / 1300.0f * dt;
+        lowest = std::min(lowest, engine);
+        slowest_wheels = std::min(slowest_wheels, wheels);
+    }
+    // Little at idle, as recorded: 109 Nm of 362.
+    [[nodiscard]] float torque() const { return engine >= kMax ? -20.0f : kPeak * (0.3f + 0.7f * std::min(1.0f, (engine - kIdle) / 2500.0f)); }
+
+    static constexpr float kInertia = 0.25f, kWheelInertia = 0.05f;
+};
+}
+
+// Recorded: the clutch opened and closed in turns, and at full gas the revs fell from 5500 to 1300.
+TEST(full_gas_at_walking_pace_neither_chatters_nor_loses_the_revs) {
+    for (const float dt : {1.0f / 60.0f, 1.0f / 140.0f})
+        for (const float speed : {0.5f, 2.0f, 3.1f}) {
+            Futo car;
+            car.dt = dt;
+            car.engine = 5500.0f;
+            car.forward = speed;
+            car.wheels = Futo::rpm_at(speed);
+            for (float t = 0.0f; t < 1.5f; t += dt) car.step();
+            std::printf("    %.0f steps/s from %.1f m/s: %d jumps, cut %.2f s, lowest %.0f rpm\n", 1.0f / dt, speed, car.jumps, car.cut, car.lowest);
+            CHECK(car.jumps <= 3);
+            CHECK(car.cut < 0.05f);
+            CHECK(car.lowest > 2000.0f);
+        }
+}
+
+// Recorded: back on the gas at 67 degrees, wheels that turned with the engine at 4370 rpm were at 1355 rpm 0.07 s later.
+TEST(gas_deep_in_a_drift_keeps_the_wheels_spinning) {
+    for (const float dt : {1.0f / 60.0f, 1.0f / 140.0f}) {
+        Futo car;
+        car.dt = dt;
+        car.engine = 4360.0f;
+        car.wheels = 4369.0f;
+        car.forward = 3.6f;
+        car.sideways = 8.6f;
+        car.slide = 1.0f;
+        car.clutch.meet();
+        for (float t = 0.0f; t < 0.5f; t += dt) car.step();
+        std::printf("    %.0f steps/s: wheels down to %.0f rpm\n", 1.0f / dt, car.slowest_wheels);
+        CHECK(car.slowest_wheels > 3800.0f);
+        CHECK(car.engine > 4300.0f);
+    }
+}
+
+TEST(low_speed_spin_is_for_gas_and_gone_at_speed) {
+    CHECK(low_speed_spin(800.0f, 7100.0f, 1.0f, 5000.0f, 500.0f) > 6000.0f);
+    CHECK_NEAR(low_speed_spin(800.0f, 7100.0f, 0.0f, 7000.0f, 500.0f), 0.0f, 1e-6f);
+    CHECK_NEAR(low_speed_spin(800.0f, 7100.0f, 1.0f, 5000.0f, 2000.0f), 0.0f, 1e-3f); // an upshift: as before
+    CHECK_NEAR(low_speed_spin(800.0f, 7100.0f, std::numeric_limits<float>::quiet_NaN(), 5000.0f, 500.0f), 0.0f, 1e-6f);
+}
+
+// Recorded at 3 m/s in second: a clutch that counts as locked has the game cut the throttle to match the revs, at full gas.
+TEST(slow_wheels_do_not_count_as_held_while_the_engine_is_away) {
+    SlipClutch clutch;
+    clutch.meet();
+    for (int i = 0; i < 50; ++i) {
+        const float used = clutch.update({1.0f, 5000.0f, 1300.0f, 7100.0f, 0.007f, false, true, 700.0f, 0.0f, 6000.0f, 700.0f}, {});
+        CHECK(!clutch.locked());
+        CHECK(used > 1.0f);
+    }
 }

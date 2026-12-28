@@ -32,6 +32,16 @@ TEST(rumble_tells_the_bite_and_a_lugging_engine) {
     CHECK(worse.low > lug.low);
 }
 
+TEST(rumble_is_silent_while_the_car_creeps_below_idle) {
+    RumbleMixer m;
+    auto creeping = driving(1.0f, 560.0f, 560.0f);
+    CHECK(m.update(creeping, 1.0f, kDt).low > 0.0f); // at the usual idle that is a struggle
+    creeping.rest_rpm = 560.0f;
+    CHECK(silent(m.update(creeping, 1.0f, kDt)));
+    creeping.rpm = 460.0f;
+    CHECK(m.update(creeping, 1.0f, kDt).low > 0.3f);
+}
+
 TEST(rumble_only_reports_missed_downshifts) {
     RumbleMixer m;
     const auto calm = driving(1.0f, 3000.0f, 3000.0f);

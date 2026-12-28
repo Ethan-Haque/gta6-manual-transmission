@@ -1,14 +1,22 @@
 # Driving in detail
 
-How the manual gearbox behaves, and why the car does what it does. The basics and the table of buttons are in the [README](../README.md#drive), every
-setting is in [Settings](settings.md).
+How the manual gearbox behaves, and why the car does what it does. The table of buttons is in the [README](../README.md#controls), every setting
+is in [Settings](settings.md).
 
-- **First things**: [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
+- **First things**: [The basics](#the-basics) · [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
   [Pulling away and stalling](#pulling-away-and-stalling)
 - **On the move**: [Shifting](#shifting) · [Rolling, hills and drifts](#rolling-hills-and-drifts) · [Handbrake](#handbrake)
 - **The cars**: [Every car is different](#every-car-is-different) · [Vehicles that work differently](#vehicles-that-work-differently)
 - **What you see and feel**: [The gauge](#the-gauge) · [Sound, rumble and triggers](#sound-rumble-and-triggers)
 - **Buttons**: [The game's own buttons](#the-games-own-buttons) · [Keyboard and mouse](#keyboard-and-mouse)
+
+## The basics
+
+- **Pull away**: hold the clutch, shift up into 1st, give some gas, let the clutch out.
+- **Shift up**: hold the clutch, shift, let it out. The gauge turns red when it is time.
+- **Shift down**: hold the clutch, shift, tap the gas until the revs reach the ring on the gauge, let the clutch out.
+- **Stop**: hold the clutch and brake, then go to neutral.
+- **Stalled?** Hold the clutch and press the start button.
 
 ## Difficulty
 
@@ -48,7 +56,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
   or high revs still light them up, if the engine is strong enough.
 - **Braking to a stop** in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its wheels
   turning.
-- **Rolling without gas**, the car goes on at idle in any gear, and stalls only once it has almost stopped. Without Launch Assist that takes a flat
+- **Rolling without gas**, the car goes on at idle in any gear, and stalls only once it has almost stopped. In first it slows to about 6 km/h, a
+  little below idle. Without Launch Assist that takes a flat
   road or a gentle slope: up a steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch.
 - **Stalled in gear**, the car rolls out and then stays where it is, on a hill too. Press the clutch and it can roll.
 
@@ -90,7 +99,8 @@ The **P** at the bottom of the gauge is red while the handbrake is on, grey whil
 - **Tap it while you stand** (Space, A or Cross) to set or release it. It comes off by itself as you pull away: in gear, with gas, when the clutch
   bites. Drop the clutch without gas and the engine stalls against it.
 - **Hold it, or press it while driving**, for the game's own handbrake for slides. The mod makes it strong enough to lock the rear wheels in any gear.
-  Press the clutch as you pull it: an engine left in gear works against it, and can stall.
+  Press the clutch as you pull it: an engine left in gear works against it, and can stall. Let the clutch out on the gas right after it, and the
+  wheels spin at once.
 - **Getting out** of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
 - **Jump out of a moving car** and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. Its
   wheels straighten. If it has stopped by the time you drive another car, its handbrake is set.
@@ -169,10 +179,9 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
   it is louder than in the game.
 - **Rumble**: the game's own stays as it is. The mod adds a light buzz where the clutch bites and a shake when the engine struggles below idle, both
   only while the game's own rumble is still, and short hits for a stall, a missed downshift, a refused gear and a money shift. A gear that goes in is a
-  soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles, and in Darner
-  only the game's own rumble works.
-- **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips, shudders slowly when the engine is about to stall
-  and flutters faintly right at the rev limit. With **Tyre Slip Effect** above 0 it also shakes when you spin the tyres or drift on the gas. The rest of
+  soft click or thunk, and a matched downshift stays silent. On Linux the mod cannot tell when the game rumbles.
+- **DualSense triggers** (Linux only): the gas trigger (R2) trembles lightly while the clutch slips or the engine struggles below idle, and flutters
+  faintly right at the rev limit. How close a stall is, the grips tell: a stronger effect would move the trigger, and your gas with it. With **Tyre Slip Effect** above 0 it also shakes when you spin the tyres or drift on the gas. The rest of
   the time it is the game's. The brake trigger always is, and so are both on foot and with manual mode off. PengVIn has to be
   [allowed to write to the controller](pengvin.md#dualsense-triggers).
 
@@ -187,7 +196,6 @@ would shift down.
 - A tap on View still opens the map, when you let go of it. [On Linux](pengvin.md#what-differs-from-windows) a DualSense's Create changes the camera
   instead.
 - On foot and with the phone out View is only the game's.
-- In Darner, hold View or Create for a moment before you press the other button: it passes them on a little late.
 - While the engine runs, D-pad right is the game's too: a tap works the indicator.
 - While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
 

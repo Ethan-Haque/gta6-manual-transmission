@@ -17,14 +17,14 @@ constexpr float kSlideLinger = 0.4f;                   // seconds: a change of d
 // How much the car slides, 0..1.
 class SlideAmount {
 public:
-    // Speeds along the car's own axes, m/s.
-    float update(float sideways, float forward, bool forward_gear, float dt) {
+    // Speeds along the car's own axes, m/s. With the handbrake pulled the player wants a slide, before the car has come round.
+    float update(float sideways, float forward, bool forward_gear, float dt, bool handbrake = false) {
         if (!std::isfinite(sideways + forward + dt) || !forward_gear) return amount_ = 0.0f;
         float now = 0.0f;
         if (forward > 0.0f && std::hypot(sideways, forward) >= kSlideMinSpeed) {
             const float angle = std::atan2(std::fabs(sideways), forward) * 57.29578f;
             const float x = std::clamp((angle - kSlideFrom) / (kSlideFull - kSlideFrom), 0.0f, 1.0f);
-            now = x * x * (3.0f - 2.0f * x);
+            now = handbrake ? 1.0f : x * x * (3.0f - 2.0f * x);
         }
         return amount_ = std::max(now, amount_ - std::max(dt, 0.0f) / kSlideLinger);
     }

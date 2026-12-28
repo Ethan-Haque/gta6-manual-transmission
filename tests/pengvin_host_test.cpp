@@ -264,6 +264,12 @@ void draw_mesh(std::uintptr_t, std::uint32_t canvas, const pengvin_mesh_vertex_t
 
 std::uint32_t g_extras = 0, g_taken = 0; // held on the first pad besides its buttons; what the mod took of it
 std::uint32_t pad_extras(std::uintptr_t, std::uint32_t slot) { return slot == 0 ? g_extras : 0; }
+struct Shake { std::uint32_t slot, low, high, ms; };
+std::vector<Shake> g_shakes;
+bool rumble_motors(std::uintptr_t, std::uint32_t slot, std::uint16_t low, std::uint16_t high, std::uint32_t ms) {
+    g_shakes.push_back({slot, low, high, ms});
+    return true;
+}
 std::vector<std::pair<int, bool>> g_injected;
 bool inject_key(std::uintptr_t, std::uint8_t vk, bool down) { g_injected.emplace_back(vk, down); return true; }
 
@@ -330,6 +336,7 @@ void build_host() {
     g_host.input.window_focused = &focused;
     g_host.input_ext.inject_key = &inject_key;
     g_host.input_more.pad_extras = &pad_extras;
+    g_host.input_more.rumble = &rumble_motors;
     g_host.http.get = &http_get;
     g_host.programs.run = &run_program;
     g_callbacks.size = sizeof(g_callbacks);
@@ -588,6 +595,7 @@ void drive(const char* library) {
     g_in_car = true;
     frames(5);
     CHECK(wheels(-1.0f, 0.0f, 0.5f, 2) == (std::vector<double>{-1, 0, 0.5, 2})); // back in: the driver's at once
+    CHECK(g_shakes.empty()); // for all the shifting: rumble is stage 4
     g_callbacks.shutdown(0);
 }
 
@@ -864,6 +872,29 @@ void triggers(const char* library) {
     g_callbacks.shutdown(0);
 }
 
+// A gear that goes in is felt for a moment. PengVIn ends it by itself should the tick stand still.
+void rumble(const char* library) {
+    settings(4, kAutoClutch);
+    CHECK(start(library));
+    frames(60);
+    CHECK(g_shakes.empty()); // nothing to tell: the motors stay the game's
+    frames(5, pad_of(PENGVIN_PAD_B));
+    frames(120);
+    CHECK(held_gear() == 2);
+    CHECK(g_shakes.size() > 1);
+    int stops = 0;
+    for (const auto& s : g_shakes) {
+        CHECK(s.slot == 0);
+        if (s.low || s.high) CHECK(s.ms == 500);
+        else { ++stops; CHECK(s.ms == 0); }
+    }
+    CHECK(stops == 1 && !g_shakes.empty() && g_shakes.back().ms == 0);
+    g_shakes.clear();
+    frames(60);
+    CHECK(g_shakes.empty());
+    g_callbacks.shutdown(0);
+}
+
 // A PengVIn that has not put its own function there would not send anything.
 void triggers_unsent(const char* library) {
     const auto games = reinterpret_cast<std::uintptr_t>(g_image) + kGame.pad_effects_handler_rva;
@@ -999,6 +1030,7 @@ int main(int argc, char** argv) {
     else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
     else if (name == "fault") fault(argv[1]);
+    else if (name == "rumble") rumble(argv[1]);
     else if (name == "triggers") triggers(argv[1]);
     else if (name == "triggers_unsent") triggers_unsent(argv[1]);
     else if (name == "update_new") update_new(argv[1]);

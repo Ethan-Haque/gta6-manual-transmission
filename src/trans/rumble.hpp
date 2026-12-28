@@ -17,6 +17,7 @@ struct RumbleInput {
     bool in_gear{};
     bool slipping{};      // the game slips the clutch: closed, the two speeds can differ a little and nothing slips
     bool game_rumbling{}; // the game moves the motors itself
+    float rest_rpm{};     // where the engine settles, below idle while the car creeps in first; 0: at idle
 };
 
 struct Rumble {
@@ -35,9 +36,11 @@ inline float clutch_slip(const RumbleInput& in) {
     if (!in.slipping || !clutch_grips(in)) return 0.0f;
     return std::clamp((std::fabs(in.rpm - std::fabs(in.wheel_rpm)) / in.max_rpm - kFrom) / (kFull - kFrom), 0.0f, 1.0f);
 }
-// How far the engine is below idle, 0..1: 1 is close to dying.
+// How far the engine is below the revs it settles at, 0..1: 1 is close to dying.
 inline float lugging(const RumbleInput& in) {
-    return clutch_grips(in) ? std::clamp((0.97f * in.idle_rpm - in.rpm) / (0.4f * in.idle_rpm), 0.0f, 1.0f) : 0.0f;
+    if (!clutch_grips(in)) return 0.0f;
+    const float from = 0.97f * (in.rest_rpm > 0.0f ? std::min(in.rest_rpm, in.idle_rpm) : in.idle_rpm);
+    return std::clamp((from - in.rpm) / std::max(from - 0.57f * in.idle_rpm, 0.1f * in.idle_rpm), 0.0f, 1.0f);
 }
 
 class RumbleMixer {

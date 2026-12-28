@@ -1,6 +1,6 @@
 # Development
 
-Building the mod and finding your way in the source. [How it works](../README.md#how-it-works) is in the README.
+Building the mod and finding your way in the source. The [architecture](../README.md#architecture) is in the README.
 
 - [Build](#build): [Windows](#windows) · [Linux](#linux)
 - While you work: [Install your build](#install-your-build) · [Hot reload](#hot-reload) · [Developer pages](#developer-pages) ·
@@ -35,7 +35,7 @@ ctest --test-dir build
 cmake --install build --prefix dist
 ```
 
-The mod is then the folder `dist/gta6-manual-transmission`. Put it into PengVIn's mods folder [by hand](pengvin.md#by-hand). The tests load the real
+The mod is then the folder `dist/gta6-manual-transmission`. Put it into PengVIn's mods folder [by hand](../README.md#linux). The tests load the real
 library into a stand-in for PengVIn and the game (`tests/pengvin_host_test.cpp`).
 
 ## Install your build

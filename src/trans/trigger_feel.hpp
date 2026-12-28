@@ -44,9 +44,9 @@ public:
 
         float amplitude = 0.0f;
         std::uint8_t frequency = 0;
-        if (const float lug = lugging(in); lug > 0.0f) {
-            amplitude = 2.0f + 5.0f * lug;
-            frequency = 12;
+        if (lugging(in) > 0.0f) {
+            amplitude = kTremble;
+            frequency = kTrembleHz;
         } else if (running && throttle > 0.1f && in.engagement > in.bite && lost > 0.0f && share(tyres) > 0.0f) { // the gas is what makes them slide
             amplitude = 2.0f + 5.0f * std::min(lost, 1.0f);
             scale = share(tyres);
@@ -54,9 +54,9 @@ public:
         } else if (limiter_) { // a hint: more than the least there is was far too much
             amplitude = 1.0f;
             frequency = 45;
-        } else if (const float bite = clutch_slip(in); bite > 0.0f) {
-            amplitude = 1.0f + bite;
-            frequency = 30;
+        } else if (clutch_slip(in) > 0.0f) {
+            amplitude = kTremble;
+            frequency = kTrembleHz;
         }
         if (!(amplitude > 0.0f)) return {};
         return {static_cast<std::uint8_t>(std::clamp(std::lround(amplitude * scale), 1l, 8l)), frequency};
@@ -65,6 +65,10 @@ public:
     void reset() { *this = TriggerFeel{}; }
 
 private:
+    // Pulling away needs a steady gas, and a vibration moves the trigger that measures it (recorded: at amplitude 2 to 7 and 12 Hz a gas
+    // held at 0.36 read 0.13 to 0.31, and the engine died of it). At 1 it stays where the finger has it; the grips tell how close a stall is.
+    static constexpr float kTremble = 1.0f;
+    static constexpr std::uint8_t kTrembleHz = 30;
     static constexpr float kLimiterOn = 0.98f, kLimiterOff = 0.96f; // of the maximum engine speed
     bool limiter_{};
 };

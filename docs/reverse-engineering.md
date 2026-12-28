@@ -72,6 +72,13 @@ As the wheels come down to idle with the clutch closed, that clutch passes all i
 on an 18 % hill), which throws the car back above idle: it climbed on for ever. So without Launch Assist the simulated engine
 takes over at 1.05 x idle off the gas, and hands back at 1.1.
 
+In first its idle control then aims at 6 km/h instead of idle, though never below 0.7 x idle (it dies at 0.5): at idle a car with a long first gear
+rolled along at 8.5 km/h. The game's engine still turns at idle, so its clutch can push such a car but not hold it back: it slows
+down by itself, and downhill it stays faster.
+
+With gas, the driven wheels can jump past the engine in every other step, and the clutch then brakes them: +884 and -5063 Nm in turn held a car
+at 7 km/h for 2 s on half to three quarters of the gas (recorded). So with gas the launch engine opens the clutch while they are ahead.
+
 ### The game's rev matching
 
 While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step
@@ -279,7 +286,8 @@ them is known.
 
 Under VODKA the controller's motors do not answer to `XInputSetState` (no controller in any slot), only to the game's own
 GameInput: `IGameInputReading` slot 6 gives the device, whose slot 10 is `SetRumbleState`. The mod hooks that slot, as it
-hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own.
+hooks `GetGamepadState`, and passes on the stronger of the game's rumble and its own. On PengVIn it
+calls `input_more.rumble` instead, which does the same and ends by itself after the time it is given.
 
 The game passes its controller effects (trigger resistance and vibration, light bar) as a list to a function at RVA `0xC16250`, which it reaches
 through a pointer at `0x65F1CF0`. An effect is an object whose second table entry tells its kind; at +8 is the target (0 and 1 the motors, 2 and 3
@@ -288,6 +296,10 @@ the left and right trigger, 4 the light bar), at +16 the values. Kinds: 2 off, 3
 own function in the pointer and sends the triggers' effects to the controller; the mod goes in front of that one and adds its effect to the
 end of the list, where it counts. The game calls only when it has something to send, from about 50 times a second down to once, so the mod also calls PengVIn's
 function itself. PengVIn drops the trigger values of `SetRumbleState`.
+
+A vibration moves the trigger, and the controller reports that as gas. Recorded at 12 Hz: from one frame to the next the gas jumped by 0.04 to 0.05 at
+amplitude 2 and 0.15 at 6, in peaks 83 ms apart, and a gas held at 0.36 read 0.13 to 0.31. Amplitude 1 at 30 Hz (0.01 to 0.02) is no more than
+a free trigger, and the motors in the grips do not move it. So while the car pulls away the mod stays at 1.
 
 VODKA reports the keyboard as pad buttons (its `bindings.ini`), and lets go of such a button some frames after the key. In a
 car Shift and Tab become no button, E is D-pad right, Q RB, X X and R B. The game reads the pad with `GetGamepadState` only:
@@ -327,14 +339,16 @@ Read from its source (v2026.12.26.01) and driven by hand with a DualSense and th
 - It replaces the engine's functions that read pads and keyboard, and takes out the game's only call of `GetGameInput` (`+0x59258A0`, at `+0x43A0EC4`),
   so the object at `+0x9AB15E8` is never made. That function makes it when it is missing, so the mod calls it. It leads to a stand-in library of
   Darner's, and from then on the pad **and the keys** of every frame go through that one's method tables to the game: `GetGamepadState` (22),
-  `GetKeyCount` (14) and `GetKeyState` (15). Its `SetRumbleState` does nothing.
+  `GetKeyCount` (14) and `GetKeyState` (15). Its `SetRumbleState` reads as if it did nothing, but the
+  mod's rumble is felt in the game.
 - It hooks the script update (`+0x4F677A0`) first, with a near jump over the first 12 bytes. The mod's hook goes in front of it.
 - Its default controls, TrueKeys, take the keys from the engine's key table, so W and S are no triggers. `key_route.hpp` tells that by a pad that
   rests while W is held at the wheel; in LMB without its keyboard driving W is the stick, so the whole pad counts. With the controls set to
   **Darner** in F1 the keys are a pad.
 - Create is a modifier of Darner's own and not View; the touchpad's click is View. `DARNER_PS_CREATE_SELECT=1` makes Create View too. Darner reads that
   at the first press of Create, so the mod sets it when it is loaded, unless it is set already. Reloading the mod later does not help.
-- View comes up to 120 ms late (`chord_gate.rs`), and a button pressed in that time reaches the game first. View + Menu opens Darner's F1 menu and
+- View comes up to 120 ms late (`chord_gate.rs`), and by the source a button pressed in that time reaches the game first. In a
+  drive, Create and Triangle pressed together opened the menu all the same. View + Menu opens Darner's F1 menu and
   never arrives, so the developer pages need a key there.
 
 Vodka Continued 1.1.2 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook

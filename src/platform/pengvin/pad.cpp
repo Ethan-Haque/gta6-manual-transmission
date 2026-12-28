@@ -1,8 +1,6 @@
 #include "game/pad_hook.hpp"
 
-#include "core/fault_guard.hpp"
 #include "core/log.hpp"
-#include "core/memory.hpp"
 #include "core/platform.hpp"
 #include "game/game_state.hpp"
 #include "input/input.hpp"
@@ -10,8 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
-#include <thread>
+#include <cmath>
 
 // The same as src/game/pad_hook.cpp, with PengVIn's pad callback in place of a hook, and with the keyboard: PengVIn
 // hands the game its keys, so W and S never pass through a pad. They are routed here in the tick, and physics_hook
@@ -21,7 +18,6 @@ namespace {
 
 input::PadRouter g_router;
 std::atomic<bool> g_installed{}, g_keyboard{};
-std::uintptr_t g_game_input_address{}; // where the game keeps its IGameInput
 
 std::atomic<std::uint16_t> g_buttons{};
 std::atomic<float> g_left{}, g_right{};
@@ -39,73 +35,26 @@ constexpr std::uint32_t kWholePad = UINT32_MAX;
 
 float clean(float v) { return v == v ? v : 0.0f; }
 
-// --- rumble, through the GameInput device that PengVIn gives the game ---
-// It is not in the SDK. The game's own rumble uses the same call: whichever comes last counts.
-constexpr std::uint32_t kGameInputKindGamepad = 0x40000;
-constexpr std::size_t kReleaseSlot = 2, kGetCurrentReadingSlot = 4, kGetDeviceSlot = 6, kSetRumbleStateSlot = 10;
-constexpr std::uint64_t kRumbleStaleMs = 500;
-
-struct RumbleParams { float low, high, left_trigger, right_trigger; };
-using GetCurrentReadingFn = std::int32_t (MT_GAMECALL*)(void*, std::uint32_t, void*, void**);
-using ReleaseFn = std::uint32_t (MT_GAMECALL*)(void*);
-using GetDeviceFn = void (MT_GAMECALL*)(void*, void**);
-using SetRumbleStateFn = void (MT_GAMECALL*)(void*, const RumbleParams*);
-
+constexpr std::uint32_t kRumbleMs = 500; // renewed every tick; while loading the tick stands still, and the motors must not go on
 std::atomic<bool> g_rumbling{};
-std::atomic<std::uint64_t> g_rumble_at{};
 
-template<typename F>
-F method(void* object, std::size_t slot) {
-    std::uintptr_t table{};
-    F function{};
-    if (!object || !memory::read(reinterpret_cast<std::uintptr_t>(object), table) ||
-        !memory::read(table + slot * sizeof(void*), function) ||
-        !memory::executable(reinterpret_cast<std::uintptr_t>(function))) return nullptr;
-    return function;
-}
+// As PengVIn takes it. The end of a fading rumble comes out as 0.
+std::uint16_t strength(float v) noexcept { return static_cast<std::uint16_t>(std::lround(std::clamp(clean(v), 0.0f, 1.0f) * 65535.0f)); }
 
-bool send_rumble(float low, float high) noexcept {
-    std::uintptr_t address{};
-    if (!memory::read(g_game_input_address, address) || !address) return false;
-    auto* const game_input = reinterpret_cast<void*>(address);
-    const auto get_reading = method<GetCurrentReadingFn>(game_input, kGetCurrentReadingSlot);
-    if (!get_reading) return false;
-    bool sent = false;
-    const bool ran = fault_guard::guarded([&] {
-        void* reading{};
-        if (get_reading(game_input, kGameInputKindGamepad, nullptr, &reading) < 0 || !reading) return;
-        void* device{};
-        if (const auto get_device = method<GetDeviceFn>(reading, kGetDeviceSlot)) get_device(reading, &device);
-        if (const auto release = method<ReleaseFn>(reading, kReleaseSlot)) release(reading);
-        if (!device) return;
-        if (const auto set = method<SetRumbleStateFn>(device, kSetRumbleStateSlot)) {
-            const RumbleParams params{low, high, 0.0f, 0.0f};
-            set(device, &params);
-            sent = true;
-        }
-        if (const auto release = method<ReleaseFn>(device, kReleaseSlot)) release(device);
-    });
-    return ran && sent;
-}
-
-// While loading the tick stands still, and the motors must not go on. on_gamepad cannot stop them: PengVIn holds the
-// lock that the rumble call wants while it runs the callback.
-void watch_rumble() {
-    for (;;) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        if (g_rumbling.load(std::memory_order_acquire) &&
-            platform::now_ms() - g_rumble_at.load(std::memory_order_relaxed) > kRumbleStaleMs &&
-            g_rumbling.exchange(false)) send_rumble(0.0f, 0.0f);
-    }
+// PengVIn runs each motor at the most that the game or a mod asks for.
+bool send_rumble(std::uint16_t low, std::uint16_t high, std::uint32_t duration) noexcept {
+    const auto& more = pengvin::host().input_more;
+    const int slot = g_slot.load(std::memory_order_relaxed);
+    if (!more.rumble || slot < 0) return false;
+    return more.rumble(more.ctx, static_cast<std::uint32_t>(slot), low, high, duration);
 }
 
 } // namespace
 
 bool installed() noexcept { return g_installed.load(std::memory_order_acquire); }
 
-bool install(std::uintptr_t image_base, std::uint32_t, std::uint32_t global_rva) {
+bool install(std::uintptr_t, std::uint32_t, std::uint32_t) {
     if (installed()) return true;
-    g_game_input_address = image_base + global_rva;
     g_installed.store(true, std::memory_order_release);
     mtlog::write("Pads are routed through the manual gearbox.");
     return true;
@@ -135,16 +84,11 @@ RawPad latest() noexcept {
 
 bool set_rumble(float low, float high) noexcept {
     if (pengvin::stage() < pengvin::kKeyboard || !installed()) return false;
-    low = std::clamp(clean(low), 0.0f, 1.0f);
-    high = std::clamp(clean(high), 0.0f, 1.0f);
-    const bool on = low > 0.0f || high > 0.0f;
-    g_rumble_at.store(platform::now_ms(), std::memory_order_relaxed);
+    const auto deep = strength(low), sharp = strength(high);
+    const bool on = deep || sharp;
     // Silent before and still: leave the motors to the game. Otherwise once more, so that they stop.
     if (!g_rumbling.exchange(on, std::memory_order_acq_rel) && !on) return true;
-    if (on) {
-        [[maybe_unused]] static const bool watching = [] { std::thread(watch_rumble).detach(); return true; }();
-    }
-    return send_rumble(low, high);
+    return send_rumble(deep, sharp, on ? kRumbleMs : 0);
 }
 
 // The game's own calls are not seen here.

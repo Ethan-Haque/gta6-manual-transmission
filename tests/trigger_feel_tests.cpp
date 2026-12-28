@@ -25,14 +25,17 @@ TEST(trigger_is_free_while_there_is_nothing_to_tell) {
     CHECK(t.update(closed, 0.0f, 1.0f) == kFree);
 }
 
-TEST(trigger_tells_the_bite_and_shudders_harder_near_a_stall) {
+// Recorded: a stronger effect moves the trigger, and with it the gas (0.36 read 0.13 to 0.31), while the car pulls away.
+TEST(trigger_never_shakes_the_gas_while_pulling_away) {
     TriggerFeel t;
     const auto bite = t.update(car(0.4f, 2500.0f, 200.0f), 0.3f, 1.0f);
     const auto lug = t.update(car(0.6f, 700.0f, 200.0f), 0.3f, 1.0f);
     const auto worse = t.update(car(0.6f, 480.0f, 200.0f), 0.3f, 1.0f);
-    CHECK(bite.amplitude > 0 && bite.amplitude <= 2);
-    CHECK(lug.amplitude > bite.amplitude && worse.amplitude > lug.amplitude);
-    CHECK(lug.frequency < bite.frequency);
+    CHECK_EQ(bite.amplitude, 1);
+    CHECK(lug == bite && worse == bite);
+    for (float pedal = 0.2f; pedal <= 1.0f; pedal += 0.1f)
+        for (float rpm = 400.0f; rpm <= 6500.0f; rpm += 50.0f)
+            CHECK(t.update(car(pedal, rpm, 200.0f), 0.3f, 1.0f).amplitude <= 1);
 }
 
 TEST(trigger_hints_at_the_limiter_only_right_at_it) {
@@ -73,7 +76,7 @@ TEST(tyres_have_a_strength_of_their_own) {
     const auto limiter = car(1.0f, 6900.0f, 6900.0f), dying = car(0.6f, 450.0f, 200.0f);
     CHECK_EQ(t.update(kCalm, 1.0f, 1.0f, 1.0f, 0.3f).amplitude, 2); // a full drift, set low
     CHECK_EQ(t.update(kCalm, 1.0f, 0.1f, 1.0f, 0.3f).amplitude, 2); // whatever the other one is
-    CHECK_EQ(t.update(dying, 0.3f, 1.0f, 1.0f, 0.3f).amplitude, 7); // and the other way round
+    CHECK_EQ(t.update(dying, 0.3f, 1.0f, 1.0f, 1.0f).amplitude, 1); // an engine about to die comes first: no shaking then
     CHECK(t.update(kCalm, 1.0f, 1.0f, 1.0f, 0.0f) == kFree);
     CHECK_EQ(t.update(limiter, 1.0f, 1.0f, 1.0f, 0.0f).frequency, 45); // the rest is still told
     CHECK(t.update(kCalm, 1.0f, 0.0f, 1.0f, 1.0f) == kFree); // all of it is off
@@ -84,8 +87,7 @@ TEST(trigger_follows_the_setting_and_survives_bad_numbers) {
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const auto dying = car(0.6f, 450.0f, 200.0f);
     TriggerFeel t;
-    CHECK_EQ(t.update(dying, 0.3f, 1.0f).amplitude, 7);
-    CHECK_EQ(t.update(dying, 0.3f, 0.5f).amplitude, 4);
+    CHECK_EQ(t.update(dying, 0.3f, 1.0f).amplitude, 1);
     CHECK_EQ(t.update(dying, 0.3f, 0.01f).amplitude, 1); // weak, but not gone
     CHECK(t.update(dying, 0.3f, 0.0f) == kFree);
     CHECK(t.update(dying, 0.3f, nan) == kFree);

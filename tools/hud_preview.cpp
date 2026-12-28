@@ -547,12 +547,12 @@ int main(int argc, char** argv) {
     };
     ok &= render(out / "dev-main.png", 1920, 1080, 1.0f, developer(idle, {}, 0));
     ok &= render(out / "dev-automap.png", 1920, 1080, 1.0f, developer(mapping, {0}, 0));
-    ok &= render(out / "dev-fields.png", 1920, 1080, 1.0f, developer(idle, {3}, 0));
-    ok &= render(out / "dev-scanner.png", 2560, 1440, 1.0f, developer(scan, {4}, 7));
-    ok &= render(out / "dev-candidates.png", 1920, 1080, 1.0f, developer(scan, {4, 2}, 25));
-    ok &= render(out / "dev-candidate.png", 1920, 1080, 1.0f, developer(scan, {4, 2, 1}, 1));
-    ok &= render(out / "dev-frozen.png", 1920, 1080, 1.0f, developer(scan, {5}, 0));
-    ok &= render(out / "dev-diagnostics.png", 1920, 1080, 1.0f, developer(idle, {6}, 9));
+    ok &= render(out / "dev-fields.png", 1920, 1080, 1.0f, developer(idle, {4}, 0));
+    ok &= render(out / "dev-scanner.png", 2560, 1440, 1.0f, developer(scan, {5}, 7));
+    ok &= render(out / "dev-candidates.png", 1920, 1080, 1.0f, developer(scan, {5, 2}, 25));
+    ok &= render(out / "dev-candidate.png", 1920, 1080, 1.0f, developer(scan, {5, 2, 1}, 1));
+    ok &= render(out / "dev-frozen.png", 1920, 1080, 1.0f, developer(scan, {6}, 0));
+    ok &= render(out / "dev-diagnostics.png", 1920, 1080, 1.0f, developer(idle, {7}, 9));
 
     ImGui_ImplDX11_Shutdown();
     ImGui::DestroyContext();
