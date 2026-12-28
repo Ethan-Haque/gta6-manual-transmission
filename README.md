@@ -6,6 +6,10 @@
 Drive GTA 6 with a real manual gearbox: a clutch that bites, an engine that stalls, and downshifts you have to rev-match yourself.
 A mod for single player on Windows and Linux, written in C++20.
 
+
+https://github.com/user-attachments/assets/9838374f-72d3-493c-b1bb-5d10f76b6f8a
+
+
 ![The mod's gauge: its eleven looks, then the revs to match, the shift light and the colours for matched, too low and too high revs](docs/images/gauge.png)
 
 *Rendered with the mod's own drawing code and sample data, not gameplay.*
