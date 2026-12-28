@@ -6,7 +6,10 @@
 A manual transmission mod for GTA 6 single player, on Windows and Linux. It adds a clutch, manual gear selection, stalling and rev-matching by
 hooking the game's own drivetrain. Written in C++20.
 
-https://github.com/user-attachments/assets/9838374f-72d3-493c-b1bb-5d10f76b6f8a
+
+https://github.com/user-attachments/assets/7f92b950-56be-4a88-a053-9d629e4b73a8
+
+
 
 **[Install](#install)** · **[Controls](#controls)** · **[Troubleshooting](#troubleshooting)** · [Compatibility](#compatibility) ·
 [Configuration](#configuration) · [Architecture](#architecture) · [Building](#building) · [Contributing](#contributing)
