@@ -72,6 +72,13 @@ As the wheels come down to idle with the clutch closed, that clutch passes all i
 on an 18 % hill), which throws the car back above idle: it climbed on for ever. So without Launch Assist the simulated engine
 takes over at 1.05 x idle off the gas, and hands back at 1.1.
 
+In first its idle control then aims at 6 km/h instead of idle, though never below 0.7 x idle (it dies at 0.5): at idle a car with a long first gear
+rolled along at 8.5 km/h. The game's engine still turns at idle, so its clutch can push such a car but not hold it back: it slows
+down by itself, and downhill it stays faster.
+
+With gas, the driven wheels can jump past the engine in every other step, and the clutch then brakes them: +884 and -5063 Nm in turn held a car
+at 7 km/h for 2 s on half to three quarters of the gas (recorded). So with gas the launch engine opens the clutch while they are ahead.
+
 ### The game's rev matching
 
 While the clutch slips (gearbox `+0x6C`) and the wheels turn faster than idle, the drivetrain step

@@ -31,6 +31,7 @@ struct Engine {
     bool live{};           // the game stepped this car's clutch a moment ago
     float rpm{};
     float idle_rpm{};
+    float rest_rpm{};      // where the engine settles now: less than idle while the car creeps in first
     float max_rpm{};
     float wheel_rpm{};     // engine speed the road, or driven wheels that spin faster, ask for in the selected gear
     float clutch{};        // engagement the game goes on to use, after our limit

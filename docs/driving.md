@@ -56,7 +56,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
   or high revs still light them up, if the engine is strong enough.
 - **Braking to a stop** in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its wheels
   turning.
-- **Rolling without gas**, the car goes on at idle in any gear, and stalls only once it has almost stopped. Without Launch Assist that takes a flat
+- **Rolling without gas**, the car goes on at idle in any gear, and stalls only once it has almost stopped. In first it slows to about 6 km/h, a
+  little below idle. Without Launch Assist that takes a flat
   road or a gentle slope: up a steeper hill or in a high gear the revs sink, and the engine dies unless you give gas or press the clutch.
 - **Stalled in gear**, the car rolls out and then stays where it is, on a hill too. Press the clutch and it can roll.
 

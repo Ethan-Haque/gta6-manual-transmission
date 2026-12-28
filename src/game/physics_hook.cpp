@@ -192,7 +192,7 @@ std::atomic<bool> g_own_revs{}; // the player's clutch slips: no rev matching
 std::atomic<bool> g_open{};     // it is fully open: only the pedal moves the revs
 trans::LaunchEngine g_launch;   // only touched by the step of the player's own car
 std::atomic<bool> g_simulated{}, g_died{}, g_own_stall{};
-std::atomic<float> g_simulated_rpm{};
+std::atomic<float> g_simulated_rpm{}, g_rest_rpm{};
 trans::DownshiftEngine g_downshift; // only touched by the step of the player's own car
 int g_locked_gear{};                // the last one the car was driven in, see gear_taken
 std::atomic<bool> g_downshifting{};
@@ -370,6 +370,7 @@ float rolling_rpm(float speed, float ratio) {
 }
 
 // Engine speed the road asks for with this ratio, whatever the wheels do.
+constexpr float kCreepSpeed = 6.0f / 3.6f; // m/s, in first without gas: at idle many cars would do 8 to 10 km/h
 float road_rpm(float ratio) { return rolling_rpm(g_forward.load(std::memory_order_relaxed), ratio); }
 
 // Has the engine hold the driven wheels back off the gas. The drivetrain step has just given each wheel its share of the clutch's torque, times the
@@ -640,7 +641,8 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
                     field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed),
-                    road_rpm(field(gearbox, kRatio)), driven},
+                    road_rpm(field(gearbox, kRatio)), driven,
+                    gear == 1 ? trans::creep_share(rolling_rpm(kCreepSpeed, field(gearbox, kRatio)), idle_speed * kRpmPerRadian) : 1.0f},
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
                  g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
@@ -689,6 +691,7 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         g_slipping.store(slipping, std::memory_order_relaxed);
         g_downshifting.store(down.active, std::memory_order_relaxed);
         g_simulated_rpm.store(down.active ? down.rpm : slide.active ? slide.rpm : launch.rpm, std::memory_order_relaxed);
+        g_rest_rpm.store(launch.active ? launch.rest_rpm : idle_speed * kRpmPerRadian, std::memory_order_relaxed);
         g_simulated.store(simulated, std::memory_order_relaxed);
         g_died.store(launch.died || down.died, std::memory_order_relaxed);
         if (launch.active) {
@@ -981,6 +984,7 @@ Engine engine() noexcept {
     e.own_stall = g_own_stall.load(std::memory_order_relaxed);
     e.rpm = g_rpm.load(std::memory_order_relaxed);
     e.idle_rpm = g_idle.load(std::memory_order_relaxed);
+    e.rest_rpm = g_rest_rpm.load(std::memory_order_relaxed);
     e.max_rpm = g_max.load(std::memory_order_relaxed);
     e.wheel_rpm = g_wheel.load(std::memory_order_relaxed);
     e.clutch = g_clutch.load(std::memory_order_relaxed);
