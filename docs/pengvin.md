@@ -1,13 +1,21 @@
 # Linux (PengVIn)
 
-PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it. You need:
+PengVIn is a Linux program of its own and does not load Windows mods, so there is a version made for it.
 
-- PengVIn 0.3.1 or newer (mod interface 1.6)
-- glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Arch)
-- `unzip`, to install from the launcher
-
-[Install](#install) · [DualSense triggers](#dualsense-triggers) · [What differs from Windows](#what-differs-from-windows) ·
+[System requirements](#system-requirements) · [Install](#install) · [DualSense triggers](#dualsense-triggers) · [What differs from Windows](#what-differs-from-windows) ·
 [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
+
+## System requirements
+
+| | |
+|---|---|
+| Game | build Scarlett 1.0.2.1 only |
+| PengVIn | 0.3.1 or newer (mod interface 1.6), tested up to 0.3.2 |
+| System | x86-64 Linux with glibc 2.35 or newer, which `ldd --version` shows. Ubuntu has it since 22.04, Fedora since 36 |
+| `unzip` | only to install from the launcher |
+| `xdg-open` (package `xdg-utils`) | only to open web pages and the log folder from the mod's menu |
+
+This is what the mod needs. For the game itself see [PengVIn's requirements](https://git.gtahub.st/joshdude/PengVIn#requirements).
 
 ## Install
 
@@ -42,12 +50,15 @@ have both the library and the folder in the mods folder.
 
 ## DualSense triggers
 
-Trigger effects, the game's own as well as the mod's, need write access to the controller. PengVIn brings a rule for that:
+Trigger effects, the game's own as well as the mod's, need write access to the controller. If it is missing, PengVIn's
+launcher says so while the controller is connected, and shows a command that installs a rule for it. By hand that is:
 
 ```
 sudo cp ~/.local/share/PengVIn/udev/70-dualsense.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+The launcher puts the file there only when it has found a DualSense without write access, so connect the controller and open the launcher first.
 
 Then reconnect the controller. PengVIn's log says `Sony pad: output reports enabled` if it works, and `output reports unavailable` if not.
 **Adaptive triggers** and the trigger strength in PengVIn's own settings count for the mod's effects too.
@@ -55,9 +66,10 @@ Then reconnect the controller. PengVIn's log says `Sony pad: output reports enab
 ## What differs from Windows
 
 - The mouse wheel shifts. E and Q are not bound, since the game uses them itself.
-- PengVIn makes a DualSense's touchpad click View, and Create a change of the camera. In a car the mod makes Create work as on Windows:
+- If PengVIn can read a DualSense's touchpad, it makes the touchpad's click View, and Create a change of the camera. In a car the mod makes Create work as on Windows:
   hold it for the game's own buttons, with Triangle for the menu. A tap still changes the camera; for that the mod presses V, PengVIn's camera key, so it
   needs PengVIn's keyboard controls on and V not bound to something else. The touchpad click does the same, but a tap opens the map.
+  If PengVIn cannot read the touchpad, Create is View, and a tap opens the map.
 - PengVIn cuts the game and its mods off from the internet. The launcher shows that this mod asks for it (`network = true` in `mod.toml`): it is for the
   [update check](settings.md#updates-and-feedback) and for opening pages in your browser.
 - `reload` and `detach` do not exist: PengVIn keeps a mod until the game ends. A new build or `stage` needs a restart.

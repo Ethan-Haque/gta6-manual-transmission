@@ -327,14 +327,16 @@ Read from its source (v2026.12.26.01) and driven by hand with a DualSense and th
 - It replaces the engine's functions that read pads and keyboard, and takes out the game's only call of `GetGameInput` (`+0x59258A0`, at `+0x43A0EC4`),
   so the object at `+0x9AB15E8` is never made. That function makes it when it is missing, so the mod calls it. It leads to a stand-in library of
   Darner's, and from then on the pad **and the keys** of every frame go through that one's method tables to the game: `GetGamepadState` (22),
-  `GetKeyCount` (14) and `GetKeyState` (15). Its `SetRumbleState` does nothing.
+  `GetKeyCount` (14) and `GetKeyState` (15). Its `SetRumbleState` reads as if it did nothing, but the
+  mod's rumble is felt in the game.
 - It hooks the script update (`+0x4F677A0`) first, with a near jump over the first 12 bytes. The mod's hook goes in front of it.
 - Its default controls, TrueKeys, take the keys from the engine's key table, so W and S are no triggers. `key_route.hpp` tells that by a pad that
   rests while W is held at the wheel; in LMB without its keyboard driving W is the stick, so the whole pad counts. With the controls set to
   **Darner** in F1 the keys are a pad.
 - Create is a modifier of Darner's own and not View; the touchpad's click is View. `DARNER_PS_CREATE_SELECT=1` makes Create View too. Darner reads that
   at the first press of Create, so the mod sets it when it is loaded, unless it is set already. Reloading the mod later does not help.
-- View comes up to 120 ms late (`chord_gate.rs`), and a button pressed in that time reaches the game first. View + Menu opens Darner's F1 menu and
+- View comes up to 120 ms late (`chord_gate.rs`), and by the source a button pressed in that time reaches the game first. In a
+  drive, Create and Triangle pressed together opened the menu all the same. View + Menu opens Darner's F1 menu and
   never arrives, so the developer pages need a key there.
 
 Vodka Continued 1.1.2 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook
