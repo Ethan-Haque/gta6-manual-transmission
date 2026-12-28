@@ -1,14 +1,22 @@
 # Driving in detail
 
-How the manual gearbox behaves, and why the car does what it does. The basics and the table of buttons are in the [README](../README.md#drive), every
-setting is in [Settings](settings.md).
+How the manual gearbox behaves, and why the car does what it does. The table of buttons is in the [README](../README.md#controls), every setting
+is in [Settings](settings.md).
 
-- **First things**: [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
+- **First things**: [The basics](#the-basics) · [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
   [Pulling away and stalling](#pulling-away-and-stalling)
 - **On the move**: [Shifting](#shifting) · [Rolling, hills and drifts](#rolling-hills-and-drifts) · [Handbrake](#handbrake)
 - **The cars**: [Every car is different](#every-car-is-different) · [Vehicles that work differently](#vehicles-that-work-differently)
 - **What you see and feel**: [The gauge](#the-gauge) · [Sound, rumble and triggers](#sound-rumble-and-triggers)
 - **Buttons**: [The game's own buttons](#the-games-own-buttons) · [Keyboard and mouse](#keyboard-and-mouse)
+
+## The basics
+
+- **Pull away**: hold the clutch, shift up into 1st, give some gas, let the clutch out.
+- **Shift up**: hold the clutch, shift, let it out. The gauge turns red when it is time.
+- **Shift down**: hold the clutch, shift, tap the gas until the revs reach the ring on the gauge, let the clutch out.
+- **Stop**: hold the clutch and brake, then go to neutral.
+- **Stalled?** Hold the clutch and press the start button.
 
 ## Difficulty
 

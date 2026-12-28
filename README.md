@@ -3,37 +3,49 @@
 [![Build](https://github.com/Ethan-Haque/gta6-manual-transmission/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Ethan-Haque/gta6-manual-transmission/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-Drive GTA 6 with a real manual gearbox: a clutch that bites, an engine that stalls, and downshifts you have to rev-match yourself.
-A mod for single player on Windows and Linux, written in C++20.
-
+A manual transmission mod for GTA 6 single player, on Windows and Linux. It adds a clutch, manual gear selection, stalling and rev-matching by
+hooking the game's own drivetrain. Written in C++20.
 
 https://github.com/user-attachments/assets/9838374f-72d3-493c-b1bb-5d10f76b6f8a
 
+**[Install](#install)** · **[Controls](#controls)** · **[Troubleshooting](#troubleshooting)** · [Compatibility](#compatibility) ·
+[Configuration](#configuration) · [Architecture](#architecture) · [Building](#building) · [Contributing](#contributing)
+
+## Status
+
+Early development (0.1.x). Behaviour, defaults and settings can change between releases. Hooks and offsets are specific to one build of the game, so a
+game or runner update can break the mod.
+
+Developed with heavy use of AI assistance. The gearbox, engine, input and menu logic is unit tested, and GitHub Actions builds and tests both platforms
+on every push.
+
+## Features
+
+- **Transmission**: sequential shifting through reverse and neutral, or one key per gear. The clutch is manual or
+  [automatic](docs/driving.md#automatic-clutch).
+- **Engine**: clutch load, [stalling](docs/driving.md#pulling-away-and-stalling), engine braking and a starter.
+- **Shift outcomes**: matched revs engage without a jolt. A [missed rev-match](docs/driving.md#shifting) drags the car or shoves it forward. A gear far
+  too low for the speed locks the driven wheels and stalls the engine.
+- **Per-vehicle behaviour**: rev response, shift time and gear ratios depend on the [type of vehicle](docs/driving.md#every-car-is-different). About 185
+  models are catalogued; the others are classified by engine, gears and class. Tuning is ongoing.
+- **Presets**: [Easy](docs/driving.md#difficulty) (the default) assists launches and softens missed shifts, Hardcore does not. Keyboard and controller
+  each keep their own, and the settings can be changed individually.
+- **HUD**: a [gauge](docs/driving.md#the-gauge) in eleven styles with the revs to match and a shift light, an in-game menu, and a lesson on the first drive.
+- **Input**: keyboard, mouse wheel, Xbox and PlayStation controllers, all rebindable, with rumble for clutch and engine.
 
 ![The mod's gauge: its eleven looks, then the revs to match, the shift light and the colours for matched, too low and too high revs](docs/images/gauge.png)
 
 *Rendered with the mod's own drawing code and sample data, not gameplay.*
 
-**[Install](#install)** · **[How to drive](#drive)** · **[Troubleshooting](#troubleshooting)** · [Settings](docs/settings.md) ·
-[Driving in detail](docs/driving.md) · [Linux](docs/pengvin.md) · [How it works](#how-it-works) · [Build it](docs/development.md)
-
-## What it does
-
-- **Clutch and gears**: shift up and down through neutral and reverse, or use a key for each gear. Prefer only to shift? Set the clutch to automatic.
-- **An engine that behaves like one**: it bogs, lurches and stalls when you drop the clutch, and restarts with a starter.
-- **Shifts that matter**: matched revs go in without a jolt, a missed downshift drags the car, and a money shift (a gear far too low) locks the wheels.
-- **Every car is different**: a superbike revs at once, a truck takes its time, and most cars get the gears of a real manual gearbox.
-- **Two presets**: Easy smooths out what you miss, Hardcore leaves it all to you. Keyboard and controller each keep their own.
-- **All in the game**: a gauge that suits each kind of vehicle, a menu for the settings, a short lesson on the first drive, and a note when there is a new version.
-- **Keyboard, Xbox and PlayStation controllers**, with the matching button pictures and rumble for clutch and engine.
-
 | The menu | The first lesson, with a PlayStation controller |
 |---|---|
 | ![The in-game settings menu](docs/images/menu.png) | ![The driving lesson beside the gauge](docs/images/lesson.png) |
 
-## Install
+## Compatibility
 
-You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod with these:
+**Game**: build **Scarlett 1.0.2.1** only.
+
+**Runners**: one is required. Tested with:
 
 | Runner | Tested up to |
 |---|---|
@@ -45,15 +57,27 @@ You need game version **Scarlett 1.0.2.1** and a runner. We have tested the mod 
 | VIctory Bogdy | 3.1.1 |
 | PengVIn (Linux) | 0.3.2 |
 
-Newer versions and other runners may work, but are not tested.
+Newer versions and other runners may work, but are not tested. Linux also has [system requirements](docs/pengvin.md#system-requirements).
+
+**Not supported**:
+
+- Steering wheels and USB gear levers.
+- Planes, helicopters and boats. The mod leaves them to the game.
+
+**Limited**, see [Vehicles that work differently](docs/driving.md#vehicles-that-work-differently):
+
+- Electric cars keep their single gear.
+- The game does not simulate the clutch of some vehicles. They can be shifted, but do not stall.
+
+## Install
 
 ### Windows
 
-The mod is a single file:
+The mod is a single file.
 
 1. Download [**gta6_mt.dll**](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest/download/gta6_mt.dll).
-2. Close the game and put the file into your runner's `mods` folder. Make the folder if it is not there.
-3. Start the game and get in a car. A short lesson tells you what to press.
+2. Close the game and put the file into the runner's `mods` folder. Create the folder if it does not exist.
+3. Start the game and get in a car. The first-drive lesson starts.
 
 | Runner | Its `mods` folder |
 |---|---|
@@ -68,34 +92,28 @@ The mod is a single file:
 
 ### Linux
 
-**In PengVIn's launcher**, which then also offers the updates:
+**With PengVIn's launcher**, which then also offers updates:
 
-1. Open **Mods**, choose a mods folder if there is none yet, and switch to **Browse**.
+1. Open **Mods**, choose a mods folder if none is set, and switch to **Browse**.
 2. Open **Sources**, paste `https://github.com/Ethan-Haque/gta6-manual-transmission`, press **Add**, then **Done**.
-3. Pick **GTA 6 Manual Transmission** and press **Install**.
-4. Start the game and get in a car. A short lesson tells you what to press.
+3. Select **GTA 6 Manual Transmission** and press **Install**.
+4. Start the game and get in a car. The first-drive lesson starts.
 
 **By hand**, instead of the steps above:
 
 1. Download the zip ending in `pengvin-linux.zip` from the [latest release](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest).
-2. Close the game and unpack the zip into PengVIn's mods folder, the one chosen in the launcher's **Mods** tab. The folder
-   `gta6-manual-transmission` has to lie directly in there; keep its name.
-3. Switch the mod on in the **Mods** tab, since new mods are off there, and start the game.
+2. Close the game and unpack the zip into the mods folder chosen in the launcher's **Mods** tab. The folder `gta6-manual-transmission` has to lie
+   directly in there; keep its name.
+3. Enable the mod in the **Mods** tab, since new mods are off by default, and start the game.
 
 Do not use the launcher's **Add mod**: it takes only the library, without the mod's name and version.
 **Update**: replace the folder with the game closed. **Remove**: delete it.
 
-[Linux (PengVIn)](docs/pengvin.md) has what it needs, where the settings and logs are, DualSense triggers, and what differs from Windows.
+[Linux (PengVIn)](docs/pengvin.md) covers requirements, files, DualSense triggers and the differences from Windows.
 
-## Drive
+## Controls
 
-Manual mode is on from the first start. The basics:
-
-- **Pull away**: hold the clutch, shift up into 1st, give some gas, let the clutch out.
-- **Shift up**: hold the clutch, shift, let it out. The gauge turns red when it is time.
-- **Shift down**: hold the clutch, shift, tap the gas until the revs reach the ring on the gauge, let the clutch out.
-- **Stop**: hold the clutch and brake, then go to neutral.
-- **Stalled?** Hold the clutch and press the start button.
+These are the defaults. Manual mode is on from the first start.
 
 | Action | Keyboard | Xbox | PlayStation |
 |---|---|---|---|
@@ -110,46 +128,85 @@ Manual mode is on from the first start. The basics:
 
 \* On Linux only the mouse wheel shifts, since the game uses E and Q there.
 
-**Too hard, or too easy?** In the menu, **Clutch: Automatic** leaves you only the shifting, and **Difficulty** switches between Easy and Hardcore.
-**Controls** changes the keys, **How to Drive** has the lesson again, and **Manual Mode** turns it all off.
+In the menu, **Clutch** switches between manual and automatic, **Difficulty** selects the preset, **Controls** rebinds keys and buttons, **How to Drive**
+repeats the lesson, and **Manual Mode** turns the mod's gearbox off.
 
-More: [Driving in detail](docs/driving.md) and [every setting](docs/settings.md).
+For launching, shifting and stopping, see [The basics](docs/driving.md#the-basics).
+
+## Configuration
+
+Change settings in the in-game menu, or in `mt.ini` with the game closed. [Settings](docs/settings.md) lists every one with its default.
+
+| | Settings `mt.ini` and log `mt.log` |
+|---|---|
+| Windows | `%LOCALAPPDATA%\gta6-mt\` |
+| Linux | `.pengvin/data/gta6-manual-transmission/` in PengVIn's mods folder |
+
+The mod asks GitHub for the latest release once per game start. It never installs anything itself. To turn the check off, use
+**Updates and Feedback > Check Automatically** or `check_updates = false` under `[general]`.
 
 ## Troubleshooting
 
-The log tells most of it: `%LOCALAPPDATA%\gta6-mt\mt.log` on Windows, `.pengvin/data/gta6-manual-transmission/mt.log` in the mods folder on Linux.
+Check `mt.log` first; [Configuration](#configuration) has its location.
 
-- **Nothing happens in the game**: look for `mt.log`. If it is not there, the runner did not load the mod: check the folder in
-  [Install](#install), and on Linux that the mod is switched on in the **Mods** tab. If its last lines say that the mod waits for the game or did
-  not find it, you have another version of the game than the supported one.
-- **W and S do nothing in LMB**: it gives gas and brakes with the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart
-  the game.
-- **A button does two things at once**: the mod knows the runners' default keys only, see [Keyboard and mouse](docs/driving.md#keyboard-and-mouse).
-- **A vehicle has no gauge or gears**: planes, helicopters, boats and a few special vehicles, such as a crane on tracks, are left to the game, and so
-  is a car until it is [stolen](docs/driving.md#starting-the-engine).
+- **The mod does not appear in the game**
+  - No `mt.log`: the runner did not load the mod. Check the folder in [Install](#install), and on Linux that the mod is enabled in the **Mods** tab.
+  - The log ends with the mod waiting for the game or not finding it: the game is not the [supported build](#compatibility).
+- **W and S do nothing in LMB**: it binds gas and brake to the mouse buttons by default. Turn on **Keyboard driving** in its settings and restart the
+  game.
+- **One button does two things**: the mod knows only the runners' default keys. See [Keyboard and mouse](docs/driving.md#keyboard-and-mouse).
+- **A vehicle has no gauge or gears**: planes, helicopters, boats and a few special vehicles, such as a crane on tracks, are left to the game. So is a
+  car that needs keys, until it is [stolen](docs/driving.md#starting-the-engine).
 
-Still stuck? Pick **Updates and Feedback > Report a Problem** in the menu, or open an
-[issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues) here, and attach the log. It does not contain your Windows user name.
+For anything else, see [Contributing](#contributing) to report it.
 
-## How it works
+## Architecture
 
-The mod works the game's own drivetrain instead of faking the car's speed. It is a DLL, or a shared library on Linux, loaded into the game.
+The mod is a DLL on Windows and a shared library on Linux, loaded into the game's process by the runner. It controls the game's own drivetrain and does
+not set the car's speed directly.
 
-- **Finding the game's code**: native functions are found by hash and most hooks by byte pattern. The gearbox is reached through the game's
-  entity-component tables.
-- **Driving it**: hooks in the physics steps set the gear and how far the clutch is engaged. Where the game's engine model is too kind, such as
-  when pulling away, stalling and on downshifts, the mod simulates the engine itself. Neutral is a forward gear with the clutch held open.
-- **Drawing and input**: the gauge and menu are drawn into the game's frame with Dear ImGui (Direct3D 12 on Windows). The mod's buttons are taken
-  out of what the game reads from the controller.
-- **Testing**: the gearbox, engine, input and menu logic has no game or system code in it and is unit tested. On Linux the real library is also
-  loaded into a stand-in for the game. A test driver drives cars by script and measures them. GitHub Actions builds and tests both versions.
+- **Locating code and data** (`src/game/`): native functions are resolved by hash and most hooks by byte pattern. Drivetrain fields are reached through
+  the game's entity-component tables.
+- **Simulation** (`src/trans/`): hooks in the physics steps set the gear and the clutch engagement. The mod simulates the engine itself where the game's
+  model is too forgiving, such as launches, stalls and downshifts. Neutral is a forward gear with the clutch held open.
+- **Rendering and input** (`src/hud/`, `src/input/`): Dear ImGui draws the gauge and menu into the game's frame, through a Direct3D 12 Present hook on
+  Windows and PengVIn's overlay on Linux. The mod's buttons are filtered out of the game's controller reads.
+- **Testing** (`tests/`, `tools/drive/`): the gearbox, engine, input and menu logic contains no game or system code and is unit tested. On Linux the built
+  library is also loaded into a stand-in for PengVIn and the game. A scripted test driver measures cars in the game.
 
-| To read on | |
+## Building
+
+Requires CMake 3.24 or newer, and Visual Studio 2022 with the C++ desktop workload on Windows or GCC 11 or newer on Linux. CMake fetches the
+dependencies.
+
+**Windows**: the mod is `build/Release/gta6_mt.dll`.
+
+```
+cmake -S . -B build -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
+
+**Linux**: the mod is the folder `dist/gta6-manual-transmission`.
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build
+cmake --install build --prefix dist
+```
+
+| Document | Contents |
 |---|---|
-| [Development](docs/development.md) | build it, reload it while the game runs, find your way in the source |
-| [Reverse engineering](docs/reverse-engineering.md) | what is known about the game's engine, clutch, tyres and more |
-| [Mapping the game](docs/mapping.md) | find the gearbox again after an update of the game |
-| [Test driver](docs/test-driver.md) | drive by script and compare two versions of the mod |
+| [Development](docs/development.md) | installing a build, hot reload, source layout, releases |
+| [Reverse engineering](docs/reverse-engineering.md) | findings on the game's engine, clutch, tyres and more |
+| [Mapping the game](docs/mapping.md) | locating the drivetrain fields again after a game update |
+| [Test driver](docs/test-driver.md) | driving by script and comparing two versions of the mod |
+
+## Contributing
+
+- **Bugs and ideas**: open an [issue](https://github.com/Ethan-Haque/gta6-manual-transmission/issues), or use **Updates and Feedback** in the menu. Attach
+  `mt.log` to a bug report.
 
 ## Credits and license
 

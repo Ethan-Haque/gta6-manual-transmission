@@ -1,6 +1,6 @@
 # Development
 
-Building the mod and finding your way in the source. [How it works](../README.md#how-it-works) is in the README.
+Building the mod and finding your way in the source. The [architecture](../README.md#architecture) is in the README.
 
 - [Build](#build): [Windows](#windows) · [Linux](#linux)
 - While you work: [Install your build](#install-your-build) · [Hot reload](#hot-reload) · [Developer pages](#developer-pages) ·
