@@ -1,4 +1,4 @@
-// mt-inject: loads gta6_mt.dll into the runner that has the game (runners.hpp), or unloads it again.
+// mt-inject: loads GTA6-Manual-Transmission.dll into the runner that has the game (runners.hpp), or unloads it again.
 //   mt-inject                 attach to the only running runner
 //   mt-inject list            list the running ones
 //   mt-inject attach <pid>
@@ -19,7 +19,7 @@
 
 namespace {
 
-constexpr wchar_t kDllName[] = L"gta6_mt.dll";
+constexpr wchar_t kDllName[] = L"GTA6-Manual-Transmission.dll";
 
 struct GameProcess {
     DWORD pid{};
@@ -64,7 +64,7 @@ struct LoadedMod {
     std::filesystem::path path;
 };
 
-// The mod in the game, whether a runner's mods folder or mt-inject loaded it: gta6_mt.dll or gta6_mt-<number>.dll.
+// The mod in the game, whether a runner's mods folder or mt-inject loaded it: under its name or as gta6_mt-<number>.dll.
 LoadedMod loaded_mod(DWORD pid) {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snapshot == INVALID_HANDLE_VALUE) return {};

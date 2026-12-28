@@ -1,4 +1,4 @@
-# gta6_mt.dll for VODKA, Vodka Continued, Darner, LARP, LMB and VIctory Bogdy, and the tools around it.
+# GTA6-Manual-Transmission.dll for VODKA, Vodka Continued, Darner, LARP, LMB and VIctory Bogdy, and the tools around it.
 FetchContent_Declare(minhook
     GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
     GIT_TAG v1.3.4
@@ -37,6 +37,8 @@ add_library(gta6_mt SHARED
     src/platform/windows/trigger_effects.cpp
     src/platform/windows/web.cpp
     src/exports.def)
+# The runners list a mod by its file name.
+set_target_properties(gta6_mt PROPERTIES OUTPUT_NAME GTA6-Manual-Transmission)
 target_link_libraries(gta6_mt PRIVATE mt_core minhook imgui xinput winhttp shell32 ole32)
 # /EHa: C++ destructors also run when fault_guard catches a hardware fault in game code.
 target_compile_options(gta6_mt PRIVATE /EHa)

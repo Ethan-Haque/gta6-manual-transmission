@@ -80,7 +80,7 @@ Newer versions and other runners may work, but are not tested. Linux also has [s
 
 The mod is a single file.
 
-1. Download [**gta6_mt.dll**](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest/download/gta6_mt.dll).
+1. Download [**GTA6-Manual-Transmission.dll**](https://github.com/Ethan-Haque/gta6-manual-transmission/releases/latest/download/GTA6-Manual-Transmission.dll).
 2. Close the game and put the file into the runner's `mods` folder. Create the folder if it does not exist.
 3. Start the game and get in a car. The first-drive lesson starts.
 
@@ -184,7 +184,7 @@ not set the car's speed directly.
 Requires CMake 3.24 or newer, and Visual Studio 2022 with the C++ desktop workload on Windows or GCC 11 or newer on Linux. CMake fetches the
 dependencies.
 
-**Windows**: the mod is `build/Release/gta6_mt.dll`.
+**Windows**: the mod is `build/Release/GTA6-Manual-Transmission.dll`.
 
 ```
 cmake -S . -B build -A x64

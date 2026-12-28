@@ -1,6 +1,7 @@
 # Copies the mod into the mods folder of every runner that is installed.
-#   cmake -DMOD=<gta6_mt.dll> "-DRUNNERS=<folder>|<folder>" -P install_mod.cmake
+#   cmake -DMOD=<GTA6-Manual-Transmission.dll> "-DRUNNERS=<folder>|<folder>" -P install_mod.cmake
 string(REPLACE "|" ";" RUNNERS "${RUNNERS}")
+cmake_path(GET MOD FILENAME name)
 set(installed 0)
 foreach(runner IN LISTS RUNNERS)
     # The folder alone does not count: runners leave empty ones behind. Darner's program is elsewhere, but it
@@ -10,7 +11,7 @@ foreach(runner IN LISTS RUNNERS)
         continue()
     endif()
     file(MAKE_DIRECTORY "${runner}/mods")
-    file(COPY_FILE "${MOD}" "${runner}/mods/gta6_mt.dll" RESULT failed)
+    file(COPY_FILE "${MOD}" "${runner}/mods/${name}" RESULT failed)
     if(failed)
         message(FATAL_ERROR "Could not copy the mod to ${runner}/mods: ${failed}. Close the game first.")
     endif()
