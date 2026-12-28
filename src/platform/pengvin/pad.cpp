@@ -38,13 +38,15 @@ float clean(float v) { return v == v ? v : 0.0f; }
 constexpr std::uint32_t kRumbleMs = 500; // renewed every tick; while loading the tick stands still, and the motors must not go on
 std::atomic<bool> g_rumbling{};
 
+// As PengVIn takes it. The end of a fading rumble comes out as 0.
+std::uint16_t strength(float v) noexcept { return static_cast<std::uint16_t>(std::lround(std::clamp(clean(v), 0.0f, 1.0f) * 65535.0f)); }
+
 // PengVIn runs each motor at the most that the game or a mod asks for.
-bool send_rumble(float low, float high, std::uint32_t duration) noexcept {
+bool send_rumble(std::uint16_t low, std::uint16_t high, std::uint32_t duration) noexcept {
     const auto& more = pengvin::host().input_more;
     const int slot = g_slot.load(std::memory_order_relaxed);
     if (!more.rumble || slot < 0) return false;
-    const auto strength = [](float v) { return static_cast<std::uint16_t>(std::lround(v * 65535.0f)); };
-    return more.rumble(more.ctx, static_cast<std::uint32_t>(slot), strength(low), strength(high), duration);
+    return more.rumble(more.ctx, static_cast<std::uint32_t>(slot), low, high, duration);
 }
 
 } // namespace
@@ -82,12 +84,11 @@ RawPad latest() noexcept {
 
 bool set_rumble(float low, float high) noexcept {
     if (pengvin::stage() < pengvin::kKeyboard || !installed()) return false;
-    low = std::clamp(clean(low), 0.0f, 1.0f);
-    high = std::clamp(clean(high), 0.0f, 1.0f);
-    const bool on = low > 0.0f || high > 0.0f;
+    const auto deep = strength(low), sharp = strength(high);
+    const bool on = deep || sharp;
     // Silent before and still: leave the motors to the game. Otherwise once more, so that they stop.
     if (!g_rumbling.exchange(on, std::memory_order_acq_rel) && !on) return true;
-    return send_rumble(low, high, on ? kRumbleMs : 0);
+    return send_rumble(deep, sharp, on ? kRumbleMs : 0);
 }
 
 // The game's own calls are not seen here.
