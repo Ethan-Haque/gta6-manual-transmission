@@ -22,7 +22,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
 
-The output is in `build/Release/`: `gta6_mt.dll`, which is the mod, and `mt-inject.exe` for [hot reload](#hot-reload) (keep them together).
+The output is in `build/Release/`: `GTA6-Manual-Transmission.dll`, which is the mod, and `mt-inject.exe` for [hot reload](#hot-reload) (keep them together).
 
 ### Linux
 

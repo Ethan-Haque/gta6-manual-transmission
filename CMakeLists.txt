@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(gta6_manual_transmission VERSION 0.1.0 LANGUAGES C CXX) # the only place with the version; a release tag must match it
 
-# Windows: gta6_mt.dll for the Windows runners. Linux: libgta6_mt.so for PengVIn.
+# Windows: GTA6-Manual-Transmission.dll for the Windows runners. Linux: libgta6_mt.so for PengVIn.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT (MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     message(FATAL_ERROR "Build with MSVC for x64 (cmake -S . -B build -A x64), or on x86-64 Linux")
 endif()

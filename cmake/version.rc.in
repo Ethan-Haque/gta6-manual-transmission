@@ -1,4 +1,4 @@
-// Shown by Windows in the properties of gta6_mt.dll.
+// Shown by Windows in the properties of GTA6-Manual-Transmission.dll.
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
@@ -13,7 +13,7 @@ BEGIN
         BEGIN
             VALUE "FileDescription", "GTA 6 Manual Transmission"
             VALUE "FileVersion", "@PROJECT_VERSION@"
-            VALUE "OriginalFilename", "gta6_mt.dll"
+            VALUE "OriginalFilename", "GTA6-Manual-Transmission.dll"
             VALUE "ProductName", "GTA 6 Manual Transmission"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
         END
