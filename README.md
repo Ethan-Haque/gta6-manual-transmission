@@ -61,8 +61,13 @@ on every push.
 | LARP (larp-amd) | 4.6.1 |
 | LarpMoreBetter (LMB) | 0.8.1 |
 | VIctory Bogdy | 3.1.1 |
-| Tequila | 0.8.2 |
 | PengVIn (Linux) | 0.3.2 |
+
+Reported to work by users:
+
+| Runner | Version |
+|---|---|
+| Tequila | 0.8.2 |
 
 Newer versions and other runners may work, but are not tested. Linux also has [system requirements](docs/pengvin.md#system-requirements).
 
