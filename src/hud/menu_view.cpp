@@ -221,14 +221,14 @@ bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, Lesson
     }
     const glyphs::Style note{small, small, 28.0f * s, alpha * 0.8f};
     if (!a.last.note.empty()) width = std::max(width, glyphs::width(a.last.note, note));
-    // As wide as the widest of a controller's steps, and with its top where a step of four lines has it: the text
+    // As wide as the widest of a controller's steps, and with its top where a step of four lines and a note ends level with the gauge: the text
     // stays in its place from one step to the next.
-    constexpr float kUsualWidth = 484.0f, kUsualHeight = 56.0f + 4.0f * kPitch;
+    constexpr float kUsualWidth = 484.0f, kUsualHeight = 96.0f + 4.0f * kPitch;
     width = std::max(width + 44.0f * s, kUsualWidth * s);
     const float height = (56.0f + kPitch * static_cast<float>(count) + (a.last.note.empty() ? 0.0f : 40.0f)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
     float x = gauge.x - gauge.radius - gauge.left - gap - width;
     if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gauge.right + gap, screen.x - width - 8.0f * s);
-    const float y = std::clamp(gauge.y - kUsualHeight * 0.5f * s, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
+    const float y = std::clamp(gauge.y + gauge.radius - kUsualHeight * s, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
 
     auto* draw = ImGui::GetForegroundDrawList();
     const ImVec2 from{x, y}, to{x + width, y + height};

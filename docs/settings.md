@@ -81,7 +81,7 @@ The defaults here and in Driving Feel are those of Easy.
 | Show Gauge | `[hud] enabled` | on | |
 | Style | `[hud] style` | `auto` | one of the [looks](driving.md#the-gauge) for every vehicle |
 | Size | `[hud] scale` | 1 | |
-| Position | `[hud] x`, `y` | 0.86, 0.78 | shares of the window; any other place only in `mt.ini` |
+| Position | `[hud] x`, `y` | 0.86, 0.78 | shares of the window; any other place only in `mt.ini`. Bottom right (0.86, 0.78) stays above the game's texts and calls at every size |
 | Speed Unit | `[hud] mph` | km/h (`false`) | |
 | Show Inputs | `[hud] inputs` | off | your [pedals and shift buttons](driving.md#the-gauge) beside the gauge, for videos |
 | Shift Feedback | `[hud] shift_notice` | on | lights up after a shift: how well the revs matched |

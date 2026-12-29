@@ -23,8 +23,8 @@ enum class Match { None, Perfect, Good, RevsLow, RevsHigh };
 // Not known, or the game's alone: nothing to show.
 enum class HandbrakeLamp { None, Off, On };
 
-// What the game shows in the bottom right corner, while the D-pad is held or the phone is out.
-enum class CornerMenu { None, Car, People, Couple, View, Phone };
+// What the game shows in the bottom right corner, while the D-pad is held, the phone is out or a call goes on.
+enum class CornerMenu { None, Car, People, Couple, View, Phone, Call };
 
 // What the player does, not what the gearbox makes of it.
 struct Inputs {

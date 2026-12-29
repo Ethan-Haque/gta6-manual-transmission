@@ -80,7 +80,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 - **Clutchless shifts** (on in Hardcore): lift off the gas and shift. The car drops into neutral, and the gear goes in once the revs match it.
   Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you stay in neutral, and the next shift counts from
   the gear you came from.
-- With the phone out all buttons are the phone's, and the gear stays as it is.
+- With the phone in your hand all buttons are the phone's, and the gear stays as it is. During a call you drive and shift as always: to hang up,
+  [hold View](#the-games-own-buttons) and press B (Circle), or press R on the keyboard.
 
 ## Rolling, hills and drifts
 
@@ -170,7 +171,7 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
   when you press them. It also works with the gauge off. With the automatic clutch there is no clutch bar.
 - **It steps aside for the game.** In the pause menu, the map, loading screens and fades the gauge and menu disappear, and all buttons go back to
   the game. The same goes for a mod shop, a scene or the slow-motion shot of a crash. While you have the phone out, or hold the D-pad for one of the
-  game's menus in the bottom right corner, the gauge makes room.
+  game's menus in the bottom right corner, the gauge makes room. In its usual place, **Bottom right**, it sits above incoming texts and calls.
 - After a crash you drive on in the gear you were in, or in neutral if the car stands. After the other interruptions the car is in neutral.
 
 ## Sound, rumble and triggers
@@ -195,7 +196,7 @@ would shift down.
   once the other button is down.
 - A tap on View still opens the map, when you let go of it. [On Linux](pengvin.md#what-differs-from-windows) a DualSense's Create changes the camera
   instead.
-- On foot and with the phone out View is only the game's.
+- On foot and with the phone in your hand View is only the game's.
 - While the engine runs, D-pad right is the game's too: a tap works the indicator.
 - While the clutch is held, RB (the middle finger, or shooting) does not reach the game. With the clutch out it works as usual.
 
