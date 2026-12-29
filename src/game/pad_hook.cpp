@@ -171,6 +171,27 @@ std::uint32_t get_key_state_hook(void* reading, std::uint32_t room, KeyState* ou
     return count;
 }
 
+// --- Tequila's native mode (answer_through_import) ---
+// It takes our pad in the place of its own, and leaves out what its keyboard and mouse press on the pad. So it only
+// gets a reading when the mod changed something in it; without one it goes on with its own.
+constexpr long kReadingNotFound = static_cast<long>(0x838A0003);
+constexpr std::size_t kThunkCall = 0x23; // in the game's getter: call to `jmp [GameInputCreate]`
+bool g_by_import{};
+void** g_import_slot{};
+void** g_current_slot{};
+Stub* g_import_stub{};
+Stub* g_current_stub{};
+void* g_import_original{};
+std::atomic<GetCurrentReadingFn> g_current_original{};
+thread_local void* t_answered{}; // the reading that is already changed, and what it became
+thread_local GamepadState t_answer{};
+
+// For our own use: past our hook, which may hold a reading back.
+GetCurrentReadingFn current_reading() {
+    const auto original = g_current_original.load(std::memory_order_acquire);
+    return g_current_slot && original ? original : method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
+}
+
 // The motors. Written by the tick (ours) and by whichever thread of the game sets its own.
 void** g_rumble_slot{};
 Stub* g_rumble_stub{};
@@ -268,7 +289,7 @@ void hook_rumble(void* device, SetRumbleStateFn set) {
 
 // Sends what the motors should do now. Or only hooks the game's own rumble, which needs the device too.
 bool send_rumble(bool only_hook = false) noexcept {
-    const auto get_reading = method<GetCurrentReadingFn>(g_slot ? g_game_input : nullptr, kGetCurrentReadingSlot);
+    const auto get_reading = current_reading();
     if (!get_reading) return false;
     bool sent = false;
     const bool ran = fault_guard::guarded([&] {
@@ -341,7 +362,7 @@ void check_reading_table() {
     const auto now = GetTickCount64();
     if (now < next || !g_slot) return;
     next = now + 1000;
-    const auto get_reading = method<GetCurrentReadingFn>(g_game_input, kGetCurrentReadingSlot);
+    const auto get_reading = current_reading();
     if (!get_reading) return;
     fault_guard::guarded([&] {
         void* reading{};
@@ -378,6 +399,11 @@ void watch_key_route(const GamepadState& state) {
 }
 
 bool get_gamepad_state_hook(void* reading, GamepadState* state) {
+    if (state && reading && reading == t_answered) { // once a frame is enough
+        *state = t_answer;
+        t_answered = nullptr;
+        return true;
+    }
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto original = g_original.load(std::memory_order_acquire);
     const bool result = original && original(reading, state);
@@ -427,7 +453,70 @@ bool get_gamepad_state_hook(void* reading, GamepadState* state) {
     return result;
 }
 
+// Whether the game has to get `now` in the place of `raw`, the runner's.
+bool must_answer(const GamepadState& raw, const GamepadState& now) {
+    const bool rests = !raw.buttons && clean(raw.left_trigger) < 0.05f && clean(raw.right_trigger) < 0.05f;
+    if (rests && g_keyboard.load(std::memory_order_relaxed) && !g_virtual.active()) return false; // the runner's keys drive
+    return std::memcmp(&raw, &now, sizeof(raw)) != 0;
+}
+
+long get_current_reading_hook(void* input, std::uint32_t kind, void* device, void** out) {
+    g_in_flight.fetch_add(1, std::memory_order_acq_rel);
+    t_answered = nullptr;
+    const auto original = g_current_original.load(std::memory_order_acquire);
+    long result = original ? original(input, kind, device, out) : kReadingNotFound;
+    if (result >= 0 && out && *out && kind == kGameInputKindGamepad) {
+        const auto read = g_original.load(std::memory_order_acquire);
+        GamepadState raw{}, now{};
+        // Also when it is held back: the mod itself always sees the pad.
+        if (read && read(*out, &raw) && get_gamepad_state_hook(*out, &now)) {
+            if (must_answer(raw, now)) {
+                t_answered = *out;
+                t_answer = now;
+            } else {
+                if (const auto release = method<ReleaseFn>(*out, kReleaseSlot)) release(*out);
+                *out = nullptr;
+                result = kReadingNotFound;
+            }
+        }
+    }
+    g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
+    return result;
+}
+
+// Where the game keeps the address of GameInputCreate, or null. By its code, as Tequila changes the list of imports.
+void** find_import(std::uintptr_t getter) {
+    std::uint8_t call{}, jump[2]{};
+    std::int32_t distance{};
+    const auto at = getter + kThunkCall;
+    if (!memory::read(at, call) || call != 0xE8 || !memory::read(at + 1, distance)) return nullptr;
+    const auto thunk = at + 5 + static_cast<std::intptr_t>(distance);
+    if (!memory::read(thunk, jump) || jump[0] != 0xFF || jump[1] != 0x25 || !memory::read(thunk + 2, distance)) return nullptr;
+    const auto slot = thunk + 6 + static_cast<std::intptr_t>(distance);
+    std::uintptr_t create{};
+    if (slot % sizeof(void*) || !memory::read(slot, create) || !memory::executable(create)) return nullptr;
+    return reinterpret_cast<void**>(slot);
+}
+
+// Another address in the import is all Tequila looks for, so the stub leads straight on to its function.
+void hook_import(std::uintptr_t getter, std::uintptr_t input_table, GetCurrentReadingFn original) {
+    void** const import = find_import(getter);
+    if (!import) return;
+    auto** const current = reinterpret_cast<void**>(input_table + kGetCurrentReadingSlot * sizeof(void*));
+    g_current_original.store(original, std::memory_order_release);
+    if (!patch_slot(current, g_current_stub, reinterpret_cast<void*>(&get_current_reading_hook))) return;
+    g_current_slot = current;
+    g_import_original = *import;
+    if (!patch_slot(import, g_import_stub, g_import_original)) {
+        restore_slot(g_current_slot, g_current_stub, reinterpret_cast<void*>(original));
+        return;
+    }
+    g_import_slot = import;
+}
+
 } // namespace
+
+void answer_through_import() noexcept { g_by_import = true; }
 
 bool installed() noexcept { return g_slot != nullptr; }
 
@@ -503,6 +592,7 @@ bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t 
     }
     g_slot = slot;
     g_game_input = reinterpret_cast<void*>(game_input);
+    if (g_by_import) hook_import(image_base + getter_rva, input_table, get_current_reading);
     mtlog::write("Pad hook installed: pedals are routed through the manual gearbox.");
     return true;
 }
@@ -516,6 +606,8 @@ bool uninstall() {
     if (!g_slot) return true;
     stop_counting();
     set_rumble(0.0f, 0.0f);
+    restore_slot(g_import_slot, g_import_stub, g_import_original); // first: from here on Tequila reads its own pad
+    restore_slot(g_current_slot, g_current_stub, reinterpret_cast<void*>(g_current_original.load(std::memory_order_acquire)));
     restore_slot(g_rumble_slot, g_rumble_stub, reinterpret_cast<void*>(g_rumble_original.load(std::memory_order_acquire)));
     restore_slot(g_count_slot, g_count_stub, reinterpret_cast<void*>(g_count_original.load(std::memory_order_acquire)));
     restore_slot(g_state_slot, g_state_stub, reinterpret_cast<void*>(g_state_original.load(std::memory_order_acquire)));

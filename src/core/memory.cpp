@@ -1,6 +1,7 @@
 #include "core/memory.hpp"
 
 #include "core/fault_guard.hpp"
+#include "core/image_match.hpp"
 
 #include <Windows.h>
 #include <TlHelp32.h>
@@ -22,7 +23,7 @@ bool header_matches(std::uintptr_t base, std::uint32_t timestamp, std::uint32_t 
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         ok = nt->Signature == IMAGE_NT_SIGNATURE &&
             nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
-            nt->FileHeader.TimeDateStamp == timestamp && nt->OptionalHeader.SizeOfImage == size;
+            is_game_image(nt->FileHeader.TimeDateStamp, nt->OptionalHeader.SizeOfImage, timestamp, size);
     });
     return ok;
 }

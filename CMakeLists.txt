@@ -111,6 +111,7 @@ add_executable(mt_tests
     tests/test_main.cpp
     tests/gearbox_tests.cpp
     tests/parsing_tests.cpp
+    tests/image_match_tests.cpp
     tests/scanner_tests.cpp
     tests/automap_tests.cpp
     tests/pedals_tests.cpp
