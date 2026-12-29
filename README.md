@@ -3,10 +3,10 @@
 [![Build](https://github.com/Ethan-Haque/gta6-manual-transmission/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Ethan-Haque/gta6-manual-transmission/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-A manual transmission mod for GTA 6 single player, on Windows and Linux. It adds a clutch, manual gear selection, stalling and rev-matching by
-hooking the game's own drivetrain. Written in C++20.
+This mod lets you drive stick in GTA 6 single player on a controller or keyboard. You work the clutch, pick your own gears and rev match your
+downshifts, and if you mess up a launch, you stall.
 
-**Single player only.** Do not use it online.
+It's for the PC recomp, on Windows and Linux: see the [tested runners](#compatibility). Written in C++20, hooking the game's own drivetrain.
 
 
 https://github.com/user-attachments/assets/7f92b950-56be-4a88-a053-9d629e4b73a8
@@ -26,6 +26,8 @@ on every push.
 
 ## Features
 
+- **Controller and keyboard**: Xbox and PlayStation controllers, keyboard and mouse wheel, all rebindable. The clutch is one button to hold, and
+  controllers rumble for clutch and engine.
 - **Transmission**: sequential shifting through reverse and neutral, or one key per gear. The clutch is manual or
   [automatic](docs/driving.md#automatic-clutch).
 - **Engine**: clutch load, [stalling](docs/driving.md#pulling-away-and-stalling), engine braking and a starter.
@@ -33,10 +35,9 @@ on every push.
   too low for the speed locks the driven wheels and stalls the engine.
 - **Per-vehicle behaviour**: rev response, shift time and gear ratios depend on the [type of vehicle](docs/driving.md#every-car-is-different). About 185
   models are catalogued; the others are classified by engine, gears and class. Tuning is ongoing.
-- **Presets**: [Easy](docs/driving.md#difficulty) (the default) assists launches and softens missed shifts, Hardcore does not. Keyboard and controller
-  each keep their own, and the settings can be changed individually.
+- **Presets**, from casual to demanding: [Easy](docs/driving.md#difficulty) (the default) assists launches and softens missed shifts, Hardcore does not.
+  Keyboard and controller each keep their own, and the settings can be changed individually.
 - **HUD**: a [gauge](docs/driving.md#the-gauge) in eleven styles with the revs to match and a shift light, an in-game menu, and a lesson on the first drive.
-- **Input**: keyboard, mouse wheel, Xbox and PlayStation controllers, all rebindable, with rumble for clutch and engine.
 
 ![The mod's gauge: its eleven looks, then the revs to match, the shift light and the colours for matched, too low and too high revs](docs/images/gauge.png)
 

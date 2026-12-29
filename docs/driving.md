@@ -1,7 +1,7 @@
 # Driving in detail
 
-How the manual gearbox behaves, and why the car does what it does. The table of buttons is in the [README](../README.md#controls), every setting
-is in [Settings](settings.md).
+How the manual gearbox behaves, and why the car does what it does. It is made for controller and keyboard. The table of
+buttons is in the [README](../README.md#controls), every setting is in [Settings](settings.md).
 
 - **First things**: [The basics](#the-basics) · [Difficulty](#difficulty) · [Automatic clutch](#automatic-clutch) · [Starting the engine](#starting-the-engine) ·
   [Pulling away and stalling](#pulling-away-and-stalling)
