@@ -23,9 +23,10 @@ ControlGate driving() {
 TEST(a_mod_shop_is_the_games_until_the_car_is_let_go) {
     auto gate = driving();
     auto shop = at_scale(1.0f);
-    shop.interior = shop.car_held = true;
-    CHECK(run(gate, shop, 0.1f));
-    shop.handbrake = true; // pressed in its menu
+    shop.interior = true;
+    shop.gameplay_cam = false; // driving in
+    CHECK(run(gate, shop, 1.0f));
+    shop.gameplay_cam = shop.car_held = true; // its menu
     CHECK(run(gate, shop, 5.0f));
     CHECK(run(gate, at_scale(1.0f), 0.1f));
     CHECK(gate.update(shop, kFrame)); // the wait starts over
@@ -34,12 +35,12 @@ TEST(a_mod_shop_is_the_games_until_the_car_is_let_go) {
     CHECK(gate.after_scene());
 }
 
-TEST(a_car_held_on_a_slope_or_by_the_player_is_the_players) {
+TEST(a_car_held_on_a_slope_or_in_a_garage_is_the_players) {
     auto gate = driving();
     auto slope = at_scale(1.0f);
     slope.car_held = true;
     CHECK(!run(gate, slope, 5.0f));
-    slope.interior = slope.handbrake = true;
+    slope.interior = true; // getting in or out
     CHECK(!run(gate, slope, 5.0f));
 }
 
@@ -47,14 +48,22 @@ TEST(a_pay_n_spray_is_the_games_from_rolling_in) {
     auto gate = driving();
     auto shop = at_scale(1.0f);
     shop.interior = shop.game_brakes = true; // recorded: no throttle whatever is pressed, brake 0.0045, then 1
-    CHECK(!run(gate, shop, 0.03f));
-    CHECK(!run(gate, at_scale(1.0f), 0.05f)); // a moment of it is nothing
-    CHECK(run(gate, shop, 0.1f));
-    shop.braking = shop.handbrake = true; // pressed in the shop
+    CHECK(run(gate, shop, 0.7f));
+    shop.braking = true; // pressed in the shop
     CHECK(run(gate, shop, 5.0f));
     CHECK(run(gate, at_scale(1.0f), 0.1f));
     CHECK(!run(gate, at_scale(1.0f), 0.1f));
     CHECK(gate.after_scene());
+}
+
+TEST(the_brake_at_a_garage_door_is_nothing) {
+    auto gate = driving();
+    auto door = at_scale(1.0f);
+    door.interior = door.game_brakes = true; // recorded: 0.33 s
+    for (int i = 0; i < 4; ++i) {
+        CHECK(!run(gate, door, 0.4f));
+        CHECK(!run(gate, at_scale(1.0f), 0.05f));
+    }
 }
 
 TEST(braking_outside_or_with_the_players_own_pedal_is_the_players) {

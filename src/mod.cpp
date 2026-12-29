@@ -1479,7 +1479,7 @@ void update_activity(Guid ped) {
 }
 
 // Reads who has the controls, and steps back when it is the game. True while it is.
-bool watch_control(float dt, bool handbrake) {
+bool watch_control(float dt) {
     const auto& n = g_config.natives;
     const Guid ped = invoke<Guid>(n.player_ped, std::int32_t{0});
     if (!ped.valid() || !invoke<bool>(n.entity_exists, ped)) return g_gate.taken(); // the player is not in the world yet
@@ -1488,7 +1488,6 @@ bool watch_control(float dt, bool handbrake) {
     // With manual mode off the hook that sees these is not in, and the last ones may be old.
     const auto inputs = physics_hook::game_inputs();
     now.car_held = g_manual_enabled && g_vehicle_object && inputs.throttle == 0.0f && inputs.brake == 0.0f && inputs.handbrake > kGameHolds;
-    now.handbrake = handbrake;
     now.game_brakes = g_manual_enabled && g_vehicle_object && inputs.throttle == 0.0f && inputs.brake > 0.0f;
     if (now.game_brakes) {
         // The game makes the gas a brake, too, while the car rolls against its gear.
@@ -1558,7 +1557,7 @@ void tick() {
     const bool in_world = !paused && !invoke<bool>(g_config.natives.screen_faded_out) &&
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     // The world goes on, but the car, the buttons and the screen are the game's.
-    const bool taken = !paused && watch_control(dt, frame.handbrake);
+    const bool taken = !paused && watch_control(dt);
     const bool in_play = in_world && !taken;
     const bool rebinding = g_menu.listening();
     update_layer(frame.menu, in_play);

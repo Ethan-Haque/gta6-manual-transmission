@@ -10,7 +10,6 @@ namespace game_state {
 struct Signals {
     bool interior{};          // the player is inside a building
     bool car_held{};          // the game gives the car no pedals and pulls its handbrake
-    bool handbrake{};         // so does the player
     bool game_brakes{};       // the game gives the car no throttle and brakes
     bool braking{};           // the player's own pedal does that
     bool gameplay_cam{true};  // the ordinary camera
@@ -23,7 +22,7 @@ public:
     static constexpr float kSlow = 0.8f, kNormal = 0.9f; // slow below the first, until above the second
     static constexpr float kReturn = 0.15f;              // seconds the player must have the controls again
     static constexpr float kSmooth = 0.1f;               // seconds
-    static constexpr float kHeld = 0.05f;                // seconds a car is held before it counts
+    static constexpr float kHeld = 0.6f;                 // seconds the game brakes a car before it counts: at a garage door it does for 0.33
     static constexpr float kHitch = 0.1f;                // the game cuts such a frame short, which is not slow motion
     static constexpr float kSlowest = 0.05f;
 
@@ -32,9 +31,10 @@ public:
         measure(s.frame_time, dt);
         // A native that has never seen the ordinary camera is not understood: the mod must not stay off because of it.
         cam_seen_ = cam_seen_ || s.gameplay_cam;
-        // A mod shop. On a slope outside the game holds a standing car in the same way. In a Pay 'n' Spray it brakes the car
-        // instead, from the moment it rolls in. Once either counts, the player's own handbrake and brake do not end it.
-        const bool shop = (s.car_held && (scene_ || !s.handbrake)) || (s.game_brakes && (scene_ || !s.braking));
+        // The menu of a mod shop, which a scripted camera always leads to. By itself a held car is nothing: the game holds one in the
+        // same way on a slope, and in a garage while the player gets in or out. In a Pay 'n' Spray it brakes the car instead, for
+        // seconds from the moment it rolls in; once that counts, the player's own brake does not end it.
+        const bool shop = (s.car_held && scene_) || (s.game_brakes && (scene_ || !s.braking));
         held_ = s.interior && shop ? held_ + dt : 0.0f;
         const bool scripted = cam_seen_ && !s.gameplay_cam && !s.cinematic_cam;
         const bool scene = scripted || held_ >= kHeld || (scene_ && held_ > 0.0f);
