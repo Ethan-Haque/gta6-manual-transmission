@@ -4,7 +4,7 @@
     {
       "id": "gta6-manual-transmission",
       "name": "GTA 6 Manual Transmission",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "author": "Ethan Haque",
       "category": "Gameplay",
       "summary": "Manual gearbox for controller and keyboard, with clutch, stalling and a gauge.",
@@ -13,10 +13,10 @@
       "upstream": "https://github.com/Ethan-Haque/gta6-manual-transmission",
       "prebuilt": {
         "repo": "Ethan-Haque/gta6-manual-transmission",
-        "tag": "v0.1.2",
-        "asset": "gta6-manual-transmission-v0.1.2-pengvin-linux.zip",
-        "sha256": "cb4064b0a0ca838cc7cc4cd1b5dca37f0508f962fccf3d2454ac3b43d043c15c",
-        "size": 1936839
+        "tag": "v0.1.3",
+        "asset": "gta6-manual-transmission-v0.1.3-pengvin-linux.zip",
+        "sha256": "92cb7b2e2062e51a78f518545ad63595ff8f140ac1563c769ff75d2c8750cd73",
+        "size": 1937664
       }
     }
   ]
