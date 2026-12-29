@@ -15,7 +15,7 @@ an update, see [Mapping the game](mapping.md).
 - **Kinds of vehicles**: [Trucks](#trucks) · [Bikes](#bikes) · [Vehicles without a clutch step](#vehicles-without-a-clutch-step)
 - **Dials, sound and lights**: [The dials in the cabin](#the-dials-in-the-cabin) · [Engine sound](#engine-sound) · [Indicators](#indicators)
 - **Input**: [Controller](#controller) · [Other runners](#other-runners)
-- **State of the game**: [Who is at the wheel](#who-is-at-the-wheel) · [Cars that have to be stolen](#cars-that-have-to-be-stolen) · [Menus](#menus) · [Natives and the loading screen](#natives-and-the-loading-screen) · [Moving a car far away](#moving-a-car-far-away)
+- **State of the game**: [Who is at the wheel](#who-is-at-the-wheel) · [Cars that have to be stolen](#cars-that-have-to-be-stolen) · [Menus](#menus) · [Texts and calls](#texts-and-calls) · [Natives and the loading screen](#natives-and-the-loading-screen) · [Moving a car far away](#moving-a-car-far-away)
 
 ## Drivetrain
 
@@ -390,6 +390,20 @@ Of no use for this: `0xBF3072E0CFFAE89E`, called `IS_PLAYER_CONTROL_ON` in VISE'
 too. `_IS_ENTITY_FROZEN`, `_GET_IS_VEHICLE_SCRIPT_CONTROLLED` and `_IS_IN_SCRIPTED_ACTION` stay false in the shop.
 
 Beside a parked electric car with nothing else near, nothing is simulated, which looks like a pause (`src/game/pause_gate.hpp`).
+
+### Texts and calls
+
+An incoming text or call covers 473 x 109 in the bottom right corner, for a screen 1080 high, with the button beside it. Nothing found so far tells when
+a text is there. In one recorded session these did not:
+
+- The HUD's message manager (`+0x9E249B0`, a pointer) has 14 channels, each with the last message shown (`+0x288`) and the last one over (`+0x250`), and
+  the length of its queue (`+0x1458`). `_GET_MESSAGE_REQUEST_STATUS` and `_IS_UI_MESSAGE_QUEUE_EMPTY` in VISE's list read them. Only channel 4 was
+  used, once after loading. No text or call came through it.
+- The message history (`+0x9E24DC8`, a pointer; its length at `+0x718`) got an entry about a second after a text was seen, of the same kind as during calls.
+- The number `_GET_TEXT_MESSAGE_DATA_VERSION` returns never changed.
+
+The phone's state (`_GET_MOBILE_PHONE_STATE_FOR_PED`) is 0 while it dials and 4 while they talk, 9 and 5 with its screen in the hand
+(`src/input/phone_use.hpp`). B ends a call: with LB + B held to shift, it was over 14 ms after the game got the press. Whether anything tells that it rings was not seen.
 
 ### Natives and the loading screen
 

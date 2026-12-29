@@ -417,7 +417,8 @@ int main(int argc, char** argv) {
             const ImVec2 screen = ImGui::GetIO().DisplaySize;
             const float u = screen.y / 1080.0f;
             const ImVec2 box = menu == mod::CornerMenu::Car ? ImVec2{463, 390} : menu == mod::CornerMenu::People ? ImVec2{168, 175}
-                : menu == mod::CornerMenu::Couple ? ImVec2{212, 225} : menu == mod::CornerMenu::View ? ImVec2{230, 165} : ImVec2{190, 165};
+                : menu == mod::CornerMenu::Couple ? ImVec2{260, 225} : menu == mod::CornerMenu::View ? ImVec2{230, 165}
+                : menu == mod::CornerMenu::Call ? ImVec2{473, 109} : ImVec2{190, 165};
             if (menu != mod::CornerMenu::None)
                 ImGui::GetBackgroundDrawList()->AddRectFilled({screen.x - box.x * u, screen.y - box.y * u}, screen, IM_COL32(200, 60, 60, 255));
             Config c = default_config();
@@ -433,10 +434,27 @@ int main(int argc, char** argv) {
         };
     };
     ok &= render(out / "corner-none.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::None, 1.0f));
+    // A text or a call with the button beside it, measured the same way: the gauge has to be clear of it without moving.
+    const auto message = [&](float scale) {
+        return [&, scale] {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const float u = screen.y / 1080.0f;
+            ImGui::GetBackgroundDrawList()->AddRectFilled({screen.x - 473.0f * u, screen.y - 109.0f * u}, {screen.x - 38.0f * u, screen.y - 29.0f * u}, IM_COL32(200, 60, 60, 255));
+            Config c = default_config();
+            c.hud.scale = scale;
+            gauge::paint(c, settled(hud(1, 0.17f, 0.0f), c));
+            const auto where = gauge::place(c);
+            if (where.y + where.radius > screen.y - 109.0f * u) std::fprintf(stderr, "The gauge covers the messages at size %.1f.\n", scale), ok = false;
+        };
+    };
+    ok &= render(out / "corner-message.png", 1920, 1080, 1.0f, message(1.0f));
+    ok &= render(out / "corner-message-large.png", 1920, 1080, 1.6f, message(1.6f));
+    ok &= render(out / "corner-message-wide.png", 3840, 1600, 1.0f, message(1.0f));
     ok &= render(out / "corner-people.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::People, 1.0f));
     ok &= render(out / "corner-couple.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Couple, 1.0f));
     ok &= render(out / "corner-view.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::View, 1.0f));
     ok &= render(out / "corner-phone.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Phone, 1.0f));
+    ok &= render(out / "corner-call.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Call, 1.0f));
     ok &= render(out / "corner-phone-wide.png", 3840, 1600, 1.0f, corner(mod::CornerMenu::Phone, 1.0f));
     ok &= render(out / "corner-car.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::Car, 1.0f));
     ok &= render(out / "corner-car-large.png", 1920, 1080, 1.6f, corner(mod::CornerMenu::Car, 1.6f));

@@ -26,14 +26,17 @@ constexpr float kUnknown = 1.0f;     // seconds to wait for a new vehicle's engi
 // The game's D-pad menus and the phone's buttons, measured from the bottom right corner, for a screen 1080 high.
 struct Corner { float width, height; };
 constexpr float kCornerGap = 14.0f; // between the menu and the dial
+// Texts and calls come up there as well, and only a call that was taken or made is known. So the usual place is above them.
+constexpr float kMessageWidth = 473.0f, kMessageHeight = 109.0f;
 
 Corner corner_of(mod::CornerMenu menu) {
     switch (menu) {
     case mod::CornerMenu::Car: return {463.0f, 390.0f};
     case mod::CornerMenu::People: return {168.0f, 175.0f};
-    case mod::CornerMenu::Couple: return {212.0f, 225.0f};
+    case mod::CornerMenu::Couple: return {260.0f, 225.0f}; // with "Remove Destination"
     case mod::CornerMenu::View: return {230.0f, 165.0f};
     case mod::CornerMenu::Phone: return {190.0f, 165.0f};
+    case mod::CornerMenu::Call: return {kMessageWidth, kMessageHeight};
     case mod::CornerMenu::None: break;
     }
     return {};
@@ -54,6 +57,12 @@ void draw_notice(ImDrawList* draw, const mod::HudState& hud, ImVec2 c, float s, 
     draw->AddRectFilled({x - half.x, y - half.y}, {x + half.x, y + half.y}, fade(IM_COL32(12, 13, 15, 215), alpha), half.y);
     draw->AddText(font, font->FontSize, {std::round(x - text.x * 0.5f), std::round(y - text.y * 0.5f)},
         fade(theme::kWhite, alpha), hud.message.c_str());
+}
+
+// The menu's "Bottom right". Any other place is the player's own choice and stays as it is.
+bool usual_place(const HudConfig& hud) {
+    const HudConfig usual;
+    return std::fabs(hud.x - usual.x) < 0.005f && std::fabs(hud.y - usual.y) < 0.005f;
 }
 
 // How far the gauge has to move left for the menu, 0 if it is not in its way.
@@ -117,8 +126,9 @@ Place place(const Config& config, float aside) {
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const float radius = kRadius * theme::hud_scale(screen.y, config.hud.scale), size = radius * 2.0f;
     const float x = std::min(screen.x * config.hud.x, screen.x - size) - aside * screen.y / 1080.0f;
+    const float below = usual_place(config.hud) ? (kMessageHeight + kCornerGap) * screen.y / 1080.0f : 0.0f;
     return {std::max(0.0f, x) + radius,
-        std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - size)) + radius, radius};
+        std::max(0.0f, std::min(screen.y * config.hud.y, screen.y - below - size)) + radius, radius};
 }
 
 void update(const mod::HudState& current, const Config& config, Animation& a, float dt) {

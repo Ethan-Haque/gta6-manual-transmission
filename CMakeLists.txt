@@ -150,6 +150,7 @@ add_executable(mt_tests
     tests/key_route_tests.cpp
     tests/view_layer_tests.cpp
     tests/dpad_hold_tests.cpp
+    tests/phone_use_tests.cpp
     tests/wheel_tests.cpp
     tests/device_tests.cpp
     tests/hdr_tests.cpp

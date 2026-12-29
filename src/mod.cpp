@@ -38,6 +38,7 @@
 #include "trans/slide.hpp"
 #include "input/dpad_hold.hpp"
 #include "input/input.hpp"
+#include "input/phone_use.hpp"
 #include "input/runner_keys.hpp"
 #include "input/wheel.hpp"
 #include "menu/lesson.hpp"
@@ -91,7 +92,8 @@ re::Snapshot g_last_snapshot;
 std::vector<FreezeView> g_freezes;
 bool g_manual_enabled{};
 hooks::Switch g_driving_hooks, g_wheel_hook;
-bool g_phone{};             // the phone is out: the buttons are its own
+bool g_phone{};             // the phone is in the hand: the buttons are its own
+bool g_call{};              // it is at the ear: they are for driving, and View gives the game its own
 game_state::ControlGate g_gate; // whether the game has the controls: a mod shop, a scene, the shot of a crash
 bool g_resume{};            // the player has just got them back
 bool g_stopping{};          // the car was handed back for unloading: do nothing more
@@ -1230,7 +1232,7 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
         g_lesson_tip = {};
     }
     g_lesson_on = g_config.lesson;
-    if (!g_config.lesson || !out || g_menu.is_open() || g_phone || g_without_menu) return {};
+    if (!g_config.lesson || !out || g_menu.is_open() || g_phone || g_call || g_without_menu) return {};
     if (g_engine_watch.stopped()) return g_lesson_tip; // in a moment it is known whether the game starts it
     menu::Lesson::Car car{out->gear, out->engagement, speed, out->engine_on, throttle, g_starter.cranking()};
     const auto engine = physics_hook::engine();
@@ -1258,7 +1260,7 @@ CornerMenu corner_menu() {
     if (g_phone) return CornerMenu::Phone;
     const auto open = g_dpad.open();
     return open & Dpad::kUp ? CornerMenu::People : open & Dpad::kDown ? CornerMenu::Couple : open & Dpad::kRight ? CornerMenu::View
-        : open & Dpad::kLeft ? CornerMenu::Car : CornerMenu::None;
+        : open & Dpad::kLeft ? CornerMenu::Car : g_call ? CornerMenu::Call : CornerMenu::None;
 }
 
 // Asked of the game, as it may also switch them off by itself.
@@ -1285,7 +1287,7 @@ void run_driver(float dt, float speed, bool in_world, bool paused = false) {
     scene.in_world = in_world;
     scene.paused = paused;
     scene.menu_open = g_menu.is_open();
-    scene.phone = g_phone;
+    scene.phone = g_phone || g_call;
     scene.engine_runs = !g_gearbox.stalled() && engine.live && engine.rpm > 0.55f * engine.idle_rpm; // it creeps at 0.7
     if (g_vehicle_object) scene.forward = invoke<natives::Vec3>(g_config.natives.forward_vector, g_vehicle);
     auto& car = scene.car;
@@ -1452,7 +1454,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, const
     g_debug = std::move(debug);
 }
 
-// Reads the natives that tell whether the phone is out, and logs their changes. The names are VISE's.
+// Reads the natives that tell what the phone is used for, and logs their changes. The names are VISE's.
 // Do not ask for the cutscene here: that native crashes before the first script runs, and the game
 // then never finishes loading (see natives::call_guarded).
 void update_activity(Guid ped) {
@@ -1467,13 +1469,10 @@ void update_activity(Guid ped) {
     now.active = invoke<bool>(n.phone_active, ped);
     now.task = invoke<bool>(n.phone_task, ped, std::int32_t{0});
     now.phone = invoke<std::int32_t>(n.phone_state, ped);
-    // The state is -1 as soon as the phone is dismissed; the task lasts 2 s longer, while it is put away.
-    // The short wait is for the button that dismissed it.
-    static std::uint64_t last_out = 0;
-    const std::uint64_t time = platform::now_ms();
-    const bool out = now.task && now.phone >= 0;
-    if (out) last_out = time;
-    g_phone = out || (last_out != 0 && time - last_out < 300);
+    static input::PhoneWatch watch;
+    const auto use = watch.update(now.task, now.phone, platform::now_ms());
+    g_phone = use == input::PhoneUse::Screen;
+    g_call = use == input::PhoneUse::Call;
     if (last && *last == now) return;
     last = now;
     mtlog::writef("Activity: phone active %d, task %d, state %d.", now.active, now.task, now.phone);
