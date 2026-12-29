@@ -158,6 +158,7 @@ add_executable(mt_tests
     tests/hook_switch_tests.cpp
     tests/control_gate_tests.cpp
     tests/stretch_tests.cpp
+    tests/corner_tests.cpp
     tests/update_tests.cpp)
 target_link_libraries(mt_tests PRIVATE mt_core)
 target_compile_definitions(mt_tests PRIVATE MT_DRIVE_SCRIPTS="${CMAKE_SOURCE_DIR}/tools/drive/scripts")

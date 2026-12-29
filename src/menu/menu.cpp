@@ -261,6 +261,15 @@ Page hud_page() {
         c.hud.y = d.hud.y;
     };
     page.items.push_back(std::move(position));
+    Item menus{"Game Menus", "Where the game shows the phone and D-pad menus on an ultrawide screen. The gauge makes room for them."};
+    menus.value = [](const Config& c) {
+        return std::string(c.hud.game_menus == GameMenus::Edge ? "Screen edge" : c.hud.game_menus == GameMenus::Centred ? "Centred 16:9" : "Auto");
+    };
+    menus.change = [](Config& c, int direction) {
+        c.hud.game_menus = static_cast<GameMenus>((static_cast<int>(c.hud.game_menus) + (direction < 0 ? 2 : 1)) % 3);
+    };
+    menus.reset = [](Config& c) { c.hud.game_menus = default_config().hud.game_menus; };
+    page.items.push_back(std::move(menus));
     page.items.push_back(toggle("Speed Unit", "Unit for the speed on the gauge.",
         [](Config& c) -> bool& { return c.hud.mph; }, "mph", "km/h"));
     const std::size_t inputs = page.items.size();

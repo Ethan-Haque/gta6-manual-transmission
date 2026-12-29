@@ -1,6 +1,7 @@
 // Renders the real HUD and menu code offscreen with sample data and saves PNG files, so the
 // look can be checked without the game. Usage: hud_preview [output directory] [folder with the Linux fonts]
 #include "core/platform.hpp"
+#include "hud/corner.hpp"
 #include "hud/free_fonts.hpp"
 #include "hud/gauge.hpp"
 #include "hud/glyphs.hpp"
@@ -433,6 +434,46 @@ int main(int argc, char** argv) {
             menu_view::draw_lesson(l.update(0.1f, {1, 0.0f}, c), gauge::place(c, animation.aside), a);
         };
     };
+    // The same with the menus in the middle 16:9 of a wider screen, as LMB has them. Nothing may cover the box.
+    enum class Beside { Nothing, Inputs, Lesson };
+    const auto centred = [&](mod::CornerMenu menu, ImVec2 box, float scale, Beside beside) {
+        return [&ok, menu, box, scale, beside, taken = 0.0f]() mutable {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const float u = screen.y / 1080.0f, side = corner::side(screen.x, screen.y, 1.0f), edge = screen.x - side;
+            ImGui::GetBackgroundDrawList()->AddRectFilled({edge - box.x * u, screen.y - box.y * u}, {edge, screen.y}, IM_COL32(200, 60, 60, 255));
+            Config c = default_config();
+            c.hud.scale = scale;
+            auto state = hud(1, 0.17f, 0.0f);
+            state.corner = menu;
+            gauge::Animation animation;
+            animation.side = side;
+            animation.beside = taken; // of the last frame
+            for (int i = 0; i < 100; ++i) gauge::update(state, c, animation, 0.02f);
+            gauge::paint(c, animation);
+            auto place = gauge::place(c, animation.aside);
+            inputs::Animation in;
+            in.shown = 1.0f;
+            mod::Inputs pressed;
+            pressed.visible = pressed.has_clutch = true;
+            pressed.clutch_key = "[PAD_LB]"; pressed.brake_key = "[PAD_LT]"; pressed.throttle_key = "[PAD_RT]";
+            if (beside == Beside::Inputs) inputs::draw(pressed, place, in);
+            menu::Lesson l;
+            menu_view::LessonAnimation a;
+            a.shown = 1.0f;
+            if (beside == Beside::Lesson) menu_view::draw_lesson(l.update(0.1f, {1, 0.0f}, c), place, a);
+            const bool settled_down = taken == place.left + a.beside;
+            taken = place.left + a.beside;
+            const float left = place.x - place.radius - taken, right = place.x + place.radius;
+            if (settled_down && ((left < edge && right > edge - box.x * u) || right > screen.x || left < 0.0f))
+                std::fprintf(stderr, "The gauge is in the way of a centred menu: %.0f to %.0f, the menu ends at %.0f.\n", left, right, edge), ok = false;
+        };
+    };
+    ok &= render(out / "centred-car.png", 3840, 1600, 1.0f, centred(mod::CornerMenu::Car, {463, 390}, 1.0f, Beside::Nothing));
+    ok &= render(out / "centred-phone.png", 3840, 1600, 1.0f, centred(mod::CornerMenu::Phone, {190, 165}, 1.0f, Beside::Nothing));
+    ok &= render(out / "centred-car-large.png", 3840, 1600, 1.6f, centred(mod::CornerMenu::Car, {463, 390}, 1.6f, Beside::Nothing));
+    ok &= render(out / "centred-car-inputs.png", 3840, 1600, 1.0f, centred(mod::CornerMenu::Car, {463, 390}, 1.0f, Beside::Inputs));
+    ok &= render(out / "centred-car-lesson.png", 3840, 1600, 1.0f, centred(mod::CornerMenu::Car, {463, 390}, 1.0f, Beside::Lesson));
+    ok &= render(out / "centred-car-superwide.png", 5120, 1440, 1.0f, centred(mod::CornerMenu::Car, {463, 390}, 1.0f, Beside::Nothing));
     ok &= render(out / "corner-none.png", 1920, 1080, 1.0f, corner(mod::CornerMenu::None, 1.0f));
     // A text or a call with the button beside it, measured the same way: the gauge has to be clear of it without moving.
     const auto message = [&](float scale) {

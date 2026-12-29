@@ -379,6 +379,15 @@ TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {
     CHECK_NEAR(own.stall_lurch, 3.5f, 1e-6f);
 }
 
+TEST(the_place_of_the_games_menus_is_kept) {
+    for (const auto menus : {GameMenus::Auto, GameMenus::Edge, GameMenus::Centred}) {
+        Config c = default_config();
+        c.hud.game_menus = menus;
+        CHECK(parse_config(serialize_config(c)).hud.game_menus == menus);
+    }
+    CHECK(parse_config("[hud]\ngame_menus = somewhere\n").hud.game_menus == GameMenus::Auto);
+}
+
 TEST(straight_to_first_is_kept_for_each_device_and_old_hardcore_files_have_it_off) {
     Config c = default_config();
     CHECK(c.gearbox.straight_to_first);

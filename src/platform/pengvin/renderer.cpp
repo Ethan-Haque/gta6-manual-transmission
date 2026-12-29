@@ -97,7 +97,7 @@ void draw(const pengvin_overlay_t* surface) {
     const double now = platform::seconds();
     io.DeltaTime = g_last_time != 0.0 ? std::clamp(static_cast<float>(now - g_last_time), 0.0001f, 0.1f) : 1.0f / 60.0f;
     g_last_time = now;
-    if (g_callbacks.prepare(io.DisplaySize) || !g_fonts) {
+    if (g_callbacks.prepare(io.DisplaySize, 1.0f) || !g_fonts) {
         if (!upload_fonts(*surface)) {
             g_failed = true;
             return;
