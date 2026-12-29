@@ -1,7 +1,7 @@
 name = "GTA 6 Manual Transmission"
 version = "@PROJECT_VERSION@"
 author = "Ethan Haque"
-description = "Manual gearbox with clutch, stalling and a gauge."
+description = "Manual gearbox for controller and keyboard, with clutch, stalling and a gauge."
 library = "libgta6_mt.so"
 abi = "1.6"
 network = true
