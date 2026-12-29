@@ -383,8 +383,15 @@ some vehicle is simulated: on foot with no traffic near, the world looks paused.
 In a mod shop the physics goes on, and the mod's pedals go around the game's lock of the car: it could be driven about in the shop. Seen on three
 visits: driving in and out, neither `IS_GAMEPLAY_CAM_RENDERING` nor `IS_CINEMATIC_CAM_RENDERING` is true. In its menu the ordinary camera is back, and
 the game's own drive input has no throttle, no brake and a fixed handbrake (0.54 in a supercar), whatever is pressed. It holds a car on a slope in much
-the same way, so `src/game/control_gate.hpp` only counts it inside a building (`GET_INTERIOR_FROM_ENTITY`, 0 outside). The slow shot of a crash is
-the cinematic camera with slow time, down to 0.19 of `GET_FRAME_TIME` over the real time. The log has every change (`Control: ...`).
+the same way, so `src/game/control_gate.hpp` only counts it inside a building (`GET_INTERIOR_FROM_ENTITY`, 0 outside).
+
+A Pay 'n' Spray brakes the car instead. Seen on two visits; rolling in was recorded once, in reverse: about 0.1 s after the interior is known the game's drive input has no
+throttle, even with R2 fully pressed, and a brake of 0.0045 while the car rolls in for 3 s. Then the brake is 1, and the handbrake 0.54 a moment later.
+The ordinary camera shows until the car is painted. So inside a building, a brake that the player does not press is the game's. The gas
+counts as that pedal while the car rolls against its gear, since the game then brakes with it. In 936 other recordings, outside as well, a brake
+nobody pressed lasted 50 ms or more in four.
+
+The slow shot of a crash is the cinematic camera with slow time, down to 0.19 of `GET_FRAME_TIME` over the real time. The log has every change (`Control: ...`).
 
 Of no use for this: `0xBF3072E0CFFAE89E`, called `IS_PLAYER_CONTROL_ON` in VISE's list, only tells whether some object exists, and says no while driving
 too. `_IS_ENTITY_FROZEN`, `_GET_IS_VEHICLE_SCRIPT_CONTROLLED` and `_IS_IN_SCRIPTED_ACTION` stay false in the shop.

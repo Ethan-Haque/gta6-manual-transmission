@@ -3,14 +3,16 @@
 #include <algorithm>
 #include <utility>
 
-// Tells when the game has the controls though the world goes on and the player sits at the wheel: a mod shop, a scene, the
-// slow-motion shot of a crash. Also how slow the world is. Pure logic, unit tested.
+// Tells when the game has the controls though the world goes on and the player sits at the wheel: a mod shop, a Pay 'n' Spray, a
+// scene, the slow-motion shot of a crash. Also how slow the world is. Pure logic, unit tested.
 namespace game_state {
 
 struct Signals {
     bool interior{};          // the player is inside a building
     bool car_held{};          // the game gives the car no pedals and pulls its handbrake
     bool handbrake{};         // so does the player
+    bool game_brakes{};       // the game gives the car no throttle and brakes
+    bool braking{};           // the player's own pedal does that
     bool gameplay_cam{true};  // the ordinary camera
     bool cinematic_cam{};     // also while driving, when the player picks that view
     float frame_time{-1.0f};  // seconds that passed in the game in the last frame, negative when unknown
@@ -30,9 +32,10 @@ public:
         measure(s.frame_time, dt);
         // A native that has never seen the ordinary camera is not understood: the mod must not stay off because of it.
         cam_seen_ = cam_seen_ || s.gameplay_cam;
-        // A mod shop. On a slope outside the game holds a standing car in the same way. Once it counts, the player's own
-        // handbrake does not end it.
-        held_ = s.interior && s.car_held && (scene_ || !s.handbrake) ? held_ + dt : 0.0f;
+        // A mod shop. On a slope outside the game holds a standing car in the same way. In a Pay 'n' Spray it brakes the car
+        // instead, from the moment it rolls in. Once either counts, the player's own handbrake and brake do not end it.
+        const bool shop = (s.car_held && (scene_ || !s.handbrake)) || (s.game_brakes && (scene_ || !s.braking));
+        held_ = s.interior && shop ? held_ + dt : 0.0f;
         const bool scripted = cam_seen_ && !s.gameplay_cam && !s.cinematic_cam;
         const bool scene = scripted || held_ >= kHeld || (scene_ && held_ > 0.0f);
         // Neither is enough alone: the player may drive in the cinematic view, and the game's wheels slow time too.

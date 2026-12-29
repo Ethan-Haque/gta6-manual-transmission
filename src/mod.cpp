@@ -94,7 +94,7 @@ bool g_manual_enabled{};
 hooks::Switch g_driving_hooks, g_wheel_hook;
 bool g_phone{};             // the phone is in the hand: the buttons are its own
 bool g_call{};              // it is at the ear: they are for driving, and View gives the game its own
-game_state::ControlGate g_gate; // whether the game has the controls: a mod shop, a scene, the shot of a crash
+game_state::ControlGate g_gate; // whether the game has the controls: a mod shop, a Pay 'n' Spray, a scene, the shot of a crash
 bool g_resume{};            // the player has just got them back
 bool g_stopping{};          // the car was handed back for unloading: do nothing more
 Guid g_vehicle{};
@@ -1489,6 +1489,14 @@ bool watch_control(float dt, bool handbrake) {
     const auto inputs = physics_hook::game_inputs();
     now.car_held = g_manual_enabled && g_vehicle_object && inputs.throttle == 0.0f && inputs.brake == 0.0f && inputs.handbrake > kGameHolds;
     now.handbrake = handbrake;
+    now.game_brakes = g_manual_enabled && g_vehicle_object && inputs.throttle == 0.0f && inputs.brake > 0.0f;
+    if (now.game_brakes) {
+        // The game makes the gas a brake, too, while the car rolls against its gear.
+        const float forward = invoke<natives::Vec3>(n.speed_vector, g_vehicle, true).y;
+        const bool against = g_gearbox.gear() == trans::kReverse ? forward > 0.0f : g_gearbox.gear() > 0 && forward < 0.0f;
+        now.braking = pad_hook::player_brake() >= trans::kPedalReleased ||
+            (against && pad_hook::player_throttle() >= trans::kPedalReleased);
+    }
     if (natives::available(n.gameplay_cam)) now.gameplay_cam = invoke<bool>(n.gameplay_cam);
     if (natives::available(n.cinematic_cam)) now.cinematic_cam = invoke<bool>(n.cinematic_cam);
     if (natives::available(n.frame_time)) now.frame_time = invoke<float>(n.frame_time);
@@ -1503,16 +1511,16 @@ bool watch_control(float dt, bool handbrake) {
     if (before && !taken) g_resume = true;
 
     struct State {
-        bool interior{}, held{}, gameplay{}, cinematic{}, slow{}, taken{};
+        bool interior{}, held{}, braked{}, gameplay{}, cinematic{}, slow{}, taken{};
         bool operator==(const State&) const = default;
     };
     static std::optional<State> last;
-    const State state{now.interior, now.car_held, now.gameplay_cam, now.cinematic_cam, g_gate.slow(), taken};
+    const State state{now.interior, now.car_held, now.game_brakes && !now.braking, now.gameplay_cam, now.cinematic_cam, g_gate.slow(), taken};
     if (last && *last == state) return taken;
     last = state;
     const float script = natives::available(n.script_time_scale) ? invoke<float>(n.script_time_scale) : -1.0f;
-    mtlog::writef("Control: interior %d, car held %d (handbrake %.2f), gameplay cam %d, cinematic cam %d, time %s (slowest x%.2f, script x%.2f) -> %s.", state.interior, state.held, inputs.handbrake,
-        state.gameplay, state.cinematic, state.slow ? "slow" : "normal", g_gate.slowest(), script, taken ? "the game's" : "the player's");
+    mtlog::writef("Control: interior %d, car held %d (handbrake %.2f), braked by the game %d, gameplay cam %d, cinematic cam %d, time %s (slowest x%.2f, script x%.2f) -> %s.", state.interior, state.held, inputs.handbrake,
+        state.braked, state.gameplay, state.cinematic, state.slow ? "slow" : "normal", g_gate.slowest(), script, taken ? "the game's" : "the player's");
     return taken;
 }
 

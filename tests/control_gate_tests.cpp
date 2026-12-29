@@ -43,6 +43,29 @@ TEST(a_car_held_on_a_slope_or_by_the_player_is_the_players) {
     CHECK(!run(gate, slope, 5.0f));
 }
 
+TEST(a_pay_n_spray_is_the_games_from_rolling_in) {
+    auto gate = driving();
+    auto shop = at_scale(1.0f);
+    shop.interior = shop.game_brakes = true; // recorded: no throttle whatever is pressed, brake 0.0045, then 1
+    CHECK(!run(gate, shop, 0.03f));
+    CHECK(!run(gate, at_scale(1.0f), 0.05f)); // a moment of it is nothing
+    CHECK(run(gate, shop, 0.1f));
+    shop.braking = shop.handbrake = true; // pressed in the shop
+    CHECK(run(gate, shop, 5.0f));
+    CHECK(run(gate, at_scale(1.0f), 0.1f));
+    CHECK(!run(gate, at_scale(1.0f), 0.1f));
+    CHECK(gate.after_scene());
+}
+
+TEST(braking_outside_or_with_the_players_own_pedal_is_the_players) {
+    auto gate = driving();
+    auto s = at_scale(1.0f);
+    s.game_brakes = true;
+    CHECK(!run(gate, s, 5.0f));
+    s.interior = s.braking = true; // a parking garage
+    CHECK(!run(gate, s, 5.0f));
+}
+
 TEST(a_scripted_camera_is_the_games_at_once) {
     auto gate = driving();
     auto scene = at_scale(1.0f);
