@@ -140,7 +140,7 @@ Page main_page(const Config& config, const mod::DebugState& state) {
     items.push_back(toggle("Clutch", "Automatic: just shift, like a sequential gearbox. Manual: work the clutch yourself.",
         [](Config& c) -> bool& { return c.gearbox.auto_clutch; }, "Automatic", "Manual"));
     items.back().dim = mode_off;
-    items.push_back(link("Assists", "Stalling, help with pulling away, and shifting without the clutch.", kAssists));
+    items.push_back(link("Assists", "Stalling, help with pulling away, shifting without the clutch, and going straight to 1st.", kAssists));
     items.push_back(link("Driving Feel", "How the clutch, a stall and a downshift feel.", kFeel));
     items.push_back(link("Cars and Engine", "What the cars themselves are like: gears, engine braking, revs and sound.", kCars));
     items.push_back(link("Gauge", "The rev counter shown while you drive.", kHud));
@@ -171,6 +171,13 @@ Page assists_page(const Config& config) {
     items.push_back(toggle("Rushed Shifts Grind", "On: let the clutch out too early and the gear waits until the revs match. Off: it goes in anyway.",
         [](Config& c) -> bool& { return c.gearbox.lever_grind; }));
     items.back().dim = [](const Config& c) { return no_pedal(c) ? no_pedal(c) : c.per_car_engine ? nullptr : "Only with Cars Feel Different on."; };
+    items.push_back(toggle("Straight to 1st", config.gearbox.auto_clutch ? "Nearly standing in a high gear, as after a crash, one shift down goes straight to 1st."
+            : "Nearly standing in a high gear, as after a crash, one shift down with the clutch in goes straight to 1st.",
+        [](Config& c) -> bool& { return c.gearbox.straight_to_first; }));
+    items.back().dim = mode_off;
+    items.push_back(toggle("Ignore Extra Tap", "On: one more quick shift down after going straight to 1st does nothing. Off: it goes to neutral.",
+        [](Config& c) -> bool& { return c.gearbox.ignore_extra_tap; }));
+    items.back().dim = [](const Config& c) { return !c.enabled ? mode_off(c) : c.gearbox.straight_to_first ? nullptr : "Only with Straight to 1st on."; };
     return page;
 }
 

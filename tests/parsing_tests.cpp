@@ -378,3 +378,18 @@ TEST(old_presets_become_the_new_ones_for_each_device_and_chosen_settings_stay) {
     CHECK_NEAR(own.engine_inertia, 0.2f, 1e-6f);
     CHECK_NEAR(own.stall_lurch, 3.5f, 1e-6f);
 }
+
+TEST(straight_to_first_is_kept_for_each_device_and_old_hardcore_files_have_it_off) {
+    Config c = default_config();
+    CHECK(c.gearbox.straight_to_first);
+    c.gearbox.straight_to_first = c.gearbox.ignore_extra_tap = false;
+    const auto saved = parse_config(serialize_config(c));
+    CHECK(!saved.gearbox.straight_to_first && !saved.gearbox.ignore_extra_tap);
+    CHECK(feel_of(saved, true).ignore_extra_tap);
+    CHECK(feel_of(saved, true).straight_to_first); // the keyboard's own
+
+    const std::string rest = "lever_grind = true\nclutchless_shifts = true\n[engine]\nclutch_sync_time = 0.1\nflywheel = 3.5\ndownshift_time = 0.55\nengine_inertia = 0.3\nstall_lurch = 2\nlaunch_assist = false\n";
+    CHECK(feel_presets()[1].matches(feel_of(parse_config("[gearbox]\n" + rest), false)));
+    CHECK(feel_of(parse_config("[gearbox]\nstraight_to_first = true\n" + rest), false).straight_to_first);
+    CHECK(parse_config("[gearbox]\nstalling = false\n").gearbox.straight_to_first);
+}

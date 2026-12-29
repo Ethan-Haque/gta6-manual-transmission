@@ -138,7 +138,7 @@ struct HudConfig {
 
 // The settings the keyboard and the controller each have for themselves.
 struct Feel {
-    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{}, lever_grind{};
+    bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{}, lever_grind{}, straight_to_first{}, ignore_extra_tap{};
     float clutch_button_time{}, clutch_sync_time{}, stall_lurch{}, engine_inertia{}, flywheel{}, downshift_time{};
 
     bool operator==(const Feel&) const = default;
@@ -206,7 +206,7 @@ void set_feel(Config& config, bool keyboard, const Feel& feel);
 struct FeelPreset {
     const char* name;
     float clutch_sync_time, stall_lurch, engine_inertia, flywheel, downshift_time;
-    bool launch_assist, clutchless_shifts, lever_grind;
+    bool launch_assist, clutchless_shifts, lever_grind, straight_to_first;
 
     [[nodiscard]] bool matches(const Feel& feel) const;
     void apply(Feel& feel) const;

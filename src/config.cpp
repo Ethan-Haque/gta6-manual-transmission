@@ -151,7 +151,7 @@ namespace {
 Feel active_feel(const Config& c) {
     const auto& g = c.gearbox;
     return {g.auto_clutch, g.stalling, g.clutchless_shifts, c.launch_assist,
-        g.lever_grind, c.clutch_button_time, c.clutch_sync_time, c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
+        g.lever_grind, g.straight_to_first, g.ignore_extra_tap, c.clutch_button_time, c.clutch_sync_time, c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
 }
 } // namespace
 
@@ -167,6 +167,8 @@ void set_feel(Config& c, bool keyboard, const Feel& f) {
     c.gearbox.clutchless_shifts = f.clutchless_shifts;
     c.launch_assist = f.launch_assist;
     c.gearbox.lever_grind = f.lever_grind;
+    c.gearbox.straight_to_first = f.straight_to_first;
+    c.gearbox.ignore_extra_tap = f.ignore_extra_tap;
     c.clutch_button_time = f.clutch_button_time;
     c.clutch_sync_time = f.clutch_sync_time;
     c.stall_lurch = f.stall_lurch;
@@ -179,7 +181,8 @@ bool FeelPreset::matches(const Feel& f) const {
     const auto same = [](float a, float b) { return std::fabs(a - b) < 0.001f; };
     return same(f.clutch_sync_time, clutch_sync_time) && same(f.stall_lurch, stall_lurch) && same(f.engine_inertia, engine_inertia) &&
         same(f.flywheel, flywheel) && same(f.downshift_time, downshift_time) && f.launch_assist == launch_assist &&
-        f.clutchless_shifts == clutchless_shifts && f.lever_grind == lever_grind;
+        f.clutchless_shifts == clutchless_shifts && f.lever_grind == lever_grind &&
+        f.straight_to_first == straight_to_first;
 }
 
 void FeelPreset::apply(Feel& f) const {
@@ -191,25 +194,30 @@ void FeelPreset::apply(Feel& f) const {
     f.launch_assist = launch_assist;
     f.clutchless_shifts = clutchless_shifts;
     f.lever_grind = lever_grind;
+    f.straight_to_first = straight_to_first;
 }
 
 const std::array<FeelPreset, 2>& feel_presets() {
     static const Config d;
     static const std::array<FeelPreset, 2> list{{
-        {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist, d.gearbox.clutchless_shifts, d.gearbox.lever_grind},
-        {"Hardcore", 0.1f, d.stall_lurch, d.engine_inertia, 3.5f, 0.55f, false, true, true}}};
+        {"Easy", d.clutch_sync_time, d.stall_lurch, d.engine_inertia, d.flywheel, d.downshift_time, d.launch_assist, d.gearbox.clutchless_shifts, d.gearbox.lever_grind,
+            d.gearbox.straight_to_first},
+        {"Hardcore", 0.1f, d.stall_lurch, d.engine_inertia, 3.5f, 0.55f, false, true, true, false}}};
     return list;
 }
 
 namespace {
 // What the presets were when the car's engine still differed between them. Whoever had one of them gets the new one.
-// `lever_known`: the file says what a rushed shift does. One from before that has a preset if everything else fits.
-void renew_preset(Feel& f, bool lever_known) {
-    const FeelPreset kOld[]{{"Easy", 0.2f, 1.5f, 0.4f, 1.0f, 0.15f, true, false, f.lever_grind}, {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true, f.lever_grind}};
+// `lever_known`, `first_known`: the file says what a rushed shift does, and whether a shift down goes straight to first when
+// slow. One from before that has a preset if everything else fits.
+void renew_preset(Feel& f, bool lever_known, bool first_known) {
+    const FeelPreset kOld[]{{"Easy", 0.2f, 1.5f, 0.4f, 1.0f, 0.15f, true, false, f.lever_grind, f.straight_to_first},
+        {"Hardcore", 0.1f, 3.5f, 0.2f, 3.5f, 0.55f, false, true, f.lever_grind, f.straight_to_first}};
     for (std::size_t i = 0; i < 2; ++i) {
         Feel guess = f;
-        guess.lever_grind = feel_presets()[i].lever_grind;
-        if (!kOld[i].matches(f) && (lever_known || !feel_presets()[i].matches(guess))) continue;
+        if (!lever_known) guess.lever_grind = feel_presets()[i].lever_grind;
+        if (!first_known) guess.straight_to_first = feel_presets()[i].straight_to_first;
+        if (!kOld[i].matches(f) && !feel_presets()[i].matches(guess)) continue;
         feel_presets()[i].apply(f);
         return;
     }
@@ -322,6 +330,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.stalling = doc.get_bool("gearbox", "stalling", g.stalling);
     g.clutchless_shifts = doc.get_bool("gearbox", "clutchless_shifts", g.clutchless_shifts);
     g.lever_grind = doc.get_bool("gearbox", "lever_grind", g.lever_grind);
+    g.straight_to_first = doc.get_bool("gearbox", "straight_to_first", g.straight_to_first);
+    g.ignore_extra_tap = doc.get_bool("gearbox", "ignore_extra_tap", g.ignore_extra_tap);
     g.clutch_shift_threshold = doc.get_float("gearbox", "clutch_shift_threshold", g.clutch_shift_threshold);
     g.stall_engagement = doc.get_float("gearbox", "stall_engagement", g.stall_engagement);
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
@@ -462,6 +472,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.stalling = doc.get_bool("keyboard", "stalling", k.stalling);
     k.clutchless_shifts = doc.get_bool("keyboard", "clutchless_shifts", k.clutchless_shifts);
     k.lever_grind = doc.get_bool("keyboard", "lever_grind", k.lever_grind);
+    k.straight_to_first = doc.get_bool("keyboard", "straight_to_first", k.straight_to_first);
+    k.ignore_extra_tap = doc.get_bool("keyboard", "ignore_extra_tap", k.ignore_extra_tap);
     k.launch_assist = doc.get_bool("keyboard", "launch_assist", k.launch_assist);
     k.clutch_button_time = doc.get_float("keyboard", "clutch_button_time", k.clutch_button_time);
     k.clutch_sync_time = doc.get_float("keyboard", "clutch_sync_time", k.clutch_sync_time);
@@ -470,10 +482,10 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.flywheel = doc.get_float("keyboard", "flywheel", k.flywheel);
     k.downshift_time = doc.get_float("keyboard", "downshift_time", k.downshift_time);
     // Both only now: what the keyboard's section leaves out is the controller's as it was saved.
-    renew_preset(k, doc.get("keyboard", "lever_grind").has_value());
+    renew_preset(k, doc.get("keyboard", "lever_grind").has_value(), doc.get("keyboard", "straight_to_first").has_value());
     c.other_feel = k;
     Feel own = active_feel(c);
-    renew_preset(own, doc.get("gearbox", "lever_grind").has_value());
+    renew_preset(own, doc.get("gearbox", "lever_grind").has_value(), doc.get("gearbox", "straight_to_first").has_value());
     set_feel(c, false, own);
     return c;
 }
@@ -622,6 +634,8 @@ std::string serialize_config(const Config& config) {
       << "stalling = " << (g.stalling ? "true" : "false") << "\n"
       << "clutchless_shifts = " << (g.clutchless_shifts ? "true" : "false") << "  ; off the gas, a gear goes in without the clutch once the revs match it\n"
       << "lever_grind = " << (g.lever_grind ? "true" : "false") << "       ; let the clutch out before the lever is home and the gear waits for matching revs\n"
+      << "straight_to_first = " << (g.straight_to_first ? "true" : "false") << "  ; nearly standing, a shift down with the clutch in goes straight to 1st gear\n"
+      << "ignore_extra_tap = " << (g.ignore_extra_tap ? "true" : "false") << "   ; and one more quick tap down after that does nothing\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
       << "stall_rpm = " << number(g.stall_rpm) << "      ; stall_rpm and stall_time: only without the clutch hook or slip_clutch"
@@ -663,6 +677,8 @@ std::string serialize_config(const Config& config) {
       << "stalling = " << yes(k.stalling) << "\n"
       << "clutchless_shifts = " << yes(k.clutchless_shifts) << "\n"
       << "lever_grind = " << yes(k.lever_grind) << "\n"
+      << "straight_to_first = " << yes(k.straight_to_first) << "\n"
+      << "ignore_extra_tap = " << yes(k.ignore_extra_tap) << "\n"
       << "launch_assist = " << yes(k.launch_assist) << "\n"
       << "clutch_button_time = " << number(k.clutch_button_time) << "\n"
       << "clutch_sync_time = " << number(k.clutch_sync_time) << "\n"

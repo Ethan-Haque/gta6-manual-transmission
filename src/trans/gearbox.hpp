@@ -26,6 +26,8 @@ struct GearboxConfig {
     float auto_clutch_time = 0.25f;      // seconds the simulated clutch stays down after a shift
     bool clutchless_shifts = false;      // without the pedal a gear goes in once the revs match it
     bool lever_grind = false;            // the clutch let out before the lever is home: the gear does not go in
+    bool straight_to_first = true;       // nearly standing, a shift down goes straight to first, with the clutch in
+    bool ignore_extra_tap = true;        // and one more quick tap down after that does nothing, see kExtraTap
 };
 
 struct DriverInput {
@@ -79,6 +81,11 @@ constexpr float kClutchlessThrottle = 0.15f;
 constexpr float kClutchlessTime = 0.8f; // seconds
 constexpr float kClutchlessLever = 0.5f; // of the lever's time: the load is off it, and the revs may not be missed on the way
 constexpr float kLeverGrace = 0.08f;     // seconds the clutch may come out before the lever is home
+
+// Below this a shift down goes straight to first: after a crash, say, still in a high gear.
+constexpr float kFirstSpeed = 4.0f; // m/s
+// One more tap down within this time is left out: it was meant for the next gear down, not for neutral.
+constexpr float kExtraTap = 0.4f; // seconds
 
 class Gearbox {
 public:
@@ -136,6 +143,7 @@ private:
     bool fresh_{};              // no update since reset
     float since_clutch_{99.0f}; // seconds since the clutch was last pressed far enough to shift
     bool auto_shift_{};
+    float extra_tap_{};         // seconds for which one tap down is left out, see kExtraTap
     float top_speed_{-1.0f};
 };
 

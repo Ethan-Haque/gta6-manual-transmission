@@ -679,11 +679,16 @@ TEST(presets_change_the_feel_and_nothing_else) {
     CHECK(row(m, c, "Difficulty").value == "Easy"); // the defaults
     tap(m, c, key(&Input::right));
     CHECK(row(m, c, "Difficulty").value == "Hardcore");
-    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts && c.gearbox.lever_grind);
+    CHECK(!c.launch_assist && c.gearbox.clutchless_shifts && c.gearbox.lever_grind && !c.gearbox.straight_to_first);
     CHECK(c.flywheel > 3.0f * Config{}.flywheel);
     tap(m, c, key(&Input::right));
     CHECK(row(m, c, "Difficulty").value == "Easy");
-    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts && !c.gearbox.lever_grind);
+    CHECK(c.launch_assist && !c.gearbox.clutchless_shifts && !c.gearbox.lever_grind && c.gearbox.straight_to_first);
+    c.gearbox.straight_to_first = false;
+    CHECK(row(m, c, "Difficulty").value == "Custom");
+    c.gearbox.straight_to_first = true;
+    c.gearbox.ignore_extra_tap = false; // no part of a preset
+    CHECK(row(m, c, "Difficulty").value == "Easy");
     c.flywheel = 4.0f;
     CHECK(row(m, c, "Difficulty").value == "Custom");
     tap(m, c, key(&Input::left));
