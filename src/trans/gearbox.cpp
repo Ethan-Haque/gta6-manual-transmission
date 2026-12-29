@@ -19,6 +19,7 @@ void Gearbox::reset(bool engine_running) {
     lug_timer_ = 0.0f;
     auto_clutch_timer_ = 0.0f;
     auto_shift_ = false;
+    extra_tap_ = 0.0f;
     auto_open_ = false;
     fresh_ = true;
     since_clutch_ = 99.0f;
@@ -58,7 +59,9 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
         if (from == kNeutral) {
             target = kReverse;
         } else if (from > 0) {
-            target = from - 1;
+            const bool to_first = config_.straight_to_first && std::fabs(vehicle.speed) < kFirstSpeed && (config_.auto_clutch || clutch_ready);
+            target = to_first && from > 1 ? 1 : from - 1;
+            if (config_.ignore_extra_tap && target < from - 1) extra_tap_ = kExtraTap;
         }
     }
     // Already rolling backwards it slips in at any speed.
@@ -196,7 +199,11 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     since_clutch_ = pedal >= config_.clutch_shift_threshold ? 0.0f : since_clutch_ + dt;
     const bool clutch_ready = since_clutch_ <= (config_.auto_clutch ? 0.0f : kLateShift);
 
-    if (input.shift_up || input.shift_down || input.neutral || input.select != kNoGear) out.event = try_shift(input, vehicle, clutch_ready);
+    extra_tap_ = std::max(0.0f, extra_tap_ - dt);
+    const bool other_shift = input.shift_up || input.neutral || input.select != kNoGear;
+    const bool left_out = input.shift_down && !other_shift && extra_tap_ > 0.0f;
+    if (left_out || other_shift) extra_tap_ = 0.0f;
+    if (other_shift || (input.shift_down && !left_out)) out.event = try_shift(input, vehicle, clutch_ready);
     else out.event = update_pending(dt, vehicle, clutch_ready);
 
     if ((config_.auto_clutch || !config_.stalling || vehicle.no_engine) && stalled_) { // found off, or stalled before the setting was changed

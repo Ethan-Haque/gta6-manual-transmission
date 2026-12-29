@@ -29,8 +29,10 @@ changes that of the device you use it with.
 | Missed downshift | smoothed out | hits hard |
 | Clutch let out too early in a shift | the gear goes in anyway | it grinds, and the gear waits |
 | Shifting without the clutch | off | on |
+| Shifting down while nearly standing | straight to 1st | one gear at a time |
 
-Changing one of these yourself, under **Assists** or **Driving Feel**, makes it Custom. Stalling and Clutch Release Time do not count.
+Changing one of these yourself, under **Assists** or **Driving Feel**, makes it Custom. Stalling, Ignore Extra Tap and Clutch Release Time
+do not count.
 
 ## Automatic clutch
 
@@ -80,6 +82,9 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 - **Clutchless shifts** (on in Hardcore): lift off the gas and shift. The car drops into neutral, and the gear goes in once the revs match it.
   Shifting up they fall there by themselves; shifting down, blip. After 0.8 s it is missed: you stay in neutral, and the next shift counts from
   the gear you came from.
+- **Straight to 1st** (on in Easy): below about 14 km/h one shift down with the clutch in goes straight to 1st from any higher gear, so you can pull
+  away at once after a crash. One more quick tap does nothing (**Ignore Extra Tap**), the next ones go on to
+  neutral and reverse. The gear never changes by itself.
 - With the phone in your hand all buttons are the phone's, and the gear stays as it is. During a call you drive and shift as always: to hang up,
   [hold View](#the-games-own-buttons) and press B (Circle), or press R on the keyboard.
 

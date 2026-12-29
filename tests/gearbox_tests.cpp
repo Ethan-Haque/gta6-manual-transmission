@@ -373,7 +373,7 @@ TEST(sequential_shifts_through_the_box_without_the_clutch) {
     const auto out = box.update(1.0f / 60.0f, up, rolling(20.0f, 0.6f));
     CHECK_EQ(out.gear, 3);
     CHECK(out.auto_shift); // matched for the player
-    for (int gear : {2, 1, 0}) CHECK_EQ(box.update(1.0f / 60.0f, down, rolling(3.0f, 0.3f)).gear, gear);
+    for (int gear : {2, 1, 0}) CHECK_EQ(box.update(1.0f / 60.0f, down, rolling(5.0f, 0.3f)).gear, gear);
     CHECK_EQ(box.update(1.0f / 60.0f, down, rolling(0.0f, 0.0f)).gear, trans::kReverse);
 }
 
@@ -818,4 +818,102 @@ TEST(a_simulated_engine_decides_alone_when_it_stalls) {
     CHECK(!box.stalled());
     vehicle.engine_died = true;
     CHECK_EQ(box.update(kDt, {}, vehicle).event, Event::Stalled);
+}
+
+namespace {
+// In this gear at 15 m/s, the clutch out.
+Gearbox driving_in(int gear, GearboxConfig config = {}) {
+    Gearbox box(config);
+    box.reset();
+    DriverInput pick = clutch_in();
+    pick.select = gear;
+    box.update(kDt, pick, at(15));
+    run_for(box, 0.5f, {}, at(15));
+    return box;
+}
+} // namespace
+
+TEST(nearly_standing_one_shift_down_goes_straight_to_first) {
+    auto box = driving_in(5);
+    CHECK_EQ(run_for(box, 2.0f, clutch_in(), at(0)).gear, 5); // never by itself
+    const auto out = box.update(kDt, down(), at(0));
+    CHECK_EQ(out.event, Event::Shifted);
+    CHECK_EQ(out.gear, 1);
+    auto rolling_slowly = driving_in(4);
+    CHECK_EQ(rolling_slowly.update(kDt, down(), at(3)).gear, 1);
+    auto fast = driving_in(5);
+    CHECK_EQ(fast.update(kDt, down(), at(6)).gear, 4);
+}
+
+TEST(one_quick_tap_after_going_straight_to_first_is_left_out) {
+    for (const float lever : {0.0f, 0.12f}) {
+        auto still = at(0);
+        still.lever_time = lever;
+        const auto tap = [&](Gearbox& box, float wait) {
+            box.update(kDt, down(), still);
+            return run_for(box, wait, clutch_in(), still).gear;
+        };
+        auto quick = driving_in(6);
+        CHECK_EQ(tap(quick, 0.2f), 1);
+        CHECK_EQ(tap(quick, 0.2f), 1); // left out
+        CHECK_EQ(tap(quick, 0.2f), kNeutral);
+        CHECK_EQ(tap(quick, 0.2f), kReverse);
+        auto slow = driving_in(6);
+        CHECK_EQ(tap(slow, 0.5f), 1);
+        CHECK_EQ(tap(slow, 0.2f), kNeutral); // meant
+    }
+}
+
+TEST(the_extra_tap_counts_when_it_is_not_to_be_ignored) {
+    GearboxConfig config;
+    config.ignore_extra_tap = false;
+    auto box = driving_in(5, config);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, 1);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, kNeutral);
+}
+
+TEST(other_shifts_work_at_once_after_going_straight_to_first) {
+    auto box = driving_in(5);
+    box.update(kDt, down(), at(0));
+    CHECK_EQ(box.update(kDt, up(), at(0)).gear, 2);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, 1); // one gear: nothing was skipped
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, kNeutral);
+    auto other = driving_in(5);
+    other.update(kDt, down(), at(0));
+    DriverInput neutral = clutch_in();
+    neutral.neutral = true;
+    CHECK_EQ(other.update(kDt, neutral, at(0)).gear, kNeutral);
+}
+
+TEST(straight_to_first_after_a_stall_needs_the_clutch) {
+    auto box = driving_in(5);
+    CHECK_EQ(run_for(box, 2.0f, {}, at(0)).event, Event::Stalled);
+    CHECK_EQ(box.update(kDt, down(0.0f), at(0)).event, Event::ShiftRefused);
+    CHECK_EQ(box.gear(), 5);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, 1);
+}
+
+TEST(straight_to_first_with_the_automatic_clutch) {
+    GearboxConfig config;
+    config.auto_clutch = true;
+    auto box = driving_in(4, config);
+    CHECK_EQ(run_for(box, 1.0f, {}, at(0)).gear, 4);
+    CHECK_EQ(box.update(kDt, down(0.0f), at(0)).gear, 1);
+}
+
+TEST(straight_to_first_takes_the_levers_time) {
+    auto box = driving_in(5);
+    auto slow = at(1);
+    slow.lever_time = 0.1f;
+    const auto out = box.update(kDt, down(), slow);
+    CHECK_EQ(out.gear, kNeutral);
+    CHECK_EQ(out.pending, 1);
+    CHECK_EQ(run_for(box, 0.15f, clutch_in(), slow).gear, 1);
+}
+
+TEST(without_straight_to_first_the_gears_go_down_one_by_one) {
+    GearboxConfig off;
+    off.straight_to_first = false;
+    auto box = driving_in(5, off);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, 4);
 }

@@ -36,7 +36,7 @@ menu changes those of the device you use it with. In `mt.ini` the controller's a
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
 | Manual Mode | `[general] enabled` | on | off: the game's automatic gearbox |
-| Difficulty † | | Easy | the [presets](driving.md#difficulty): Easy or Hardcore. They set Assists and Driving Feel, except for Stalling and Clutch Release Time |
+| Difficulty † | | Easy | the [presets](driving.md#difficulty): Easy or Hardcore. They set Assists and Driving Feel, except for Stalling, Ignore Extra Tap and Clutch Release Time |
 | Clutch † | `[gearbox] auto_clutch` | manual (`false`) | [automatic](driving.md#automatic-clutch): you only shift |
 | How to Drive > Driving Lesson | `[general] lesson` | on | turns itself off at the end |
 
@@ -50,6 +50,8 @@ The defaults here and in Driving Feel are those of Easy.
 | Launch Assist † | `[engine] launch_assist` | on | slips the clutch for you as you [pull away](driving.md#pulling-away-and-stalling) |
 | Clutchless Shifts † | `[gearbox] clutchless_shifts` | off | [shift without the clutch](driving.md#shifting) once the revs match |
 | Rushed Shifts Grind † | `[gearbox] lever_grind` | off | let the clutch out too early and the gear waits |
+| Straight to 1st † | `[gearbox] straight_to_first` | on | nearly standing, one shift down goes [straight to 1st](driving.md#shifting) |
+| Ignore Extra Tap † | `[gearbox] ignore_extra_tap` | on | one more quick shift down after that does nothing; off: it goes to neutral |
 
 ### Driving Feel
 
