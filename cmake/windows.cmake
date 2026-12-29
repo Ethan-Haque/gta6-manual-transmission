@@ -53,6 +53,11 @@ target_link_libraries(darner_input_tests PRIVATE mt_core)
 target_compile_options(darner_input_tests PRIVATE /EHa)
 add_test(NAME darner_input_tests COMMAND darner_input_tests)
 
+add_executable(tequila_input_tests tests/test_main.cpp tests/tequila_input_tests.cpp src/game/pad_hook.cpp src/core/memory.cpp src/core/fault_guard.cpp)
+target_link_libraries(tequila_input_tests PRIVATE mt_core)
+target_compile_options(tequila_input_tests PRIVATE /EHa)
+add_test(NAME tequila_input_tests COMMAND tequila_input_tests)
+
 add_executable(mt-inject src/injector/main.cpp)
 target_include_directories(mt-inject PRIVATE src)
 

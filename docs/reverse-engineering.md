@@ -329,6 +329,8 @@ after the raw input and even when that hides the wheel (`wheel::echo`). W and S 
 on; without it they are the mouse buttons. It also looks for a `truekeys` keyboard mod.
 LMB 0.8.1 loads every `.dll` in `mods` beside its launcher, `bin\mods` and `%LOCALAPPDATA%\larp\mods` once the game image is ready; of
 files with the same name only the first is loaded. `LARP_NO_MODS=1` turns that off.
+On a screen wider than 16:9 LMB leaves the phone and the D-pad menus in the middle 16:9, where the other runners have them in the corner of the screen; its
+**HUD Placement** moves only the radar, going by its description. The mod knows LMB by the `lmb.toml` beside its launcher (`platform::centred_menus`).
 
 ### Darner
 

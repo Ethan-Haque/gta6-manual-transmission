@@ -124,12 +124,18 @@ enum class GaugeLook { Auto, Modern, Sport, Muscle, Classic, Eighties, Nineties,
 constexpr int kGaugeLooks = 12;
 const char* gauge_look_name(GaugeLook look);
 
+// Where the game shows the phone and its D-pad menus on a screen wider than 16:9: in the corner, or in that of the middle 16:9.
+// Auto: as the runner does it, see platform::centred_menus.
+enum class GameMenus { Auto, Edge, Centred };
+const char* game_menus_name(GameMenus menus);
+
 struct HudConfig {
     bool enabled = true;
     GaugeLook look = GaugeLook::Auto;
     float x = 0.86f;   // fraction of the game window, top-left of the HUD box
     float y = 0.78f;
     float scale = 1.0f;
+    GameMenus game_menus = GameMenus::Auto; // the gauge makes room for them
     bool mph = false;
     bool shift_notice = true; // lights up the gauge after a shift: how well the revs matched
     bool inputs = false;      // the pedals and shift buttons beside the gauge, for videos

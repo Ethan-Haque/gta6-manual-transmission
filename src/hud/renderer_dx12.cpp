@@ -204,7 +204,7 @@ bool draw_frame(IDXGISwapChain* chain) {
     const float dt = static_cast<float>(now.QuadPart - g_last_time.QuadPart) / static_cast<float>(frequency.QuadPart);
     io.DeltaTime = g_last_time.QuadPart ? std::clamp(dt, 0.0001f, 0.1f) : 1.0f / 60.0f;
     g_last_time = now;
-    if (g_callbacks.prepare(io.DisplaySize)) {
+    if (g_callbacks.prepare(io.DisplaySize, factor)) {
         if (!wait_for_gpu()) return true;
         ImGui_ImplDX12_InvalidateDeviceObjects(); // NewFrame uploads the new font texture
     }

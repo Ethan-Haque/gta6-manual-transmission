@@ -67,7 +67,7 @@ Reported to work by users:
 
 | Runner | Version |
 |---|---|
-| Tequila | 0.8.2 |
+| Tequila, standard mode | 0.8.2 |
 
 Newer versions and other runners may work, but are not tested. Linux also has [system requirements](docs/pengvin.md#system-requirements).
 

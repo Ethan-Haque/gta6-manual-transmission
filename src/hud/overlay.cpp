@@ -1,6 +1,7 @@
 #include "hud/overlay.hpp"
 
 #include "game/game_state.hpp"
+#include "hud/corner.hpp"
 #include "hud/gauge.hpp"
 #include "hud/inputs.hpp"
 #include "hud/menu_view.hpp"
@@ -39,7 +40,10 @@ bool wanted() {
     return g_drew || g_hud.visible || g_hud.inputs.visible || g_hud.menu.open || !g_hud.hint.empty() || !g_hud.lesson.lines.empty() || g_hud.status_card;
 }
 
-bool prepare(const ImVec2& size) { return theme::update(size.y, mod::config_copy().hud.scale); }
+bool prepare(const ImVec2& size, float stretch) {
+    g_gauge.side = g_hud.centred_menus ? corner::side(size.x / stretch, size.y, stretch) : 0.0f;
+    return theme::update(size.y, mod::config_copy().hud.scale);
+}
 
 void draw() {
     const auto config = mod::config_copy();
@@ -49,6 +53,7 @@ void draw() {
     drew |= menu_view::draw(g_hud.menu, g_menu);
 
     drew |= menu_view::draw_lesson(g_hud.lesson, place, g_lesson);
+    g_gauge.beside = place.left + g_lesson.beside;
 
     // The menu takes the tip's place.
     const bool hint = !g_hud.hint.empty() && !g_hud.menu.open;

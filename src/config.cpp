@@ -107,6 +107,10 @@ const char* button_names_name(ButtonNames names) {
     return names == ButtonNames::Xbox ? "xbox" : names == ButtonNames::PlayStation ? "playstation" : "auto";
 }
 
+const char* game_menus_name(GameMenus menus) {
+    return menus == GameMenus::Edge ? "edge" : menus == GameMenus::Centred ? "centred" : "auto";
+}
+
 const char* gauge_look_name(GaugeLook look) {
     switch (look) {
     case GaugeLook::Modern: return "modern";
@@ -462,6 +466,10 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     c.hud.x = doc.get_float("hud", "x", c.hud.x);
     c.hud.y = doc.get_float("hud", "y", c.hud.y);
     c.hud.scale = doc.get_float("hud", "scale", c.hud.scale);
+    if (const auto menus = doc.get("hud", "game_menus")) {
+        const auto wanted = ini::lower(ini::trim(*menus));
+        c.hud.game_menus = wanted == "edge" ? GameMenus::Edge : wanted == "centred" ? GameMenus::Centred : GameMenus::Auto;
+    }
     c.hud.mph = doc.get_bool("hud", "mph", c.hud.mph);
     c.hud.shift_notice = doc.get_bool("hud", "shift_notice", c.hud.shift_notice);
     c.hud.inputs = doc.get_bool("hud", "inputs", c.hud.inputs);
@@ -693,6 +701,7 @@ std::string serialize_config(const Config& config) {
       << "x = " << number(c.hud.x) << "\n"
       << "y = " << number(c.hud.y) << "\n"
       << "scale = " << number(c.hud.scale) << "\n"
+      << "game_menus = " << game_menus_name(c.hud.game_menus) << " ; auto | edge | centred, where the game shows the phone and D-pad menus on an ultrawide screen\n"
       << "mph = " << (c.hud.mph ? "true" : "false") << "\n"
       << "shift_notice = " << (c.hud.shift_notice ? "true" : "false") << " ; the gauge lights up after a shift: green matched, blue revs too low, orange too high\n"
       << "inputs = " << (c.hud.inputs ? "true" : "false") << " ; shows your pedals and shift buttons beside the gauge\n"

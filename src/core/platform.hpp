@@ -34,5 +34,6 @@ struct Font { std::string path; std::span<const unsigned char> data; };
 Font font(const char* file);
 std::string build_time();
 std::string program(); // for the log, which players share: nothing that tells their name
+bool centred_menus();  // the runner keeps the game's menus in the middle 16:9 of a wider screen
 
 } // namespace platform

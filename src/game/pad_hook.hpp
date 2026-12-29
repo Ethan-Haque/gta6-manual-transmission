@@ -26,6 +26,9 @@ struct RawPad {
 
 using input::Hidden;
 
+// Windows only, before install(). Tequila's native mode reads the pads itself, and asks GameInput for the game's pad only while a mod
+// has changed the game's import of GameInputCreate. install() then does that too.
+void answer_through_import() noexcept;
 // Call repeatedly (it probes every 2 s) until it returns true.
 bool install(std::uintptr_t image_base, std::uint32_t getter_rva, std::uint32_t global_rva);
 [[nodiscard]] bool installed() noexcept;

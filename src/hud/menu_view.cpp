@@ -191,6 +191,7 @@ void draw_hint(const std::string& value, float alpha) {
 
 bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, LessonAnimation& a) {
     const float dt = ImGui::GetIO().DeltaTime;
+    a.beside = 0.0f;
     const bool wanted = !tip.lines.empty();
     a.shown = std::clamp(a.shown + (wanted ? dt : -dt) / 0.2f, 0.0f, 1.0f);
     a.fresh = std::max(0.0f, a.fresh - dt / 0.7f);
@@ -228,6 +229,7 @@ bool draw_lesson(const menu::Lesson::Tip& tip, const gauge::Place& gauge, Lesson
     const float height = (56.0f + kPitch * static_cast<float>(count) + (a.last.note.empty() ? 0.0f : 40.0f)) * s, gap = gauge.radius * 0.3f; // clear of the light around the gauge
     float x = gauge.x - gauge.radius - gauge.left - gap - width;
     if (x < 8.0f * s) x = std::min(gauge.x + gauge.radius + gauge.right + gap, screen.x - width - 8.0f * s);
+    else a.beside = gap + width;
     const float y = std::clamp(gauge.y + gauge.radius - kUsualHeight * s, 8.0f * s, std::max(8.0f * s, screen.y - height - 8.0f * s));
 
     auto* draw = ImGui::GetForegroundDrawList();

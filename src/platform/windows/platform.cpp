@@ -79,4 +79,15 @@ std::string program() {
     return name ? name + 1 : path;
 }
 
+// LMB does. LARP's program has the same name, but only LMB keeps its settings in lmb.toml, beside its launcher: one folder
+// above the program.
+bool centred_menus() {
+    wchar_t path[MAX_PATH]{};
+    const auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!length || length == MAX_PATH) return false;
+    const auto folder = std::filesystem::path(path).parent_path();
+    std::error_code error;
+    return std::filesystem::exists(folder / "lmb.toml", error) || std::filesystem::exists(folder.parent_path() / "lmb.toml", error);
+}
+
 } // namespace platform

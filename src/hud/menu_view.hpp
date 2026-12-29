@@ -24,6 +24,7 @@ void draw_hint(const std::string& text, float alpha);
 struct LessonAnimation {
     float shown{};
     float fresh{};      // 1 when there is a new list .. 0
+    float beside{};     // taken on the left of the gauge
     menu::Lesson::Tip last; // still drawn while it fades out
 };
 

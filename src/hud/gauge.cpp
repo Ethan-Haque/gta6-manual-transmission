@@ -1,5 +1,6 @@
 #include "hud/gauge.hpp"
 
+#include "hud/corner.hpp"
 #include "hud/look.hpp"
 #include "hud/theme.hpp"
 #include "trans/downshift.hpp"
@@ -65,15 +66,15 @@ bool usual_place(const HudConfig& hud) {
     return std::fabs(hud.x - usual.x) < 0.005f && std::fabs(hud.y - usual.y) < 0.005f;
 }
 
-// How far the gauge has to move left for the menu, 0 if it is not in its way.
-float room_for(mod::CornerMenu menu, const Config& config) {
+// How far the gauge has to move left for the menu, negative for right, 0 if it is not in its way.
+float room_for(mod::CornerMenu menu, const Config& config, const Animation& a) {
     if (menu == mod::CornerMenu::None) return 0.0f;
-    const auto corner = corner_of(menu);
+    const auto size = corner_of(menu);
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
     const auto at = place(config);
-    const float unit = screen.y / 1080.0f, reach = at.radius + kCornerGap * unit;
-    if (at.y + reach <= screen.y - corner.height * unit) return 0.0f;
-    return std::max(0.0f, at.x + reach - (screen.x - corner.width * unit)) / unit;
+    const float unit = screen.y / 1080.0f, gap = kCornerGap * unit, edge = screen.x - a.side;
+    if (at.y + at.radius + gap <= screen.y - size.height * unit) return 0.0f;
+    return corner::dodge({at.x - at.radius - a.beside, at.x + at.radius}, {edge - size.width * unit, edge}, gap, screen.x) / unit;
 }
 
 // The engine's data can be missing for a moment, or while the car sleeps: what is known of a vehicle stays.
@@ -132,7 +133,7 @@ Place place(const Config& config, float aside) {
 }
 
 void update(const mod::HudState& current, const Config& config, Animation& a, float dt) {
-    const float aside = room_for(current.corner, config);
+    const float aside = room_for(current.corner, config, a);
     a.aside = motion::approach(a.aside, aside, 20.0f, dt);
     if (std::fabs(aside - a.aside) < 0.25f) a.aside = aside;
     if (current.visible) {

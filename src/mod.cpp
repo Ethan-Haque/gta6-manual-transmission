@@ -1255,6 +1255,13 @@ menu::Lesson::Tip lesson_tip(float dt, const trans::GearboxOutput* out, float sp
 
 // The game shows these for as long as the button is held: left the car, up the people around, down the couple, right
 // the view. The phone has its buttons there the whole time it is out, and the D-pad only moves around in it.
+bool g_runner_centres{}; // platform::centred_menus
+
+bool centred_menus() {
+    const auto menus = g_config.hud.game_menus;
+    return menus == GameMenus::Auto ? g_runner_centres : menus == GameMenus::Centred;
+}
+
 CornerMenu corner_menu() {
     using Dpad = input::DpadHold;
     if (g_phone) return CornerMenu::Phone;
@@ -1425,6 +1432,7 @@ void publish(const trans::GearboxOutput* out, float speed, bool is_driver, const
     hud.vehicle = g_vehicle.high ^ g_vehicle.low;
     hud.vehicle_class = g_vehicle_class;
     hud.corner = corner_menu();
+    hud.centred_menus = centred_menus();
     read_indicators(hud);
     hud.redline = trans::shift_point(g_redline, g_config.gearbox.shift_light_rpm);
     hud.message = g_message;
@@ -1988,6 +1996,8 @@ void begin() {
     mtlog::start();
     mtlog::writef("---- GTA 6 Manual Transmission " MT_VERSION " starting (built %s) ----", platform::build_time().c_str());
     mtlog::writef("Runner: %s", platform::program().c_str());
+    g_runner_centres = platform::centred_menus();
+    if (g_runner_centres) mtlog::write("This runner keeps the game's menus in the middle 16:9 of a wider screen.");
     load_config();
     g_manual_enabled = g_config.enabled;
     g_driver.set_host({prepare_drive, record_drive, [] { stop_tests(nullptr); }, [] {

@@ -10,7 +10,8 @@ namespace renderer {
 
 struct Callbacks {
     bool (*wanted)();                  // is there anything to draw? Otherwise the frame is left alone
-    bool (*prepare)(const ImVec2&);    // between frames; true if the fonts changed
+    // Between frames, with the size of the layout and how much wider than the frame it is (stretch.hpp); true if the fonts changed.
+    bool (*prepare)(const ImVec2&, float stretch);
     void (*draw)();                    // between NewFrame and Render
     float (*hdr_nits)();
 };

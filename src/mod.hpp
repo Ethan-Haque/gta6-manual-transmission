@@ -55,6 +55,7 @@ struct HudState {
     HandbrakeLamp handbrake{HandbrakeLamp::None};
     bool indicator_left{}, indicator_right{}; // switched on, whether lit or dark right now
     CornerMenu corner{CornerMenu::None}; // the gauge makes room for it
+    bool centred_menus{};     // it is in the corner of the middle 16:9, not of the screen
     std::string message;     // short notice (stalled, shift refused, ...)
     float message_age{99.0f};
     Match match{Match::None}; // of the last shift

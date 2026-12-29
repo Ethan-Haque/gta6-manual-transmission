@@ -177,6 +177,7 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
 - **It steps aside for the game.** In the pause menu, the map, loading screens and fades the gauge and menu disappear, and all buttons go back to
   the game. The same goes for a mod shop, a Pay 'n' Spray, a scene or the slow-motion shot of a crash. While you have the phone out, or hold
   the D-pad for one of the game's menus in the bottom right corner, the gauge makes room. In its usual place, **Bottom right**, it sits above incoming texts and calls.
+  If it moves into those menus on an ultrawide screen, change **Gauge > Game Menus**.
 - After a crash you drive on in the gear you were in, or in neutral if the car stands. After the other interruptions the car is in neutral.
 
 ## Sound, rumble and triggers

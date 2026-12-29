@@ -60,4 +60,6 @@ std::string program() {
     return "PengVIn, " + std::filesystem::read_symlink("/proc/self/exe", error).filename().string();
 }
 
+bool centred_menus() { return false; }
+
 } // namespace platform

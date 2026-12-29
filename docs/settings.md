@@ -84,6 +84,7 @@ The defaults here and in Driving Feel are those of Easy.
 | Style | `[hud] style` | `auto` | one of the [looks](driving.md#the-gauge) for every vehicle |
 | Size | `[hud] scale` | 1 | |
 | Position | `[hud] x`, `y` | 0.86, 0.78 | shares of the window; any other place only in `mt.ini`. Bottom right (0.86, 0.78) stays above the game's texts and calls at every size |
+| Game Menus | `[hud] game_menus` | `auto` | on a screen wider than 16:9, where the game shows the phone and D-pad menus, which [the gauge makes room for](driving.md#the-gauge): `edge` of the screen, or `centred` in its middle 16:9. Auto is `centred` in LMB and `edge` in other runners |
 | Speed Unit | `[hud] mph` | km/h (`false`) | |
 | Show Inputs | `[hud] inputs` | off | your [pedals and shift buttons](driving.md#the-gauge) beside the gauge, for videos |
 | Shift Feedback | `[hud] shift_notice` | on | lights up after a shift: how well the revs matched |

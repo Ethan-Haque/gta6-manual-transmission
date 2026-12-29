@@ -10,7 +10,9 @@ namespace gauge {
 
 struct Animation {
     float shown{};         // 0 hidden .. 1 visible
-    float aside{};         // moved left for a menu of the game, for a screen 1080 high
+    float aside{};         // moved left for a menu of the game, negative for right, for a screen 1080 high
+    float side{};          // what the game's menus leave empty at the right of the screen, see corner.hpp
+    float beside{};        // taken on the left of the gauge, by the inputs and the lesson
     float rpm{};           // eased towards the real revs
     motion::Spring needle; // the same, with some swing
     motion::Marker marker; // the revs to match

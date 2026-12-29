@@ -187,6 +187,14 @@ TEST(menu_changes_the_cars_and_the_gauge) {
     tap(m, c, key(&Input::right));
     CHECK(c.hud.look == GaugeLook::Modern);
     CHECK(row(m, c, "Style").value == "Modern");
+    to(m, c, "Game Menus");
+    CHECK(row(m, c, "Game Menus").value == "Auto");
+    tap(m, c, key(&Input::left));
+    CHECK(c.hud.game_menus == GameMenus::Centred);
+    tap(m, c, key(&Input::left));
+    CHECK(row(m, c, "Game Menus").value == "Screen edge");
+    tap(m, c, key(&Input::reset));
+    CHECK(c.hud.game_menus == GameMenus::Auto);
     to(m, c, "Shift Feedback");
     CHECK(tap(m, c, key(&Input::select)).changed);
     CHECK(!c.hud.shift_notice);
