@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 // Tells when the game has the controls though the world goes on and the player sits at the wheel: a mod shop, a Pay 'n' Spray, a
@@ -15,6 +16,7 @@ struct Signals {
     bool gameplay_cam{true};  // the ordinary camera
     bool cinematic_cam{};     // also while driving, when the player picks that view
     float frame_time{-1.0f};  // seconds that passed in the game in the last frame, negative when unknown
+    float script_scale{-1.0f}; // how slow the scripts set the world, negative when unknown
 };
 
 class ControlGate {
@@ -25,10 +27,13 @@ public:
     static constexpr float kHeld = 0.6f;                 // seconds the game brakes a car before it counts: at a garage door it does for 0.33
     static constexpr float kHitch = 0.1f;                // the game cuts such a frame short, which is not slow motion
     static constexpr float kSlowest = 0.05f;
+    static constexpr float kWheelScale = 0.1f, kWheelMargin = 0.02f; // of the scripts, with a wheel of the game open; shots have 0.2 and more
 
     // `dt`: real seconds. True while the game has the controls.
     bool update(const Signals& s, float dt) noexcept {
         measure(s.frame_time, dt);
+        scale_seen_ = scale_seen_ || std::abs(s.script_scale - 1.0f) < kWheelMargin; // else the native is not understood
+        wheel_open_ = scale_seen_ && std::abs(s.script_scale - kWheelScale) < kWheelMargin;
         // A native that has never seen the ordinary camera is not understood: the mod must not stay off because of it.
         cam_seen_ = cam_seen_ || s.gameplay_cam;
         // The menu of a mod shop, which a scripted camera always leads to. By itself a held car is nothing: the game holds one in the
@@ -54,6 +59,8 @@ public:
     [[nodiscard]] bool taken() const noexcept { return taken_; }
     // Whether it was more than the shot of a crash the last time: the car may stand elsewhere, or roll another way.
     [[nodiscard]] bool after_scene() const noexcept { return after_scene_; }
+    // The radio or weapon wheel is open: the player drives on, but the buttons and the mouse wheel are the game's.
+    [[nodiscard]] bool wheel_open() const noexcept { return wheel_open_; }
     [[nodiscard]] bool slow() const noexcept { return slow_; }
     // Game seconds per real one: 1 unless time is slow.
     [[nodiscard]] float time_scale() const noexcept { return slow_ ? std::clamp(scale_, kSlowest, 1.0f) : 1.0f; }
@@ -72,7 +79,7 @@ private:
         slow_ = slow;
     }
 
-    bool cam_seen_{}, time_seen_{}, taken_{}, scene_{}, after_scene_{}, slow_{};
+    bool cam_seen_{}, time_seen_{}, taken_{}, scene_{}, after_scene_{}, slow_{}, scale_seen_{}, wheel_open_{};
     float back_{}, held_{}, scale_{1.0f}, slowest_{1.0f}, measured_{};
 };
 

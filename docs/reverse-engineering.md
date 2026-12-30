@@ -400,6 +400,10 @@ game brakes the car, too, for 0.33 s, so it counts after 0.6 s. In a Pay 'n' Spr
 
 The slow shot of a crash is the cinematic camera with slow time, down to 0.19 of `GET_FRAME_TIME` over the real time. The log has every change (`Control: ...`).
 
+`_GET_SCRIPT_TIME_SCALE` was exactly 0.10 for seconds at a time in several logs, in cars and on foot, and 1.00 otherwise, apart from 0.20 and 0.25 in
+scenes and crash shots. The mod takes 0.10 for an open radio or weapon wheel (`ControlGate::wheel_open`) and gives the buttons back. With that the
+radio's tabs could be scrolled in PengVIn. Whether focus mode sets it too is not known. The log has it as `wheel open`.
+
 Of no use for this: `0xBF3072E0CFFAE89E`, called `IS_PLAYER_CONTROL_ON` in VISE's list, only tells whether some object exists, and says no while driving
 too. `_IS_ENTITY_FROZEN`, `_GET_IS_VEHICLE_SCRIPT_CONTROLLED` and `_IS_IN_SCRIPTED_ACTION` stay false in the shop.
 

@@ -138,3 +138,17 @@ TEST(a_frame_time_that_makes_no_sense_changes_nothing) {
         CHECK_NEAR(gate.time_scale(), 1.0f, 1e-6f);
     }
 }
+
+TEST(the_radio_and_weapon_wheels_show_by_the_time_the_scripts_set) {
+    auto s = at_scale(1.0f);
+    const auto open_at = [&s](ControlGate& gate, float scale) {
+        s.script_scale = scale;
+        CHECK(!gate.update(s, kFrame)); // the player drives on
+        return gate.wheel_open();
+    };
+    ControlGate gate;
+    CHECK(!open_at(gate, 0.1f)); // never seen at 1: not understood
+    CHECK(!open_at(gate, 1.0f));
+    CHECK(open_at(gate, 0.1f)); // at once, unlike the measured time
+    for (const float other : {1.0f, 0.25f, 0.2f, 0.0f, -1.0f}) CHECK(!open_at(gate, other));
+}

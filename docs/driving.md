@@ -214,6 +214,7 @@ If the menu and lesson show the wrong button names, set **Controls > Controller 
 ## Keyboard and mouse
 
 - One flick of the mouse wheel is one gear. While it shifts, it does not switch weapons, except with Tab held.
+- While the game's radio or weapon wheel is open, the mouse wheel, keys and buttons are the game's and nothing shifts. The car drives on.
 - The Windows runners turn many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and does not take
   the game's keys for a controller. It knows the runners' default keys only: if you changed those, a key can do two things at once.
 - Darner gives the game the keys themselves by default. The mod notices when you first hold W in a car for a moment, and then keeps its own keys from
