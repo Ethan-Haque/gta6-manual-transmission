@@ -10,6 +10,8 @@ import sys
 CLEAN_MATCH = 0.08     # of the engine's range, as kCleanMatch in src/trans/downshift.hpp
 STANDSTILL = 0.3       # m/s
 JOLT_WINDOW = 0.05     # seconds the acceleration is averaged over
+SLEPT = 0.01           # seconds at exactly 0 m/s: tapping the clutch wakes a car right after it fell asleep
+FREE_FALL = -0.12      # m/s
 
 
 def load(path):
@@ -204,6 +206,22 @@ def creep(rows):
     return best
 
 
+def wakes(rows):
+    """Each time the car starts to move after its physics slept: (time, slept in s, lowest vertical speed, dip in mm). One that has lost its wheels for
+    a step falls freely, about 0.245 m/s after 25 ms."""
+    found, since = [], None
+    for i, row in enumerate(rows):
+        if row["speed"] == 0:
+            since = row["t"] if since is None else since
+            continue
+        if since is not None and row["t"] - since >= SLEPT:
+            after = until(rows, i, 0.3)
+            dip = (rows[i - 1]["pos_z"] - min(r["pos_z"] for r in after)) * 1000 if row.get("pos_z", -99) != -99 else 0.0
+            found.append((row["t"], row["t"] - since, min(r["vel_z"] for r in after[:3]), dip))
+        since = None
+    return found
+
+
 def segments(rows):
     """(name, rows) for each step of a scripted drive; the whole file as one otherwise."""
     if not rows or "step" not in rows[0]:
@@ -220,6 +238,10 @@ def figures(rows):
     """One flat table of numbers for a run, to compare with other runs of the same script."""
     out = {"seconds": rows[-1]["t"] - rows[0]["t"], "stalls": len(stalls(rows)), "top_speed": max(r["speed"] for r in rows),
            "wheelspin": wheelspin(rows), "slide_deg": slide_angle(rows), "creep_m": creep(rows), **full_gas(rows)}
+    woken = wakes(rows)
+    out["wakes"] = len(woken)
+    out["wake_drops"] = sum(w[2] < FREE_FALL for w in woken)
+    out["wake_dip_mm"] = max((w[3] for w in woken), default=0.0)
     for n, s in enumerate(shifts(rows), 1):
         key = f"shift{n}_{s['from']}{s['to']}_"
         for name in ("miss_rpm", "gap_s", "sync_s", "jolt_back", "jolt_ahead", "gained", "surge"):
@@ -255,6 +277,7 @@ def report(path):
           f"stalls {f['stalls']}, wheelspin {f['wheelspin']:.1f} m/s, slide {f['slide_deg']:.0f} deg, creep {f['creep_m']:.3f} m")
     print(f"  full gas {f['full_gas_s']:.1f} s: throttle cut {f['gas_cut_s']:.2f} s, near idle {f['near_idle_s']:.2f} s, "
           f"clutch jumps {f['clutch_jumps']}")
+    print(f"  wakes {f['wakes']}, of them without wheels {f['wake_drops']}, deepest dip {f['wake_dip_mm']:.1f} mm")
     for l in launches(rows):
         print(f"  {l['t']:6.2f}  launch in {l['gear']}: together after {show(l['together_s'])} s, lowest {l['lowest_rpm']:.0f} rpm, "
               f"strongest {l['strongest']:.1f} m/s2, 50 km/h {show(l['to_50_s'])} s")

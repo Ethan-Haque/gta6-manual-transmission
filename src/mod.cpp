@@ -163,9 +163,8 @@ bool g_found_stalled{};     // the player left it stalled, and it has not run si
 bool g_taken{};             // somebody else drove this car before the player
 trans::RestHold g_rest;
 bool g_rest_now{};
-trans::Settle g_settle;
+trans::Waker g_waker;
 trans::DeadHold g_dead_hold;
-bool g_asleep{};            // we put the car's physics to sleep
 // The car the player got out of, worked on while they are on foot.
 struct LeftCar {
     Guid car{};
@@ -272,7 +271,6 @@ constexpr std::uint32_t kDrivetrainComponent = 16;
 bool g_drove{}; // the manual gearbox has worked this car
 
 void restore_power();
-void wake_vehicle();
 void release_handbrake();
 void stop_tests(const char* reason);
 
@@ -359,7 +357,6 @@ void watch_theft(Guid vehicle) {
     if (g_theft.locked() && !before) {
         g_starter.stop();
         restore_power();
-        wake_vehicle();
         mtlog::write("This car has to be stolen first: it is the game's until then.");
     }
     if (g_theft.released()) {
@@ -480,19 +477,11 @@ void tell_handbrake(trans::Handbrake::Change change) {
     }
 }
 
-// Lets the car move again, before anything drives it.
-void wake_vehicle() {
-    if (g_asleep && g_vehicle.valid() && invoke<bool>(g_config.natives.entity_exists, g_vehicle))
-        invoke<void>(g_config.natives.set_dynamic, g_vehicle, true);
-    g_asleep = false;
-}
-
 // Hands the car back to the game: engine allowed to auto-start again, nothing frozen.
 void release_vehicle() {
     stop_tests("vehicle changed");
     g_starter.stop();
     restore_power();
-    wake_vehicle();
     release_handbrake();
     leave_vehicle();
     if (g_vehicle.valid() && g_engine_held_off && invoke<bool>(g_config.natives.entity_exists, g_vehicle)) {
@@ -506,7 +495,6 @@ void hand_over() {
     stop_tests("somebody else drives");
     g_starter.stop();
     restore_power();
-    wake_vehicle();
     release_handbrake();
     g_brake.release();
     if (g_engine_held_off) set_engine(g_vehicle, true, false, false);
@@ -782,7 +770,7 @@ bool open_csv(const std::string& name) {
     }
     for (int i = 0; i < physics_hook::kWheels; ++i)
         for (const char* value : {"driven", "speed", "radius", "brake", "handbrake", "drag"}) g_csv << ",w" << i << '_' << value;
-    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,put_to_sleep,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake,r2_game,r2_game_a,r2_game_b,r2_game_c,r2_mod,r2_mod_hz";
+    g_csv << ",drive_torque,drive_inertia,drive_limit,simulated,died,player_throttle,downshift,shift_miss,slide,slide_hold,slipping,money_shifts,pending,hold,sim_throttle,pos_x,pos_y,pos_z,parked,pulled,step,steer,clutch_pressed,clock,game_low,game_high,mod_low,mod_high,engine_brake,r2_game,r2_game_a,r2_game_b,r2_game_c,r2_mod,r2_mod_hz,touching";
     g_csv << '\n';
     return true;
 }
@@ -832,7 +820,7 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     const auto digits = g_csv.precision(9); // millimetres, kilometres from the origin
     vec(position);
     g_csv.precision(digits);
-    g_csv << ',' << g_asleep << ',' << g_brake.on() << ',' << handbrake_held;
+    g_csv << ',' << g_brake.on() << ',' << handbrake_held;
     const auto& c = g_driver.controls();
     g_csv << ',' << (g_driver.driving() ? g_driver.step_name() : "drive") << ',' << c.steer << ',' << c.clutch;
     const auto digits_of_clock = g_csv.precision(14); // milliseconds, to find a frame of a film
@@ -843,7 +831,7 @@ void write_csv_row(float dt, float speed, bool handbrake_held) {
     g_csv << ',' << e.engine_brake;
     const auto r2 = trigger_effects::game_effect();
     g_csv << ',' << r2.kind << ',' << r2.values[0] << ',' << r2.values[1] << ',' << r2.values[2] << ','
-          << static_cast<int>(g_trigger_now.amplitude) << ',' << static_cast<int>(g_trigger_now.frequency);
+          << static_cast<int>(g_trigger_now.amplitude) << ',' << static_cast<int>(g_trigger_now.frequency) << ',' << e.touching;
     g_csv << '\n';
 }
 
@@ -1318,7 +1306,6 @@ void run_driver(float dt, float speed, bool in_world, bool paused = false) {
 // Every test starts alike: in neutral, engine on, handbrake off.
 void prepare_drive() {
     stop_tests("test driver");
-    wake_vehicle();
     g_starter.stop();
     g_brake.release();
     g_gearbox.reset(true);
@@ -1514,7 +1501,6 @@ bool watch_control(float dt) {
         stop_tests("the game has the controls");
         g_starter.stop();
         restore_power();
-        wake_vehicle();
     }
     if (before && !taken) g_resume = true;
 
@@ -1911,14 +1897,10 @@ void tick() {
         g_rest_now = false;
     }
     // Asleep the starter turns slowly or not at all.
-    const bool may_sleep = (g_rest_now || dead_hold) && !engine_starting() && !g_start_clutch.active() && !g_engine_watch.waiting() && !g_engine_watch.turning();
-    if (g_settle.update(may_sleep, speed, game_dt) && natives::available(n.set_dynamic)) {
-        invoke<void>(n.set_dynamic, vehicle, false);
-        if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);
-        g_asleep = true;
-    } else if (g_asleep && !may_sleep) {
-        wake_vehicle();
-    }
+    const bool starts = engine_starting() || g_start_clutch.active() || g_engine_watch.waiting() || g_engine_watch.turning();
+    if (!out) g_waker = {};
+    else if (g_waker.update((g_rest_now || dead_hold) && !starts, speed, control.engagement, engine_starting()) && natives::available(n.set_dynamic))
+        invoke<void>(n.set_dynamic, vehicle, true);
     physics_hook::set_control(control);
     straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
@@ -2038,7 +2020,6 @@ void hand_back() {
         update_rumble(nullptr, 0.0f);
         g_stopping = true;
         physics_hook::set_control({});
-        wake_vehicle();
         restore_power();
         pad_hook::set_captured(0);
         wheel::claim(0);

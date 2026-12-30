@@ -91,7 +91,7 @@ struct NativeHashes {
     std::uint64_t entity_coords = 0x6C660BB25792A0F9;     // GET_ENTITY_COORDS(entity, bool): in the world, unlike the vehicle object's
     std::uint64_t set_velocity = 0x91692E90E3664484;      // SET_ENTITY_VELOCITY(entity, Vector3)
     std::uint64_t in_air = 0xB68DFF497791C813;            // IS_ENTITY_IN_AIR(entity)
-    std::uint64_t set_dynamic = 0x09931CBB0403BB8C;       // SET_ENTITY_DYNAMIC(entity, bool): false puts its physics to sleep
+    std::uint64_t set_dynamic = 0x09931CBB0403BB8C;       // SET_ENTITY_DYNAMIC(entity, bool): true wakes its physics; never false, see trans::Waker
     std::uint64_t set_burnout = 0x59D3075D3CDA5945;       // SET_VEHICLE_BURNOUT(veh, bool)
     // From the VISE project's disassembly of 1.0.2.1.
     std::uint64_t screen_faded_out = 0x20D007B80AB8D37F;  // IS_SCREEN_FADED_OUT()

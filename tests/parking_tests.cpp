@@ -49,21 +49,29 @@ TEST(the_hold_lets_go_when_the_clutch_bites) {
     CHECK(!hold.update(0.0f, nan, 0.0f));
 }
 
-TEST(a_held_car_is_put_to_sleep_once_it_has_settled) {
-    Settle settle;
-    const auto after = [&settle](bool held, float speed, float seconds) {
-        bool sleep = false;
-        for (float t = 0.0f; t < seconds; t += 0.01f) sleep = settle.update(held, speed, 0.01f);
-        return sleep;
-    };
-    CHECK(!after(true, 0.12f, 1.0f)); // still bouncing
-    CHECK(!after(true, 0.05f, 0.05f));
-    CHECK(after(true, 0.05f, 0.1f));
-    CHECK(!settle.update(true, 0.0f, 0.01f)); // sleeps already
-    CHECK(settle.update(true, 0.01f, 0.01f)); // something woke it
-    CHECK(!settle.update(false, 0.01f, 0.01f));
-    CHECK(!settle.update(true, 0.01f, 0.01f));
-    CHECK(!after(true, std::numeric_limits<float>::quiet_NaN(), 1.0f));
+TEST(a_resting_car_is_left_asleep) {
+    Waker waker;
+    CHECK(!waker.update(true, 0.0f, 0.0f, false));
+    CHECK(!waker.update(true, 0.1f, 0.0f, false));
+    CHECK(!waker.update(true, 0.0f, 1.0f, false)); // stalled in gear, the brake holds it
+}
+
+TEST(a_car_wakes_once_when_it_is_let_go) {
+    Waker waker;
+    CHECK(!waker.update(false, 0.0f, 0.0f, false)); // it never rested: a hill
+    CHECK(!waker.update(true, 0.0f, 0.0f, false));
+    CHECK(waker.update(false, 0.0f, 0.0f, false));
+    CHECK(!waker.update(false, 0.0f, 0.0f, false));
+}
+
+TEST(a_slow_car_is_kept_awake_while_something_moves_it) {
+    Waker waker;
+    for (int i = 0; i < 5; ++i) {
+        CHECK(waker.update(false, 0.02f, 0.05f, false)); // the clutch bites
+        CHECK(waker.update(false, -0.02f, 0.0f, true));  // the starter
+    }
+    CHECK(!waker.update(false, 1.5f, 1.0f, false)); // it drives
+    CHECK(!waker.update(false, std::numeric_limits<float>::quiet_NaN(), 1.0f, false));
 }
 
 TEST(a_stuck_wheel_turns_with_the_road) {
