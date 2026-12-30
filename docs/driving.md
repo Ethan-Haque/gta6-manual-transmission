@@ -133,6 +133,8 @@ The mod knows about 185 of the game's cars and what they are modelled on; the ot
 
 - **The lever takes time**, from 0.02 s on a superbike to 0.12 s in a truck: an ordinary tap of the clutch is long enough. With **Rushed Shifts Grind**
   on, letting go much too early in a slow one grinds, and the gear waits: it slips in by itself once the revs match, or when you press the clutch again.
+- **A shift just before the clutch** still counts: the gear goes in if the clutch follows within 0.04 s. Later it is refused. With clutchless
+  shifts the car is then left in neutral.
 - **Gears**: the game often has seven or eight of an automatic. **Real Gear Ratios** gives cars those of a real manual gearbox. Top gear stays as long as
   the game's, and first stays near it.
 - **The redline** is that of the dial in the car's cabin, where the mod knows it: 5500 rpm in the '85 Futo, whose engine reaches 7100. Where the dial

@@ -26,6 +26,16 @@ GearboxOutput run_for(Gearbox& box, float seconds, const DriverInput& input, con
     }
     return out;
 }
+// Nothing happens at once: the clutch may be just behind. What comes of it when it is not.
+Event refusal(Gearbox& box, DriverInput input, const VehicleSnapshot& vehicle) {
+    const int gear = box.gear();
+    Event event = box.update(kDt, input, vehicle).event;
+    CHECK_EQ(event, Event::None);
+    input.shift_up = input.shift_down = false;
+    for (float t = 0.0f; t < kEarlyShift + 2.0f * kDt && event == Event::None; t += kDt) event = box.update(kDt, input, vehicle).event;
+    CHECK_EQ(box.gear(), gear);
+    return event;
+}
 } // namespace
 
 TEST(starts_in_neutral_with_engine_running) {
@@ -40,12 +50,9 @@ TEST(starts_in_neutral_with_engine_running) {
 TEST(shifting_needs_the_clutch) {
     Gearbox box;
     box.reset();
-    auto out = box.update(kDt, up(0.0f), at(0));
-    CHECK_EQ(out.event, Event::ShiftRefused);
-    CHECK_EQ(out.gear, kNeutral);
-    out = box.update(kDt, up(0.3f), at(0)); // below clutch_shift_threshold
-    CHECK_EQ(out.event, Event::ShiftRefused);
-    out = box.update(kDt, up(1.0f), at(0));
+    CHECK_EQ(refusal(box, up(0.0f), at(0)), Event::ShiftRefused);
+    CHECK_EQ(refusal(box, up(0.3f), at(0)), Event::ShiftRefused); // below clutch_shift_threshold
+    const auto out = box.update(kDt, up(1.0f), at(0));
     CHECK_EQ(out.event, Event::Shifted);
     CHECK_EQ(out.gear, 1);
 }
@@ -308,7 +315,7 @@ TEST(shift_just_after_letting_go_of_the_clutch_still_counts) {
     CHECK_EQ(box.update(0.05f, up(0.0f), at(10)).event, Event::Shifted);
     CHECK_EQ(box.gear(), 1);
     run_for(box, 0.3f, {}, at(10));
-    CHECK_EQ(box.update(kDt, up(0.0f), at(10)).event, Event::ShiftRefused);
+    CHECK_EQ(refusal(box, up(0.0f), at(10)), Event::ShiftRefused);
 }
 
 TEST(a_bit_of_gas_prevents_a_stall_but_none_does_not) {
@@ -506,27 +513,27 @@ TEST(clutchless_shifts_are_refused_when_they_cannot_work) {
     auto box = in_third();
     auto gas = up(0.0f);
     gas.throttle = 0.8f;
-    CHECK_EQ(box.update(kDt, gas, rolling(0.6f)).event, Event::OnTheGas);
+    CHECK_EQ(refusal(box, gas, rolling(0.6f)), Event::OnTheGas);
     CHECK_EQ(box.gear(), 3);
     auto fast = rolling(0.6f);
     fast.gear_rpm[2] = 1.05f;
     CHECK_EQ(box.update(kDt, down(0.0f), fast).event, Event::TooFastForGear);
     auto fixed = rolling(0.6f);
     fixed.free_revs = false; // the game works the revs
-    CHECK_EQ(box.update(kDt, up(0.0f), fixed).event, Event::ShiftRefused);
+    CHECK_EQ(refusal(box, up(0.0f), fixed), Event::ShiftRefused);
     CHECK_EQ(box.gear(), 3);
     GearboxConfig off;
     off.clutchless_shifts = false;
     auto strict = in_third(off);
-    CHECK_EQ(strict.update(kDt, up(0.0f), rolling(0.6f)).event, Event::ShiftRefused);
+    CHECK_EQ(refusal(strict, up(0.0f), rolling(0.6f)), Event::ShiftRefused);
 
     Gearbox standing(clutchless());
     standing.reset();
     auto still = at(0);
     still.free_revs = true;
     still.game_rpm = 0.15f;
-    CHECK_EQ(standing.update(kDt, up(0.0f), still).event, Event::ShiftRefused);
-    CHECK_EQ(standing.update(kDt, down(0.0f), still).event, Event::ShiftRefused); // reverse
+    CHECK_EQ(refusal(standing, up(0.0f), still), Event::ShiftRefused);
+    CHECK_EQ(refusal(standing, down(0.0f), still), Event::ShiftRefused); // reverse
 }
 
 TEST(only_the_clutch_pedal_allows_a_money_shift) {
@@ -899,7 +906,7 @@ TEST(other_shifts_work_at_once_after_going_straight_to_first) {
 TEST(straight_to_first_after_a_stall_needs_the_clutch) {
     auto box = driving_in(5);
     CHECK_EQ(run_for(box, 2.0f, {}, at(0)).event, Event::Stalled);
-    CHECK_EQ(box.update(kDt, down(0.0f), at(0)).event, Event::ShiftRefused);
+    CHECK_EQ(refusal(box, down(0.0f), at(0)), Event::ShiftRefused);
     CHECK_EQ(box.gear(), 5);
     CHECK_EQ(box.update(kDt, down(), at(0)).gear, 1);
 }
@@ -927,4 +934,85 @@ TEST(without_straight_to_first_the_gears_go_down_one_by_one) {
     off.straight_to_first = false;
     auto box = driving_in(5, off);
     CHECK_EQ(box.update(kDt, down(), at(0)).gear, 4);
+}
+
+namespace {
+// Shifts and presses the clutch `ahead` seconds later. Counts the events that tell of a refusal.
+int shift_ahead(Gearbox& box, DriverInput input, const VehicleSnapshot& vehicle, float dt, float ahead, float until = 0.6f) {
+    int refused = 0;
+    for (float t = 0.0f; t < until; t += dt) {
+        input.clutch_pedal = t >= ahead ? 1.0f : 0.0f;
+        const auto event = box.update(dt, input, vehicle).event;
+        refused += event == Event::ShiftRefused || event == Event::OnTheGas;
+        input.shift_up = input.shift_down = input.neutral = false;
+    }
+    return refused;
+}
+} // namespace
+
+TEST(a_shift_just_before_the_clutch_counts_once) {
+    for (const float dt : {1.0f / 45.0f, 1.0f / 60.0f, 1.0f / 140.0f})
+        for (const float ahead : {0.01f, 0.022f})
+            for (const float lever : {0.0f, 0.12f})
+                for (const float throttle : {0.0f, 1.0f}) // with gas on Hardcore it would not even come out of gear
+                    for (const auto& config : {GearboxConfig{}, clutchless()}) {
+                        for (const bool upwards : {true, false}) {
+                            auto box = in_third(config);
+                            auto input = upwards ? up() : down();
+                            input.throttle = throttle;
+                            CHECK_EQ(shift_ahead(box, input, slow_lever(lever), dt, ahead), 0);
+                            CHECK_EQ(box.gear(), upwards ? 4 : 2);
+                        }
+                    }
+}
+
+TEST(a_shift_long_before_the_clutch_is_refused_once) {
+    for (const float dt : {1.0f / 45.0f, 1.0f / 60.0f, 1.0f / 140.0f})
+        for (const float ahead : {0.05f, 0.1f, 0.2f, 9.0f}) {
+            auto box = in_third(GearboxConfig{});
+            CHECK_EQ(shift_ahead(box, up(), rolling(0.6f), dt, ahead), 1);
+            CHECK_EQ(box.gear(), 3);
+        }
+}
+
+// Off the gas on Hardcore the gear is out already, and waits for the revs.
+TEST(a_late_clutch_does_not_save_a_shift_without_it) {
+    for (const float dt : {1.0f / 45.0f, 1.0f / 60.0f, 1.0f / 140.0f})
+        for (const float ahead : {0.05f, 0.1f, 0.3f})
+            for (const float lever : {0.0f, 0.12f})
+                for (const bool upwards : {true, false}) {
+                    auto box = in_third();
+                    CHECK_EQ(shift_ahead(box, upwards ? up() : down(), slow_lever(lever), dt, ahead), 1);
+                    CHECK_EQ(box.gear(), kNeutral);
+                    CHECK_EQ(shift_ahead(box, upwards ? up() : down(), slow_lever(lever), dt, 0.0f), 0); // counts from the old gear
+                    CHECK_EQ(box.gear(), upwards ? 4 : 2);
+                }
+}
+
+TEST(something_else_replaces_a_shift_kept_for_the_clutch) {
+    auto neutral = in_third(GearboxConfig{});
+    neutral.update(kDt, up(0.0f), rolling(0.6f));
+    DriverInput n;
+    n.neutral = true;
+    CHECK_EQ(shift_ahead(neutral, n, rolling(0.6f), kDt, 0.02f), 0);
+    CHECK_EQ(neutral.gear(), kNeutral);
+
+    auto other = in_third(GearboxConfig{});
+    other.update(kDt, up(0.0f), rolling(0.6f));
+    CHECK_EQ(shift_ahead(other, down(), rolling(0.6f), kDt, 0.02f), 0);
+    CHECK_EQ(other.gear(), 2);
+
+    auto left = in_third(GearboxConfig{});
+    left.update(kDt, up(0.0f), rolling(0.6f));
+    left.reset();
+    CHECK_EQ(shift_ahead(left, {}, at(0), kDt, 0.02f), 0);
+    CHECK_EQ(left.gear(), kNeutral);
+
+    auto automatic = in_third(GearboxConfig{});
+    automatic.update(kDt, up(0.0f), rolling(0.6f));
+    GearboxConfig config;
+    config.auto_clutch = true;
+    automatic.set_config(config);
+    CHECK_EQ(shift_ahead(automatic, {}, rolling(0.6f), kDt, 0.02f), 0);
+    CHECK_EQ(automatic.gear(), 3);
 }

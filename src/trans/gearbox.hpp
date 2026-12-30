@@ -81,6 +81,8 @@ constexpr float kClutchlessThrottle = 0.15f;
 constexpr float kClutchlessTime = 0.8f; // seconds
 constexpr float kClutchlessLever = 0.5f; // of the lever's time: the load is off it, and the revs may not be missed on the way
 constexpr float kLeverGrace = 0.08f;     // seconds the clutch may come out before the lever is home
+// A shift this long before the clutch still counts. Of 1100 recorded taps 23 came up to 0.11 s too early: the best 15, up to 0.035 s, go in.
+constexpr float kEarlyShift = 0.04f; // seconds
 
 // A missed gear is forgotten below this: the next shift counts from neutral.
 constexpr float kForgetMiss = 4.5f; // m/s
@@ -114,6 +116,8 @@ public:
 
 private:
     [[nodiscard]] bool too_fast_for_reverse(const VehicleSnapshot& vehicle) const noexcept { return vehicle.forward > config_.reverse_max_speed; }
+    // As try_shift, but a shift just ahead of the clutch is kept instead of refused.
+    Event start_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready);
     Event try_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready);
     // Shifts without the pedal: is this gear in the reach of the revs, and has it just gone in or been missed?
     [[nodiscard]] Event try_clutchless(int target, const DriverInput& input, const VehicleSnapshot& vehicle);
@@ -147,6 +151,9 @@ private:
     bool fresh_{};              // no update since reset
     float since_clutch_{99.0f}; // seconds since the clutch was last pressed far enough to shift
     bool auto_shift_{};
+    DriverInput early_{};       // a shift made without the clutch, kept in case it comes after all
+    float early_left_{};        // seconds it still counts, 0 for none
+    Event early_event_{};       // why it was refused, told when the time is up
     float extra_tap_{};         // seconds for which one tap down is left out, see kExtraTap
     float top_speed_{-1.0f};
 };
