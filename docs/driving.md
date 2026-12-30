@@ -41,9 +41,10 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 
 ## Starting the engine
 
-- You always start in neutral when you get in. A parked car starts by itself as you sit down. One that you left stalled waits for the start
-  button.
-- To restart after a stall, press the start button with the clutch in or in neutral.
+- You always start in neutral when you get in. A parked car starts by itself as you sit down, also one that you left stalled or in gear.
+- You can pick a gear while the starter turns. Let the clutch out too early and it waits for the engine, then comes in as usual: give gas, or it
+  stalls.
+- To restart after a stall at the wheel, press the start button with the clutch in or in neutral.
 - A car that needs keys has to be stolen the game's way first, hotwired or with the right tool. Until then the mod leaves it alone: no gauge, no
   start button.
 - An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.

@@ -153,6 +153,7 @@ trans::GearSet g_gears;     // the real box in place of the game's, if any
 float g_redline{};          // of this car's own dial, as a share of its engine's range; 0 when it is not known
 int g_game_gears{};         // forward gears of the game's own box, 0 while unknown
 trans::Starter g_starter;
+trans::StartClutch g_start_clutch;
 trans::EngineWatch g_engine_watch;
 trans::TheftWatch g_theft;
 trans::Handbrake g_brake;
@@ -1644,6 +1645,7 @@ void tick() {
         g_freezes.clear();
         g_gearbox.reset(true);
         g_engine_watch = {};
+        g_start_clutch.reset();
         g_theft = {};
         g_last_forward_gear = 1;
         g_engine_seen = false;
@@ -1679,7 +1681,7 @@ void tick() {
     if (is_driver && !g_seated && !games_own()) {
         g_seated = true;
         g_found_stalled = g_brakes.left_stalled(vehicle);
-        g_engine_watch.enter(!g_found_stalled);
+        g_engine_watch.enter(true);
         g_theft.enter(g_brakes.has_run(vehicle));
         const auto left = g_brakes.take(vehicle);
         g_brake.enter(left);
@@ -1844,6 +1846,13 @@ void tick() {
             control.slip_clutch = false;
         }
         if (out->engine_on) g_dead_hold.release();
+        if (out->engine_on && control.direct_clutch && !g_config.gearbox.auto_clutch && !limited()) {
+            const auto engine = physics_hook::engine();
+            control.engagement = std::min(control.engagement, g_start_clutch.update({engine_starting(), speed <= trans::kStandstillSpeed,
+                1.0f - out->engagement, engine.rpm, engine.idle_rpm, g_config.clutch_bite, g_config.clutch_button_time}, game_dt));
+        } else {
+            g_start_clutch.reset();
+        }
         control.clutch_bite = g_config.clutch_bite;
         control.clutch_sync_time = g_config.clutch_sync_time * g_feel.grab;
         const bool pedal = !g_config.gearbox.auto_clutch;
@@ -1902,7 +1911,7 @@ void tick() {
         g_rest_now = false;
     }
     // Asleep the starter turns slowly or not at all.
-    const bool may_sleep = (g_rest_now || dead_hold) && !engine_starting() && !g_engine_watch.waiting() && !g_engine_watch.turning();
+    const bool may_sleep = (g_rest_now || dead_hold) && !engine_starting() && !g_start_clutch.active() && !g_engine_watch.waiting() && !g_engine_watch.turning();
     if (g_settle.update(may_sleep, speed, game_dt) && natives::available(n.set_dynamic)) {
         invoke<void>(n.set_dynamic, vehicle, false);
         if (!g_asleep) mtlog::writef("The car stands: put to sleep at %.3f m/s.", speed);
