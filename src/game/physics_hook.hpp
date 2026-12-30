@@ -46,6 +46,7 @@ struct Engine {
     int reverse_index{};   // of reverse in it, -1 for none, as on bikes: see trans::gear_index
     float engine_brake{};  // torque that the mod's engine braking puts on the wheels, Nm, 0 or negative
     float brake{};         // brake the simulation gets
+    int touching{};        // wheels that are on something, as the brake step gets it
     float sim_throttle{};  // and throttle, negative in reverse
     float inputs[kInputValues]{}; // the game's drive inputs before our change: throttle, brake, ...
     Wheel wheels[kWheels]{};

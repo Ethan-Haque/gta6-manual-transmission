@@ -172,6 +172,7 @@ std::atomic<float> g_game_first{}, g_game_top{};
 std::atomic<std::uintptr_t> g_foreign_ratio{}; // gearbox whose ratio is ours, not one of the game's
 std::atomic<float> g_engine_brake_used{}; // torque it puts on the wheels, Nm
 std::atomic<float> g_brake_used{}, g_throttle_used{};
+std::atomic<int> g_touching{};
 std::atomic<float> g_inputs[kInputValues]{};
 std::atomic<std::uint32_t> g_steps{};
 std::atomic<std::uintptr_t> g_seen{};
@@ -400,7 +401,10 @@ void MT_GAMECALL update_brakes_hook(std::uintptr_t step, float throttle, float b
     g_in_flight.fetch_add(1, std::memory_order_acq_rel);
     const auto vehicle = step ? *reinterpret_cast<const std::uintptr_t*>(step + kStepVehicle) : 0;
     if (vehicle)
-        if (const auto gearbox = *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox); stepped(gearbox)) brake_with_engine(vehicle, gearbox, dt);
+        if (const auto gearbox = *reinterpret_cast<const std::uintptr_t*>(vehicle + kVehicleGearbox); stepped(gearbox)) {
+            g_touching.store(touching, std::memory_order_relaxed);
+            brake_with_engine(vehicle, gearbox, dt);
+        }
     g_brake_original(step, throttle, brake, a, b, c, handbrake, d, e, touching, g, dt);
     g_in_flight.fetch_sub(1, std::memory_order_acq_rel);
 }
@@ -1000,6 +1004,7 @@ Engine engine() noexcept {
     for (int i = 0; i < kInputValues; ++i) e.inputs[i] = g_inputs[i].load(std::memory_order_relaxed);
     e.engine_brake = g_engine_brake_used.load(std::memory_order_relaxed);
     e.brake = g_brake_used.load(std::memory_order_relaxed);
+    e.touching = g_touching.load(std::memory_order_relaxed);
     e.sim_throttle = g_throttle_used.load(std::memory_order_relaxed);
     e.clutch_type = g_type.load(std::memory_order_relaxed);
     for (int i = 0; i < kWheels; ++i) {

@@ -41,9 +41,10 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 
 ## Starting the engine
 
-- You always start in neutral when you get in. A parked car starts by itself as you sit down. One that you left stalled waits for the start
-  button.
-- To restart after a stall, press the start button with the clutch in or in neutral.
+- You always start in neutral when you get in. A parked car starts by itself as you sit down, also one that you left stalled or in gear.
+- You can pick a gear while the starter turns. Let the clutch out too early and it waits for the engine, then comes in as usual: give gas, or it
+  stalls.
+- To restart after a stall at the wheel, press the start button with the clutch in or in neutral.
 - A car that needs keys has to be stolen the game's way first, hotwired or with the right tool. Until then the mod leaves it alone: no gauge, no
   start button.
 - An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.
@@ -65,8 +66,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 
 ## Shifting
 
-- **Into a gear** you need the clutch, or matching revs. Dropping into neutral needs neither. Reverse goes in below about 16 km/h, also while still
-  rolling forwards.
+- **Into a gear** you need the clutch, or matching revs. Dropping into neutral needs neither. Reverse goes in while the car
+  rolls forwards at up to about 40 km/h, and at any speed in a slide or rolling backwards.
 - **Upshifts**: clutch in, shift, clutch out. The gauge turns red when it is time.
 - **Downshifts want a blip.** The engine has to turn faster in a lower gear, and nobody does that for you: tap the gas with the clutch in until the revs
   reach the ring on the gauge.
@@ -133,6 +134,8 @@ The mod knows about 185 of the game's cars and what they are modelled on; the ot
 
 - **The lever takes time**, from 0.02 s on a superbike to 0.12 s in a truck: an ordinary tap of the clutch is long enough. With **Rushed Shifts Grind**
   on, letting go much too early in a slow one grinds, and the gear waits: it slips in by itself once the revs match, or when you press the clutch again.
+- **A shift just before the clutch** still counts: the gear goes in if the clutch follows within 0.04 s. Later it is refused. With clutchless
+  shifts the car is then left in neutral.
 - **Gears**: the game often has seven or eight of an automatic. **Real Gear Ratios** gives cars those of a real manual gearbox. Top gear stays as long as
   the game's, and first stays near it.
 - **The redline** is that of the dial in the car's cabin, where the mod knows it: 5500 rpm in the '85 Futo, whose engine reaches 7100. Where the dial

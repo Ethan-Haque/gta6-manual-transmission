@@ -148,9 +148,13 @@ touch for the reversing lamps too), and an engine above half its range (3400 rpm
 car that stands with the clutch open gets no pedal (`src/trans/pedals.cpp`), and its engine (`+0x34`) stays at idle for the game while the
 mod keeps the real revs for the gauge, the sound and the clutch (`g_resting` in `src/game/physics_hook.cpp`).
 The slip is there while driving too (60 to 130 mm/s along the car, either way), where nobody sees it, and it lasts until a stopped car falls
-asleep, 1.6 s in recordings. So a held car that has settled is put to sleep with `SET_ENTITY_DYNAMIC` (`0x09931CBB0403BB8C`, from VISE's
-list) and `false`. Recorded over five stops: its speed is 0 in the next frame and it does not move again, at the limiter either; after
-`true` it pulls away within 0.15 s.
+asleep: 1.0 s with the clutch open, no pedal and the hold on, in which a car moved 6 mm (recorded).
+
+`SET_ENTITY_DYNAMIC` (`0x09931CBB0403BB8C`, from VISE's list) with `false` puts it to sleep at once, but **do not use that**. In about every other
+wake the first step (25 ms) then runs without wheels: the brake function gets 0 of them on the ground, the car falls freely (0.245 m/s), drops
+15 to 20 mm, and the suspension throws it back up. Who wakes it makes no difference. A car that fell asleep by itself never did that, in over 60 wakes.
+With `true` it only wakes. The mod needs that (`trans::Waker` in `src/trans/parking.hpp`): neither the clutch's torque nor the starter wakes a
+car, and without a pedal the game even lets one fall asleep in the middle of a stalling engine's lurch.
 The position in the vehicle object (`e+0x70` in 1.0.2.1, found by the forward vector) is relative to a cell of the map, 32 m wide:
 it jumps by 32 at the edge. `SET_ENTITY_COORDS_NO_OFFSET` wants the one in the world, as `GET_ENTITY_COORDS` gives it. Recordings
 have that one since the test driver came (`pos_x` to `pos_z`; older ones the cell's) and the throttle the simulation gets

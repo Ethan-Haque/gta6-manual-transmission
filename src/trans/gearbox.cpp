@@ -19,7 +19,7 @@ void Gearbox::reset(bool engine_running) {
     lug_timer_ = 0.0f;
     auto_clutch_timer_ = 0.0f;
     auto_shift_ = false;
-    extra_tap_ = 0.0f;
+    extra_tap_ = early_left_ = 0.0f;
     auto_open_ = false;
     fresh_ = true;
     since_clutch_ = 99.0f;
@@ -64,8 +64,8 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
             if (config_.ignore_extra_tap && target < from - 1) extra_tap_ = kExtraTap;
         }
     }
-    // Already rolling backwards it slips in at any speed.
-    if (target == kReverse && gear_ != kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f)
+    // Sliding sideways or rolling backwards it slips in at any speed.
+    if (target == kReverse && gear_ != kReverse && too_fast_for_reverse(vehicle))
         return Event::TooFastForReverse;
     if (target != kNeutral && target == pending_ && lever_) return Event::None; // on its way already
     if (target == gear_) {
@@ -90,6 +90,16 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
     lug_timer_ = 0.0f;
     forget_pending();
     return Event::Shifted;
+}
+
+Event Gearbox::start_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready) {
+    early_left_ = 0.0f;
+    const Event event = try_shift(input, vehicle, clutch_ready);
+    if (clutch_ready || (event != Event::ShiftRefused && event != Event::OnTheGas)) return event;
+    early_ = input;
+    early_left_ = kEarlyShift;
+    early_event_ = event;
+    return Event::None;
 }
 
 // In gear the engine turns with the wheels, so its revs can never fit the next gear already: the lever first comes
@@ -132,7 +142,7 @@ bool Gearbox::revs_meet(const VehicleSnapshot& vehicle) noexcept {
 }
 
 Event Gearbox::update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready) {
-    if (missed_from_ != kNeutral && std::fabs(vehicle.speed) < config_.reverse_max_speed) missed_from_ = kNeutral;
+    if (missed_from_ != kNeutral && std::fabs(vehicle.speed) < kForgetMiss) missed_from_ = kNeutral;
     if (pending_ == kNeutral) return Event::None;
     lever_left_ -= dt;
     if (lever_) {
@@ -152,12 +162,26 @@ Event Gearbox::update_pending(float dt, const VehicleSnapshot& vehicle, bool clu
         forget_pending();
         return Event::None;
     }
-    // Pressing the clutch after all puts it in at once.
+    // Pressing the clutch after all puts a rushed gear in at once.
     const bool meet = revs_meet(vehicle);
     if (rushed_) clutch_ready = since_clutch_ <= 0.0f; // pressed again, not still counting from before
-    if (rushed_ && pending_ == kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f) {
+    if (rushed_ && pending_ == kReverse && too_fast_for_reverse(vehicle)) {
         forget_pending();
         return Event::None;
+    }
+    if (!rushed_ && clutch_ready && !(meet && lever_left_ <= 0.0f)) {
+        // The clutch came after the shift: just behind it is as good as with it, later is too late.
+        if (pending_time_ + dt > kEarlyShift) {
+            const int origin = origin_;
+            forget_pending();
+            missed_from_ = origin;
+            return Event::ShiftRefused;
+        }
+        if (lever_left_ > 0.0f) {
+            lever_ = true;
+            lever_grace_ = since_clutch_ + kLeverGrace;
+            return Event::None;
+        }
     }
     if (lever_left_ <= 0.0f && (clutch_ready || meet)) {
         gear_ = pending_;
@@ -199,12 +223,19 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     since_clutch_ = pedal >= config_.clutch_shift_threshold ? 0.0f : since_clutch_ + dt;
     const bool clutch_ready = since_clutch_ <= (config_.auto_clutch ? 0.0f : kLateShift);
 
+    if (config_.auto_clutch) early_left_ = 0.0f; // the setting was changed
     extra_tap_ = std::max(0.0f, extra_tap_ - dt);
     const bool other_shift = input.shift_up || input.neutral || input.select != kNoGear;
     const bool left_out = input.shift_down && !other_shift && extra_tap_ > 0.0f;
     if (left_out || other_shift) extra_tap_ = 0.0f;
-    if (other_shift || (input.shift_down && !left_out)) out.event = try_shift(input, vehicle, clutch_ready);
-    else out.event = update_pending(dt, vehicle, clutch_ready);
+    if (other_shift || (input.shift_down && !left_out)) {
+        out.event = start_shift(input, vehicle, clutch_ready);
+    } else if (early_left_ > 0.0f && early_left_ >= dt && clutch_ready) { // not a frame longer
+        out.event = start_shift(early_, vehicle, true);
+    } else {
+        out.event = update_pending(dt, vehicle, clutch_ready);
+        if (early_left_ > 0.0f && (early_left_ -= dt) <= 0.0f && out.event == Event::None) out.event = early_event_;
+    }
 
     if ((config_.auto_clutch || !config_.stalling || vehicle.no_engine) && stalled_) { // found off, or stalled before the setting was changed
         stalled_ = false;

@@ -354,7 +354,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
         g.launch_throttle = defaults.launch_throttle;
     }
     g.reverse_max_speed = doc.get_float("gearbox", "reverse_max_speed", g.reverse_max_speed);
-    if (g.reverse_max_speed == 2.0f) g.reverse_max_speed = trans::GearboxConfig{}.reverse_max_speed; // the old default
+    if (g.reverse_max_speed == 2.0f || g.reverse_max_speed == 4.5f) // the old defaults
+        g.reverse_max_speed = trans::GearboxConfig{}.reverse_max_speed;
     g.top_speed = doc.get_float("gearbox", "top_speed_estimate", g.top_speed);
     g.idle_rpm = doc.get_float("gearbox", "idle_rpm", g.idle_rpm);
     g.shift_light_rpm = doc.get_float("gearbox", "shift_light_rpm", g.shift_light_rpm);
@@ -650,7 +651,7 @@ std::string serialize_config(const Config& config) {
       << "\n"
       << "stall_time = " << number(g.stall_time) << "\n"
       << "launch_throttle = " << number(g.launch_throttle) << " ; up to this much gas pulling away can stall; full help from twice this\n"
-      << "reverse_max_speed = " << number(g.reverse_max_speed) << "  ; m/s, reverse goes in below this while rolling forwards\n"
+      << "reverse_max_speed = " << number(g.reverse_max_speed) << "  ; m/s forwards, reverse goes in below this\n"
       << "top_speed_estimate = " << number(g.top_speed) << " ; m/s\n"
       << "idle_rpm = " << number(g.idle_rpm) << "\n"
       << "shift_light_rpm = " << number(g.shift_light_rpm) << "\n"

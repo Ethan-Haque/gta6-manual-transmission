@@ -29,22 +29,22 @@ private:
     bool on_{};
 };
 
-// Until its physics goes to sleep a held car slips along by 0.1 m/s, for 1.6 s after a stop (recorded). So it is put to sleep as
-// soon as the suspension has all but settled.
-class Settle {
+// A standing car falls asleep in the physics after about a second, and neither the clutch nor the starter wakes it. Awake but slow it can even fall
+// asleep in the middle of a stalling engine's lurch. The mod never puts it to sleep itself: every other time such a car lost its wheels for the first
+// step awake, and dropped by 15 mm (recorded).
+class Waker {
 public:
-    // Whether to put the car to sleep now. `speed` is 0 once it is.
-    bool update(bool held, float speed, float dt) {
-        speed = std::fabs(speed);
-        if (!held || !(speed < kSettled)) calm_ = 0.0f; // also for NaN
-        else calm_ += dt;
-        return held && speed > 0.0f && calm_ >= kCalm;
+    // Whether to wake the car now. `rests`: it is held, and nothing is to move it. `starting`: the starter turns its engine.
+    bool update(bool rests, float speed, float engagement, bool starting) {
+        const bool let_go = rested_ && !rests;
+        rested_ = rests;
+        return !rests && (let_go || (std::fabs(speed) < kSlow && (engagement >= kBites || starting)));
     }
 
 private:
-    static constexpr float kSettled = 0.06f; // m/s
-    static constexpr float kCalm = 0.1f;     // seconds, or the turning point of a bounce would do
-    float calm_{};
+    static constexpr float kSlow = 1.0f;   // m/s
+    static constexpr float kBites = 0.05f; // as for RestHold
+    bool rested_{};
 };
 
 // Speed of a driven wheel that nothing holds, rad/s. The game leaves one that stands still at 0 until the car does 0.5 m/s, and

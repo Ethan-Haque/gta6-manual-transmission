@@ -416,7 +416,7 @@ Page help_page(const Config& config) {
     if (pedal)
         add_help(page, "Stop", "Hold the clutch and brake. Once you stand, shift down until the gauge shows N. Then you can let go of the clutch.",
             [](const Bindings& b) -> auto& { return b.shift_down; });
-    add_help(page, "Reverse", "Nearly stop, then shift down past 1st gear and neutral.",
+    add_help(page, "Reverse", "Slow down, then shift down past 1st gear and neutral.",
         [](const Bindings& b) -> auto& { return b.shift_down; });
     add_help(page, "Handbrake", "Tap it while you stand to set or release it. It is on after you get out, and comes off as you pull away.",
         [](const Bindings& b) -> auto& { return b.handbrake; });
