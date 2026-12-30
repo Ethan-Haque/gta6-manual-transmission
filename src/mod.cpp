@@ -36,6 +36,7 @@
 #include "trans/rumble.hpp"
 #include "trans/trigger_feel.hpp"
 #include "trans/slide.hpp"
+#include "input/corner_signals.hpp"
 #include "input/dpad_hold.hpp"
 #include "input/input.hpp"
 #include "input/phone_use.hpp"
@@ -1522,6 +1523,21 @@ bool watch_control(float dt) {
     return taken;
 }
 
+// Reads which menus the game was told to show in the corner, and logs the changes. Returns the D-pad buttons that open the same.
+std::uint16_t read_corner_signals() {
+    const auto native = g_config.natives.control_pressed;
+    if (!natives::available(native)) return 0;
+    const auto pressed = [native](std::uint32_t action) { return invoke<bool>(native, std::int32_t{0}, action); };
+    const input::CornerSignals::Reading now{pressed(input::kPhoneAction), pressed(input::kHudAction),
+        pressed(input::kCharacterAction), pressed(input::kRadioAction), g_gate.wheel_open()};
+    static std::optional<input::CornerSignals::Reading> last;
+    if (!last || !(*last == now))
+        mtlog::writef("Menus: phone %d, hud %d, character %d, radio %d, wheel open %d.", now.phone, now.hud, now.character, now.radio, now.wheel_open);
+    last = now;
+    static input::CornerSignals signals;
+    return signals.update(now);
+}
+
 void tick() {
     game_state::ticked();
     const float dt = tick_seconds();
@@ -1529,7 +1545,6 @@ void tick() {
     g_match_age += dt;
     g_shift_up_age += dt;
     g_shift_down_age += dt;
-    g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
@@ -1557,6 +1572,9 @@ void tick() {
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     // The world goes on, but the car, the buttons and the screen are the game's.
     const bool taken = !paused && watch_control(dt);
+    // The controller's own D-pad counts too, should the game not tell.
+    const auto told = paused ? std::uint16_t{} : read_corner_signals();
+    g_dpad.update(static_cast<std::uint16_t>(pad_hook::latest().passed | told), dt);
     const bool in_play = in_world && !taken;
     const bool rebinding = g_menu.listening();
     update_layer(frame.menu, in_play);
