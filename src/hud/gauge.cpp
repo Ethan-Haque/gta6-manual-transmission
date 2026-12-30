@@ -32,7 +32,7 @@ constexpr float kMessageWidth = 473.0f, kMessageHeight = 109.0f;
 
 Corner corner_of(mod::CornerMenu menu) {
     switch (menu) {
-    case mod::CornerMenu::Car: return {463.0f, 390.0f};
+    case mod::CornerMenu::Car: return {463.0f, 390.0f}; // for the weapon wheel too, whose size was not measured
     case mod::CornerMenu::People: return {168.0f, 175.0f};
     case mod::CornerMenu::Couple: return {260.0f, 225.0f}; // with "Remove Destination"
     case mod::CornerMenu::View: return {230.0f, 165.0f};

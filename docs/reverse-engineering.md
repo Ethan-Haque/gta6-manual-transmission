@@ -400,10 +400,33 @@ game brakes the car, too, for 0.33 s, so it counts after 0.6 s. In a Pay 'n' Spr
 
 The slow shot of a crash is the cinematic camera with slow time, down to 0.19 of `GET_FRAME_TIME` over the real time. The log has every change (`Control: ...`).
 
+`_GET_SCRIPT_TIME_SCALE` was exactly 0.10 for seconds at a time in several logs, in cars and on foot, and 1.00 otherwise, apart from 0.20 and 0.25 in
+scenes and crash shots. The mod takes 0.10 for an open radio or weapon wheel (`ControlGate::wheel_open`) and gives the buttons back. With that the
+radio's tabs could be scrolled in PengVIn. Whether focus mode sets it too is not known. The log has it as `wheel open`.
+
 Of no use for this: `0xBF3072E0CFFAE89E`, called `IS_PLAYER_CONTROL_ON` in VISE's list, only tells whether some object exists, and says no while driving
 too. `_IS_ENTITY_FROZEN`, `_GET_IS_VEHICLE_SCRIPT_CONTROLLED` and `_IS_IN_SCRIPTED_ACTION` stay false in the shop.
 
 Beside a parked electric car with nothing else near, nothing is simulated, which looks like a pause (`src/game/pause_gate.hpp`).
+
+### Menus in the bottom right corner
+
+`IS_CONTROL_PRESSED` (`0x6A8DA5B50C5DE432`; 0, the action's joaat; from VISE's list) tells what the game was told to do, whatever key or button it was.
+PengVIn merges its keys into the pad after the mods have seen it, so the D-pad of `on_gamepad` does not show them. Recorded in a car on PengVIn, the same with
+its default keys and a controller:
+
+| Menu | Action | Seen |
+|---|---|---|
+| Radio | `INPUT_PLAYER_MENU` | from the press until its wheel opens 0.23 s later. `INPUT_VEH_RADIO_WHEEL` stays off |
+| Characters | `INPUT_SHOW_SWITCH_CHARACTER` | as long as the panel shows, also when PengVIn keeps it open after a tap of Alt |
+| HUD view | `INPUT_SELECT_RADAR_MODE` | as long as it is held. `INPUT_REVEAL_HUD` stays off |
+| Phone | `INPUT_PHONE` | for 0.03 s, then the phone's own natives tell |
+| Weapon wheel | `INPUT_OPEN_WHEEL_MENU` | until 0.02 s after it opens |
+
+The radio, the characters and the weapon wheel all set the script time scale to 0.10. A key can open the radio without `INPUT_PLAYER_MENU`: PengVIn's X
+did once the two radio actions had been given to R, as it is still `PAD_DPAD_LEFT`. So every wheel but the characters' counts, and the gauge makes the
+radio's room for it (`src/input/corner_signals.hpp`). How much the weapons' takes has not been measured.
+The Windows runners have not been checked; the log has every change (`Menus: ...`).
 
 ### Texts and calls
 

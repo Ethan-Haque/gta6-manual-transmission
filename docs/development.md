@@ -164,6 +164,7 @@ src/input/device.hpp        keyboard or controller: which one drives (pure)
 src/input/pad_router.*      what the game gets to see of the controller (pure)
 src/input/view_layer.hpp    View held for the game's own buttons (pure)
 src/input/dpad_hold.hpp     which of the D-pad's menus the game shows (pure)
+src/input/corner_signals.hpp which of them the game was told to show, by its own actions (pure)
 src/input/runner_keys.hpp   which keys the runners turn into which buttons (pure)
 src/input/key_route.hpp     whether keys come through the pad, and which to keep from a game that reads them itself (pure)
 src/input/wheel.*           the mouse wheel, taken from the runner's raw input

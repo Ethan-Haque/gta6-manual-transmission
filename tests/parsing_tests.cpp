@@ -108,6 +108,7 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK_EQ(back.natives.cinematic_cam, 0xCE552407408387F8ull);
     CHECK_EQ(back.natives.frame_time, 0xEB31C3C7A18DFDD6ull);
     CHECK_EQ(back.natives.script_time_scale, 0xAC6FA54338A21472ull);
+    CHECK_EQ(back.natives.control_pressed, 0x6A8DA5B50C5DE432ull);
     CHECK_EQ(back.natives.needs_keys, 0x4ED3FB8C7EAA94AFull);
     CHECK_EQ(back.natives.engine_running, 0xD33613CFE552CF8Aull);
     CHECK(back.bindings.clutch == c.bindings.clutch);

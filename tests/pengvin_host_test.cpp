@@ -167,6 +167,7 @@ template<typename F> F detour(const char* name, F) { return reinterpret_cast<F>(
 bool g_keys[256]{};
 bool g_in_car = true, g_crash = false, g_passenger = false, g_needs_keys = false, g_engine_on = false;
 std::map<std::uint64_t, int> g_native_calls;
+float g_script_scale = 1.0f; // 0.1 with the radio or weapon wheel open
 
 void host_log(std::uintptr_t, pengvin_log_level_t, pengvin_utf8_t m) {
     g_host_log += std::string(reinterpret_cast<const char*>(m.data), m.len) + "\n";
@@ -227,6 +228,7 @@ bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, st
     else if (hash == kNatives.seat_ped_is_using) out[0] = g_passenger ? 1 : static_cast<std::uint32_t>(-1);
     else if (hash == kNatives.needs_keys) out[0] = g_needs_keys;
     else if (hash == kNatives.engine_running) out[0] = g_engine_on;
+    else if (hash == kNatives.script_time_scale) std::memcpy(out, &g_script_scale, sizeof(g_script_scale));
     else if (hash == kNatives.entity_speed && g_crash) *reinterpret_cast<volatile int*>(8) = 1;
     std::memcpy(results, out, cap * 8);
     return true;
@@ -748,6 +750,23 @@ void keyboard(const char* library) {
     frames(60, {}, false);
     CHECK(held_gear() == 3);
 
+    g_script_scale = 0.1f; // the radio is open: the wheel and the keys are the game's
+    frames(3, {}, false);
+    CHECK(!g_callbacks.on_mouse(0, 0, 0, 0, 1));
+    CHECK(!g_callbacks.on_mouse(0, 0, 0, 0, -1));
+    CHECK(!g_callbacks.on_key(0, 'Z', true, 0, 0));
+    g_keys['Z'] = true;
+    frames(20, {}, false);
+    g_script_scale = 1.0f; // closed with the key still down, which is no press now
+    frames(60, {}, false);
+    g_keys['Z'] = false;
+    CHECK(held_gear() == 3);
+    CHECK(g_callbacks.on_mouse(0, 0, 0, 0, -1));
+    frames(60, {}, false);
+    CHECK(held_gear() == 1); // standing, one shift down goes straight there
+    for (int i = 0; i < 2; ++i) { CHECK(g_callbacks.on_mouse(0, 0, 0, 0, 1)); frames(60, {}, false); }
+    CHECK(held_gear() == 3);
+
     g_keys['W'] = true;
     frames(3, {}, false);
     const auto soon = physics(1.0f, 0.0f);
@@ -776,6 +795,29 @@ void keyboard(const char* library) {
     frames(5, {}, false);
     CHECK(!g_callbacks.on_key(0, 'Z', true, 0, 0));
     CHECK(!g_callbacks.on_mouse(0, 0, 0, 0, 120));
+}
+
+// With the radio or weapon wheel open the buttons are the game's, but not a clutch held since before.
+void open_wheel(const char* library) {
+    settings(3, "[gearbox]\nauto_clutch = false\n");
+    CHECK(start(library));
+    frames(20);
+    pengvin_pad_t clutch{}, both{};
+    clutch.buttons = PENGVIN_PAD_LEFT_SHOULDER;
+    both.buttons = PENGVIN_PAD_LEFT_SHOULDER | PENGVIN_PAD_B;
+    frames(5, clutch);
+    CHECK(frame(both).buttons == 0);
+    frames(5, clutch);
+    g_script_scale = 0.1f;
+    frames(3, clutch);
+    CHECK(frame(both).buttons == PENGVIN_PAD_B);
+    frames(3);
+    CHECK(frame(both).buttons == both.buttons); // pressed anew
+    g_script_scale = 1.0f;
+    frames(3);
+    CHECK(frame(both).buttons == 0);
+    CHECK(mod_log().find("wheel open 1") != std::string::npos);
+    g_callbacks.shutdown(0);
 }
 
 void fault(const char* library) {
@@ -1029,6 +1071,7 @@ int main(int argc, char** argv) {
     else if (name == "passenger") passenger(argv[1]);
     else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
+    else if (name == "open_wheel") open_wheel(argv[1]);
     else if (name == "fault") fault(argv[1]);
     else if (name == "rumble") rumble(argv[1]);
     else if (name == "triggers") triggers(argv[1]);

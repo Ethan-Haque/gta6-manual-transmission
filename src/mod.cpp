@@ -36,6 +36,7 @@
 #include "trans/rumble.hpp"
 #include "trans/trigger_feel.hpp"
 #include "trans/slide.hpp"
+#include "input/corner_signals.hpp"
 #include "input/dpad_hold.hpp"
 #include "input/input.hpp"
 #include "input/phone_use.hpp"
@@ -560,7 +561,7 @@ void claim_wheel(bool driving) {
     std::uint16_t wanted{};
     if (g_menu.listening()) {
         wanted = wheel::kUp | wheel::kDown;
-    } else if (driving && !g_phone) {
+    } else if (driving && !g_phone && !g_gate.wheel_open()) {
         const auto add = [&wanted](const std::vector<keys::Binding>& list) {
             for (const auto& b : list) if (b.kind == keys::Kind::Wheel) wanted |= b.code;
         };
@@ -577,9 +578,9 @@ constexpr std::uint16_t kGestureButton = 0x0200; // RB: the middle finger, or a 
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
 // `drive` is how much of the gas a limited vehicle gets.
 void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f, float drive = 1.0f) {
-    static bool no_gesture = false, starting = false;
+    static bool no_gesture = false, starting = false, clutch_held = false;
     if (!out) {
-        no_gesture = starting = false;
+        no_gesture = starting = clutch_held = false;
         pad_hook::set_routing(false, {}, {});
         release_handbrake();
         return;
@@ -617,7 +618,11 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     // Working the clutch must not insult anyone. Pressed then, it stays blocked until it is let go.
     no_gesture = pedal && (clutch_pedal > 0.5f || (no_gesture && (pad_hook::latest().buttons & kGestureButton)));
     if (no_gesture) hidden.blocked = kGestureButton;
-    if (g_phone) hidden = {};
+    // A clutch button held since before the radio or weapon wheel opened stays the mod's until it is let go.
+    const bool wheel_open = g_gate.wheel_open();
+    clutch_held = pedal && (clutch_held || !wheel_open) && held(b.clutch);
+    if (g_phone || wheel_open) hidden = {};
+    if (!g_phone && wheel_open && clutch_held) hide(b.clutch);
     hidden.left_trigger = pedal && binds(b.clutch, keys::Kind::PadLeftTrigger);
     hidden.right_trigger = pedal && binds(b.clutch, keys::Kind::PadRightTrigger);
     pad_hook::set_routing(true, context, hidden);
@@ -1495,6 +1500,7 @@ bool watch_control(float dt) {
     if (natives::available(n.gameplay_cam)) now.gameplay_cam = invoke<bool>(n.gameplay_cam);
     if (natives::available(n.cinematic_cam)) now.cinematic_cam = invoke<bool>(n.cinematic_cam);
     if (natives::available(n.frame_time)) now.frame_time = invoke<float>(n.frame_time);
+    if (natives::available(n.script_time_scale)) now.script_scale = invoke<float>(n.script_time_scale);
     const bool before = g_gate.taken();
     const bool taken = g_gate.update(now, dt);
     if (taken && !before) {
@@ -1505,17 +1511,31 @@ bool watch_control(float dt) {
     if (before && !taken) g_resume = true;
 
     struct State {
-        bool interior{}, held{}, braked{}, gameplay{}, cinematic{}, slow{}, taken{};
+        bool interior{}, held{}, braked{}, gameplay{}, cinematic{}, slow{}, wheel{}, taken{};
         bool operator==(const State&) const = default;
     };
     static std::optional<State> last;
-    const State state{now.interior, now.car_held, now.game_brakes && !now.braking, now.gameplay_cam, now.cinematic_cam, g_gate.slow(), taken};
+    const State state{now.interior, now.car_held, now.game_brakes && !now.braking, now.gameplay_cam, now.cinematic_cam, g_gate.slow(), g_gate.wheel_open(), taken};
     if (last && *last == state) return taken;
     last = state;
-    const float script = natives::available(n.script_time_scale) ? invoke<float>(n.script_time_scale) : -1.0f;
-    mtlog::writef("Control: interior %d, car held %d (handbrake %.2f), braked by the game %d, gameplay cam %d, cinematic cam %d, time %s (slowest x%.2f, script x%.2f) -> %s.", state.interior, state.held, inputs.handbrake,
-        state.braked, state.gameplay, state.cinematic, state.slow ? "slow" : "normal", g_gate.slowest(), script, taken ? "the game's" : "the player's");
+    mtlog::writef("Control: interior %d, car held %d (handbrake %.2f), braked by the game %d, gameplay cam %d, cinematic cam %d, time %s (slowest x%.2f, script x%.2f), wheel open %d -> %s.", state.interior, state.held, inputs.handbrake,
+        state.braked, state.gameplay, state.cinematic, state.slow ? "slow" : "normal", g_gate.slowest(), now.script_scale, state.wheel, taken ? "the game's" : "the player's");
     return taken;
+}
+
+// Reads which menus the game was told to show in the corner, and logs the changes. Returns the D-pad buttons that open the same.
+std::uint16_t read_corner_signals() {
+    const auto native = g_config.natives.control_pressed;
+    if (!natives::available(native)) return 0;
+    const auto pressed = [native](std::uint32_t action) { return invoke<bool>(native, std::int32_t{0}, action); };
+    const input::CornerSignals::Reading now{pressed(input::kPhoneAction), pressed(input::kHudAction),
+        pressed(input::kCharacterAction), pressed(input::kRadioAction), g_gate.wheel_open()};
+    static std::optional<input::CornerSignals::Reading> last;
+    if (!last || !(*last == now))
+        mtlog::writef("Menus: phone %d, hud %d, character %d, radio %d, wheel open %d.", now.phone, now.hud, now.character, now.radio, now.wheel_open);
+    last = now;
+    static input::CornerSignals signals;
+    return signals.update(now);
 }
 
 void tick() {
@@ -1525,7 +1545,6 @@ void tick() {
     g_match_age += dt;
     g_shift_up_age += dt;
     g_shift_down_age += dt;
-    g_dpad.update(pad_hook::latest().passed, dt);
     g_money_shift_age += dt;
     run_commands();
     if (g_stopping) return; // or this tick would hook the pad again behind stop()'s back
@@ -1553,6 +1572,9 @@ void tick() {
         !invoke<bool>(g_config.natives.player_dead, std::int32_t{0});
     // The world goes on, but the car, the buttons and the screen are the game's.
     const bool taken = !paused && watch_control(dt);
+    // The controller's own D-pad counts too, should the game not tell.
+    const auto told = paused ? std::uint16_t{} : read_corner_signals();
+    g_dpad.update(static_cast<std::uint16_t>(pad_hook::latest().passed | told), dt);
     const bool in_play = in_world && !taken;
     const bool rebinding = g_menu.listening();
     update_layer(frame.menu, in_play);
@@ -1598,9 +1620,11 @@ void tick() {
         update_activity(ped);
     }
     // The poller has seen these presses, so the B that puts the phone away does not shift afterwards.
-    if (g_phone) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
-    if (g_phone) frame.driver.select = trans::kNoGear;
-    if (g_phone) frame.handbrake = false;
+    // Nor do those made in the radio or weapon wheel.
+    const bool games_buttons = g_phone || g_gate.wheel_open();
+    if (games_buttons) frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = false;
+    if (games_buttons) frame.driver.select = trans::kNoGear;
+    if (games_buttons) frame.handbrake = false;
     // (Only whole GUIDs are compared: the low half is shared by every entity.)
     static bool was_driver = false;
     bool is_driver = false;

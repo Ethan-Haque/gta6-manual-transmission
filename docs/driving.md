@@ -178,8 +178,9 @@ It looks different in each kind of vehicle. **Gauge > Style** in the menu is on 
 - **Your inputs, for videos**: **Gauge > Show Inputs** adds bars for clutch, brake and gas beside the gauge, and the two shift buttons, which light up
   when you press them. It also works with the gauge off. With the automatic clutch there is no clutch bar.
 - **It steps aside for the game.** In the pause menu, the map, loading screens and fades the gauge and menu disappear, and all buttons go back to
-  the game. The same goes for a mod shop, a Pay 'n' Spray, a scene or the slow-motion shot of a crash. While you have the phone out, or hold
-  the D-pad for one of the game's menus in the bottom right corner, the gauge makes room. In its usual place, **Bottom right**, it sits above incoming texts and calls.
+  the game. The same goes for a mod shop, a Pay 'n' Spray, a scene or the slow-motion shot of a crash. While you have the phone out, or
+  one of the game's menus in the bottom right corner open (the radio, the weapon wheel, the characters, the HUD view), the gauge makes room, with controller and keyboard and
+  whatever keys you gave them. In its usual place, **Bottom right**, it sits above incoming texts and calls.
   If it moves into those menus on an ultrawide screen, change **Gauge > Game Menus**.
 - After a crash you drive on in the gear you were in, or in neutral if the car stands. After the other interruptions the car is in neutral.
 
@@ -214,6 +215,7 @@ If the menu and lesson show the wrong button names, set **Controls > Controller 
 ## Keyboard and mouse
 
 - One flick of the mouse wheel is one gear. While it shifts, it does not switch weapons, except with Tab held.
+- While the game's radio or weapon wheel is open, the mouse wheel, keys and buttons are the game's and nothing shifts. The car drives on.
 - The Windows runners turn many keys into controller buttons. While you drive, the mod keeps its own keys and buttons from the game, and does not take
   the game's keys for a controller. It knows the runners' default keys only: if you changed those, a key can do two things at once.
 - Darner gives the game the keys themselves by default. The mod notices when you first hold W in a car for a moment, and then keeps its own keys from
