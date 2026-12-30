@@ -70,10 +70,12 @@ TEST(game_top_gear_overrides_config) {
     CHECK_EQ(box.gear(), 3);
 }
 
-TEST(reverse_only_near_standstill) {
+TEST(reverse_is_refused_when_rolling_forwards_fast) {
     Gearbox box;
     box.reset();
-    auto out = box.update(kDt, down(), at(10));
+    auto fast = at(12.0f);
+    fast.forward = 12.0f;
+    auto out = box.update(kDt, down(), fast);
     CHECK_EQ(out.event, Event::TooFastForReverse);
     CHECK_EQ(out.gear, kNeutral);
     out = box.update(kDt, down(), at(0.5f));
@@ -84,12 +86,20 @@ TEST(reverse_only_near_standstill) {
     CHECK_EQ(out.gear, 1);
 }
 
-TEST(reverse_goes_in_while_rolling_slowly) {
+TEST(reverse_goes_in_while_rolling_forwards) {
     Gearbox box;
     box.reset();
-    auto slow = at(4.0f);
-    slow.forward = 4.0f;
+    auto slow = at(10.0f);
+    slow.forward = 10.0f;
     CHECK_EQ(box.update(kDt, down(), slow).gear, kReverse);
+}
+
+TEST(reverse_goes_in_at_any_speed_in_a_slide) {
+    Gearbox box;
+    box.reset();
+    auto sliding = at(20.0f);
+    sliding.forward = 3.0f;
+    CHECK_EQ(box.update(kDt, down(), sliding).gear, kReverse);
 }
 
 TEST(neutral_key_needs_no_clutch) {
@@ -267,11 +277,11 @@ TEST(reverse_says_too_fast_instead_of_blaming_the_clutch) {
     DriverInput down;
     down.clutch_pedal = 1.0f;
     down.shift_down = true;
-    VehicleSnapshot v = at(5.0f);
-    v.forward = 5.0f;
+    VehicleSnapshot v = at(12.0f);
+    v.forward = 12.0f;
     CHECK_EQ(box.update(0.016f, down, v).event, Event::TooFastForReverse);
     CHECK_EQ(box.gear(), kNeutral);
-    v.forward = -5.0f; // rolling backwards already
+    v.forward = -12.0f; // rolling backwards already
     CHECK_EQ(box.update(0.016f, down, v).event, Event::Shifted);
     CHECK_EQ(box.gear(), kReverse);
 }
@@ -789,7 +799,7 @@ TEST(a_rushed_gear_goes_in_with_the_clutch_or_is_given_up) {
 }
 
 TEST(a_rushed_reverse_waits_for_the_clutch_and_a_slow_car) {
-    for (const bool fast : {false, true}) {
+    for (const float forward : {0.0f, 3.0f, 20.0f}) { // standing, sliding sideways, driving on
         Gearbox box(strict());
         box.reset();
         auto car = at(0);
@@ -797,12 +807,13 @@ TEST(a_rushed_reverse_waits_for_the_clutch_and_a_slow_car) {
         box.update(kDt, down(), car);
         for (int i = 0; i < 60; ++i) box.update(kDt, {}, car);
         CHECK_EQ(box.gear(), kNeutral);
-        if (fast) {
-            car.speed = car.forward = 20.0f;
+        if (forward > 0.0f) {
+            car.speed = 20.0f;
+            car.forward = forward;
             box.update(kDt, {}, car);
         }
         for (int i = 0; i < 5; ++i) box.update(kDt, clutch_in(), car);
-        CHECK_EQ(box.gear(), fast ? kNeutral : kReverse);
+        CHECK_EQ(box.gear(), forward > 11.0f ? kNeutral : kReverse);
     }
 }
 

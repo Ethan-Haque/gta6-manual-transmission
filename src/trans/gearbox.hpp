@@ -19,7 +19,7 @@ struct GearboxConfig {
     float stall_time = 0.4f;             // seconds of lugging before the engine stalls
                                          // (both only while the engine is not simulated, see launch.hpp)
     float launch_throttle = 0.06f;       // up to this throttle pulling away can stall
-    float reverse_max_speed = 4.5f;      // m/s; reverse is refused above this
+    float reverse_max_speed = 11.0f;     // m/s forwards; reverse is refused above this, however fast the car slides sideways
     float top_speed = 55.0f;             // m/s; starting estimate, raised as faster speeds are seen
     float idle_rpm = 0.2f;
     float shift_light_rpm = 0.9f;        // in cars whose own redline is not known; another value counts in all, see redline.hpp
@@ -82,6 +82,9 @@ constexpr float kClutchlessTime = 0.8f; // seconds
 constexpr float kClutchlessLever = 0.5f; // of the lever's time: the load is off it, and the revs may not be missed on the way
 constexpr float kLeverGrace = 0.08f;     // seconds the clutch may come out before the lever is home
 
+// A missed gear is forgotten below this: the next shift counts from neutral.
+constexpr float kForgetMiss = 4.5f; // m/s
+
 // Below this a shift down goes straight to first: after a crash, say, still in a high gear.
 constexpr float kFirstSpeed = 4.0f; // m/s
 // One more tap down within this time is left out: it was meant for the next gear down, not for neutral.
@@ -110,6 +113,7 @@ public:
     [[nodiscard]] const GearboxConfig& config() const noexcept { return config_; }
 
 private:
+    [[nodiscard]] bool too_fast_for_reverse(const VehicleSnapshot& vehicle) const noexcept { return vehicle.forward > config_.reverse_max_speed; }
     Event try_shift(const DriverInput& input, const VehicleSnapshot& vehicle, bool clutch_ready);
     // Shifts without the pedal: is this gear in the reach of the revs, and has it just gone in or been missed?
     [[nodiscard]] Event try_clutchless(int target, const DriverInput& input, const VehicleSnapshot& vehicle);

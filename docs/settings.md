@@ -133,7 +133,7 @@ mod, and which version of it. With **Check Automatically** off the mod does not 
 | `[general] menu_hint_shown` | `false` | the mod has told you how to open the menu |
 | `[general] update_told` | empty | the new version it has told you about |
 | `[gearbox] launch_throttle` | 0.06 | with up to this much gas pulling away can stall; full help from twice this |
-| `[gearbox] reverse_max_speed` | 4.5 | m/s: reverse goes in below this |
+| `[gearbox] reverse_max_speed` | 11 | m/s forwards: reverse goes in below this |
 | `[gearbox] shift_light_rpm` | 0.9 | share of the highest revs; another value counts for all cars instead of [their own redline](driving.md#every-car-is-different) |
 | `[gearbox] clutch_shift_threshold` | 0.6 | how far the clutch has to be pressed to shift |
 | `[gearbox] auto_clutch_time` | 0.25 | seconds the automatic clutch stays down after a shift |

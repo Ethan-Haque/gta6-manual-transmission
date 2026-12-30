@@ -65,8 +65,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 
 ## Shifting
 
-- **Into a gear** you need the clutch, or matching revs. Dropping into neutral needs neither. Reverse goes in below about 16 km/h, also while still
-  rolling forwards.
+- **Into a gear** you need the clutch, or matching revs. Dropping into neutral needs neither. Reverse goes in while the car
+  rolls forwards at up to about 40 km/h, and at any speed in a slide or rolling backwards.
 - **Upshifts**: clutch in, shift, clutch out. The gauge turns red when it is time.
 - **Downshifts want a blip.** The engine has to turn faster in a lower gear, and nobody does that for you: tap the gas with the clutch in until the revs
   reach the ring on the gauge.

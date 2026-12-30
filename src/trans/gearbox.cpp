@@ -64,8 +64,8 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
             if (config_.ignore_extra_tap && target < from - 1) extra_tap_ = kExtraTap;
         }
     }
-    // Already rolling backwards it slips in at any speed.
-    if (target == kReverse && gear_ != kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f)
+    // Sliding sideways or rolling backwards it slips in at any speed.
+    if (target == kReverse && gear_ != kReverse && too_fast_for_reverse(vehicle))
         return Event::TooFastForReverse;
     if (target != kNeutral && target == pending_ && lever_) return Event::None; // on its way already
     if (target == gear_) {
@@ -132,7 +132,7 @@ bool Gearbox::revs_meet(const VehicleSnapshot& vehicle) noexcept {
 }
 
 Event Gearbox::update_pending(float dt, const VehicleSnapshot& vehicle, bool clutch_ready) {
-    if (missed_from_ != kNeutral && std::fabs(vehicle.speed) < config_.reverse_max_speed) missed_from_ = kNeutral;
+    if (missed_from_ != kNeutral && std::fabs(vehicle.speed) < kForgetMiss) missed_from_ = kNeutral;
     if (pending_ == kNeutral) return Event::None;
     lever_left_ -= dt;
     if (lever_) {
@@ -155,7 +155,7 @@ Event Gearbox::update_pending(float dt, const VehicleSnapshot& vehicle, bool clu
     // Pressing the clutch after all puts it in at once.
     const bool meet = revs_meet(vehicle);
     if (rushed_) clutch_ready = since_clutch_ <= 0.0f; // pressed again, not still counting from before
-    if (rushed_ && pending_ == kReverse && std::fabs(vehicle.speed) > config_.reverse_max_speed && vehicle.forward >= 0.0f) {
+    if (rushed_ && pending_ == kReverse && too_fast_for_reverse(vehicle)) {
         forget_pending();
         return Event::None;
     }

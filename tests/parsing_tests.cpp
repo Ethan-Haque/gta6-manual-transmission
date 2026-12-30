@@ -300,7 +300,8 @@ TEST(launch_settings_round_trip) {
 }
 
 TEST(old_reverse_limit_is_replaced_but_custom_ones_kept) {
-    CHECK_NEAR(parse_config("[gearbox]\nreverse_max_speed = 2\n", nullptr).gearbox.reverse_max_speed, 4.5f, 1e-6f);
+    for (const char* text : {"[gearbox]\nreverse_max_speed = 2\n", "[gearbox]\nreverse_max_speed = 4.5\n"})
+        CHECK_NEAR(parse_config(text, nullptr).gearbox.reverse_max_speed, 11.0f, 1e-6f);
     CHECK_NEAR(parse_config("[gearbox]\nreverse_max_speed = 3\n", nullptr).gearbox.reverse_max_speed, 3.0f, 1e-6f);
 }
 
