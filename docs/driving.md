@@ -109,6 +109,7 @@ The **P** at the bottom of the gauge is red while the handbrake is on, grey whil
   Press the clutch as you pull it: an engine left in gear works against it, and can stall. Let the clutch out on the gas right after it, and the
   wheels spin at once.
 - **Getting out** of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
+  From the moment you start to get out, your keys and buttons are the game's again.
 - **Jump out of a moving car** and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. Its
   wheels straighten. If it has stopped by the time you drive another car, its handbrake is set.
 - Another car has it on if its engine was off, and off if you took it from somebody.

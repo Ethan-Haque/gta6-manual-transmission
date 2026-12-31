@@ -124,6 +124,7 @@ gear_hold.hpp               holds a gear in the game's gearbox
 tyres.hpp                   how much of the clutch's torque the tyres take
 handbrake.hpp               the handbrake, also of the cars you got out of
 parking.hpp                 keeps a standing car still
+getting_out.hpp             when the player's keys are for walking again
 left_steering.hpp           straightens the wheels of a car you got out of
 at_wheel.hpp                whether the player or somebody else drives
 theft.hpp                   leaves a car that has to be stolen to the game

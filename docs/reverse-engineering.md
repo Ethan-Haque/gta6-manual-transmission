@@ -370,6 +370,12 @@ the back seat. Who sits there now is `0x8F49AC9944BF22DD` (vehicle, seat; -1 is 
 the player climbs in or out, when the seat is empty; `src/trans/at_wheel.hpp` decides then by the seat the player uses
 (`GET_SEAT_PED_IS_USING`, `0xDDD5FF1AB18934A8`). The names are from VISE's list.
 
+Getting out takes 1.3 to 1.9 s by that, and the engine stops early in it (logged). `IS_PED_EXITING_TRANSPORT` (`0x9FEA8FB799F9C643`; ped, vehicle; from
+VISE's list) should tell from the start. That has not been checked in the game yet, so `src/trans/getting_out.hpp` only believes it once it has said no
+in the same car. The log has every change (`Getting out: ...`).
+
+PengVIn calls `on_key` for the repeats of a held key too. A mod that takes a repeat takes the key from the game until it is let go.
+
 ### Cars that have to be stolen
 
 Whether a car has to be stolen first is in the flags at `c18+0x10`: bit 12 never unlocks, bit 13 needs keys, set by the natives

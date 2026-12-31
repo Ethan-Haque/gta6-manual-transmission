@@ -448,6 +448,7 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     read_u64(doc, "natives", "phone_active", n.phone_active);
     read_u64(doc, "natives", "phone_task", n.phone_task);
     read_u64(doc, "natives", "phone_state", n.phone_state);
+    read_u64(doc, "natives", "exiting", n.exiting);
     read_u64(doc, "natives", "interior", n.interior);
     read_u64(doc, "natives", "gameplay_cam", n.gameplay_cam);
     read_u64(doc, "natives", "cinematic_cam", n.cinematic_cam);
@@ -566,6 +567,7 @@ std::string game_sections(const Config& c) {
       << "phone_active = " << hex(n.phone_active) << "\n"
       << "phone_task = " << hex(n.phone_task) << "\n"
       << "phone_state = " << hex(n.phone_state) << "\n"
+      << "exiting = " << hex(n.exiting) << "\n"
       << "interior = " << hex(n.interior) << "\n"
       << "gameplay_cam = " << hex(n.gameplay_cam) << "\n"
       << "cinematic_cam = " << hex(n.cinematic_cam) << "\n"

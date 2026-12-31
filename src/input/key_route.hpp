@@ -11,6 +11,7 @@ using KeySet = std::bitset<256>; // by virtual-key code
 
 // Keys the menu works with: Backspace, Enter, arrows, Delete.
 inline constexpr std::uint8_t kMenuKeys[]{0x08, 0x0D, 0x25, 0x26, 0x27, 0x28, 0x2E};
+inline constexpr std::uint8_t kWalkKeys[]{'W', 'A', 'S', 'D'};
 inline constexpr int kThrottleKey = 'W', kBrakeKey = 'S'; // where the game reads the keyboard itself
 
 // Finds out which of the two it is, from what the pad reads while the player holds W at the wheel.
@@ -38,11 +39,13 @@ private:
     bool direct_{};
 };
 
-// Which keys to keep from the game. Whose a press is does not change until the key is let go.
+// Which keys to keep from the game. Whose a press is does not change until the key is let go. Only those for walking go back to the
+// game as soon as the mod does not claim them any more: the player may hold one while getting out.
 class KeyFilter {
 public:
     KeySet update(const KeySet& down, const KeySet& claimed) {
         const KeySet pressed = down & ~down_;
+        for (const auto key : kWalkKeys) if (!claimed[key]) hidden_.reset(key);
         hidden_ = down & (hidden_ | (pressed & claimed));
         down_ = down;
         return hidden_;

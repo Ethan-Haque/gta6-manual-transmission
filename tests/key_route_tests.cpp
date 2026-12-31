@@ -74,6 +74,15 @@ TEST(a_key_stays_whose_it_was_until_it_is_let_go) {
     CHECK(filter.update(keys({'E'}), keys({'E'})).none()); // the game's already
 }
 
+TEST(a_key_for_walking_goes_back_when_the_claim_ends) {
+    KeyFilter filter;
+    CHECK(filter.update(keys({'W', 'E'}), keys({'W', 'E'})) == keys({'W', 'E'}));
+    CHECK(filter.update(keys({'W', 'E'}), {}) == keys({'E'}));
+    CHECK(filter.update(keys({'W', 'E'}), keys({'W', 'E'})) == keys({'E'})); // the game's until it is let go
+    CHECK(filter.update(keys({'E'}), keys({'W', 'E'})) == keys({'E'}));
+    CHECK(filter.update(keys({'W', 'E'}), keys({'W', 'E'})) == keys({'W', 'E'}));
+}
+
 TEST(a_function_is_known_behind_somebodys_jump) {
     Code near_jump = kFunction, far_jump = kFunction;
     near_jump[0] = 0xE9;

@@ -133,6 +133,7 @@ add_executable(mt_tests
     tests/theft_tests.cpp
     tests/parking_tests.cpp
     tests/left_steering_tests.cpp
+    tests/getting_out_tests.cpp
     tests/handbrake_tests.cpp
     tests/at_wheel_tests.cpp
     tests/placement_tests.cpp
