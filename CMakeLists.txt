@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(gta6_manual_transmission VERSION 0.1.5 LANGUAGES C CXX) # the only place with the version; a release tag must match it
+project(gta6_manual_transmission VERSION 0.1.6 LANGUAGES C CXX) # the only place with the version; a release tag must match it
 
 # Windows: GTA6-Manual-Transmission.dll for the Windows runners. Linux: libgta6_mt.so for PengVIn.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT (MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
