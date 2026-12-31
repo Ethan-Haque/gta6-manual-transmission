@@ -22,6 +22,7 @@
 #include "trans/gear_set.hpp"
 #include "trans/limited.hpp"
 #include "trans/not_driven.hpp"
+#include "trans/getting_out.hpp"
 #include "trans/left_steering.hpp"
 #include "trans/parking.hpp"
 #include "trans/redline.hpp"
@@ -178,6 +179,7 @@ struct LeftCar {
 };
 LeftCar g_left;
 trans::ClimbingOut g_climbing_out;
+trans::GettingOut g_getting_out;
 trans::LeftSteering g_left_steering;
 std::filesystem::path g_csv_path;
 
@@ -330,6 +332,19 @@ void leave_vehicle() {
 float heading(Guid car) {
     const auto forward = invoke<natives::Vec3>(g_config.natives.forward_vector, car);
     return std::atan2(forward.y, forward.x) * 57.29578f;
+}
+
+// From here on the keys and buttons are for walking, though the player still counts as in the car.
+bool watch_getting_out(Guid ped, bool is_driver, float speed, float dt) {
+    using Told = trans::GettingOut::Told;
+    const auto native = g_config.natives.exiting;
+    const auto told = !is_driver || !natives::available(native) ? Told::Unknown : invoke<bool>(native, ped, g_vehicle) ? Told::Yes : Told::No;
+    const bool before = g_getting_out.on();
+    const bool now = g_getting_out.update(told, is_driver && !games_own(), g_climbing_out.on(), dt);
+    if (now != before && g_vehicle.valid())
+        mtlog::writef("Getting out: %s, at %.1f m/s, engine at %.0f rpm, told by %s.", now ? "yes" : "no", speed, physics_hook::engine().rpm,
+            told == Told::Yes ? "the game" : "the car's controls");
+    return now;
 }
 
 // The game goes on to steer a car while the player climbs out and after. It would curve, now and then back over them.
@@ -561,7 +576,7 @@ void claim_wheel(bool driving) {
     std::uint16_t wanted{};
     if (g_menu.listening()) {
         wanted = wheel::kUp | wheel::kDown;
-    } else if (driving && !g_phone && !g_gate.wheel_open()) {
+    } else if (driving && !g_phone && !g_gate.wheel_open() && !g_getting_out.on()) {
         const auto add = [&wanted](const std::vector<keys::Binding>& list) {
             for (const auto& b : list) if (b.kind == keys::Kind::Wheel) wanted |= b.code;
         };
@@ -625,6 +640,10 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     if (!g_phone && wheel_open && clutch_held) hide(b.clutch);
     hidden.left_trigger = pedal && binds(b.clutch, keys::Kind::PadLeftTrigger);
     hidden.right_trigger = pedal && binds(b.clutch, keys::Kind::PadRightTrigger);
+    if (g_getting_out.on()) {
+        hidden = {};
+        no_gesture = starting = clutch_held = false;
+    }
     pad_hook::set_routing(true, context, hidden);
     // Rolling the wrong way, the simulated brake slows the car smoothly; the handbrake only holds it.
     const bool want = g_brake.on() || (pad_hook::wants_handbrake() &&
@@ -1159,7 +1178,7 @@ void run_menu_action(const menu::MenuAction& action) {
 // it is the game's, so those combos do not work there.
 void update_layer(menu::Input& input, bool in_world) {
     const auto& b = g_config.bindings;
-    const bool active = in_world && g_vehicle.valid() && !games_own() && !g_phone && !g_menu.listening();
+    const bool active = in_world && g_vehicle.valid() && !games_own() && !g_phone && !g_menu.listening() && !g_getting_out.on();
     const auto layer = keys::pad_buttons(b.game_buttons);
     std::uint16_t chords{};
     const auto add = [&](std::uint16_t& combo, const std::vector<keys::Binding>& list, bool used) {
@@ -1657,6 +1676,7 @@ void tick() {
         g_engine_watch = {};
         g_start_clutch.reset();
         g_theft = {};
+        g_getting_out.reset();
         g_last_forward_gear = 1;
         g_engine_seen = false;
         g_engine_dead = false;
@@ -1706,6 +1726,15 @@ void tick() {
     physics_hook::watch_inputs(g_vehicle_object);
 
     const float speed = g_vehicle_object ? invoke<float>(n.entity_speed, vehicle) : 0.0f;
+    const bool pulled = frame.handbrake;
+    const bool getting_out = watch_getting_out(ped, is_driver, speed, dt);
+    if (getting_out) {
+        frame.driver.shift_up = frame.driver.shift_down = frame.driver.neutral = frame.driver.engine_start = frame.handbrake = false;
+        frame.driver.select = trans::kNoGear;
+        frame.driver.throttle = 0.0f;
+        g_starter.stop(); // or it would ask for the engine again
+    }
+    const float gas = getting_out ? 0.0f : raw_throttle;
     if (g_config.developer_tools) run_driver(dt, speed, in_play);
     else g_driver.stop("developer tools off");
     write_csv_row(dt, speed, frame.handbrake);
@@ -1768,7 +1797,7 @@ void tick() {
                 break;
             default: break;
             }
-            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), game_dt, driver == ped);
+            g_engine_watch.update(engine.rpm, engine.idle_rpm, !g_gearbox.stalled(), g_starter.cranking(), game_dt, driver == ped && !getting_out);
             if (g_engine_watch.running()) g_engine_dead = g_found_stalled = false;
             if (g_engine_watch.off() || (g_engine_watch.stopped() && frame.driver.engine_start)) {
                 g_gearbox.set_running(false);
@@ -1822,7 +1851,7 @@ void tick() {
         if (handbrake_works()) {
             if (engine.live) tell_handbrake(g_brake.find(engine.rpm, engine.idle_rpm, g_taken));
             tell_handbrake(g_brake.update({frame.handbrake, out->gear != trans::kNeutral, out->engine_on && !engine_starting(), speed,
-                out->engagement, g_config.clutch_bite, raw_throttle, pad_hook::player_brake()}, game_dt));
+                out->engagement, g_config.clutch_bite, gas, getting_out ? 0.0f : pad_hook::player_brake()}, game_dt));
         } else if (g_engine_dead) {
             g_brake.release();
         }
@@ -1892,10 +1921,10 @@ void tick() {
         // On any slope then.
         if (g_brake.on() && !dead_hold && control.engagement < 0.05f && speed < trans::kStandstillSpeed) g_rest_now = true;
         control.hold = g_rest_now;
-        control.brake = pad_hook::held_brake();
+        control.brake = getting_out ? 0.0f : pad_hook::held_brake();
         control.pedals_known = pad_hook::latest().present;
-        control.player_throttle = out->engine_on ? pad_hook::player_throttle() : 0.0f;
-        control.player_brake = pad_hook::player_brake();
+        control.player_throttle = out->engine_on && !getting_out ? pad_hook::player_throttle() : 0.0f;
+        control.player_brake = getting_out ? 0.0f : pad_hook::player_brake();
         control.keys = pad_hook::key_pedals();
         control.key_drive = trans::key_drive(control.player_throttle, control.player_brake, speed < trans::kStandstillSpeed,
             g_config.burnout && out->gear > 0);
@@ -1926,7 +1955,7 @@ void tick() {
     else if (g_waker.update((g_rest_now || dead_hold) && !starts, speed, control.engagement, engine_starting()) && natives::available(n.set_dynamic))
         invoke<void>(n.set_dynamic, vehicle, true);
     physics_hook::set_control(control);
-    straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), frame.handbrake, speed, game_dt);
+    straighten_left(out.has_value(), out && out->engine_on && !engine_starting(), pulled, speed, game_dt);
     log_steering(is_driver && g_vehicle_object != 0, speed, dt);
     update_rumble(out && in_play ? &*out : nullptr, dt, speed);
     pad_hook::set_keyboard(frame.keyboard);

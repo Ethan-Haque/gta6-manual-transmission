@@ -25,6 +25,7 @@ public:
         return on_ = away && (on_ || (!stalled_ && std::fabs(speed) > kRolls));
     }
     void reset() noexcept { on_ = stalled_ = false; }
+    [[nodiscard]] bool on() const noexcept { return on_; }
 
 private:
     static constexpr float kHeld = 0.2f;  // on flat ground a car that only stands gets 0.03 at most

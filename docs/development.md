@@ -124,6 +124,7 @@ gear_hold.hpp               holds a gear in the game's gearbox
 tyres.hpp                   how much of the clutch's torque the tyres take
 handbrake.hpp               the handbrake, also of the cars you got out of
 parking.hpp                 keeps a standing car still
+getting_out.hpp             when the player's keys are for walking again
 left_steering.hpp           straightens the wheels of a car you got out of
 at_wheel.hpp                whether the player or somebody else drives
 theft.hpp                   leaves a car that has to be stolen to the game
@@ -207,6 +208,7 @@ tools/drive/                the test driver from outside: scripts, figures, film
 tools/hud_preview.cpp       renders the HUD and menu to PNG without the game
 tools/capture_audio.cpp     records the game's sound for films
 tools/pengvin_catalog.py    writes catalog.json for PengVIn's Mod Browser
+tools/release.py            releases a version everywhere
 ```
 
 ## When manual mode is off
@@ -215,6 +217,17 @@ On Windows the mod then takes its driving and mouse wheel hooks out of the game'
 update, the drawing, the controller, and one physics hook that tells when the game is paused. On PengVIn the hooks stay and do nothing.
 
 ## Releases
+
+`tools/release.py` does all of a release. Write what changed for players into a file, commit everything on `develop`, and run:
+
+```sh
+python tools/release.py 0.1.6 notes.md --dry-run
+python tools/release.py 0.1.6 notes.md --tested "Tested live in the title on PengVIn."
+```
+
+It sets the version, merges `develop` into `main` once the checks pass, tags the merge, adds the notes to the release and sends the update to
+[PengVIn's community catalog](https://git.gtahub.st/pengvin-community/pengvin-community-mods), whose maintainers merge it. If it stops, run it again:
+it goes on where it was. The rest of this section is what happens behind it.
 
 GitHub Actions builds and tests both versions on every push. Pushing a tag such as `v0.1.0` also publishes a release with the DLL and a zip for
 each system. Raise the version in the first lines of `CMakeLists.txt` before: a tag that does not match it is not released. The log, the

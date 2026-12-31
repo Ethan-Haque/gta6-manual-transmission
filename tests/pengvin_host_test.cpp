@@ -165,7 +165,7 @@ template<typename F> F detour(const char* name, F) { return reinterpret_cast<F>(
 // ---------- the host ----------
 
 bool g_keys[256]{};
-bool g_in_car = true, g_crash = false, g_passenger = false, g_needs_keys = false, g_engine_on = false;
+bool g_in_car = true, g_crash = false, g_passenger = false, g_needs_keys = false, g_engine_on = false, g_exiting = false;
 std::map<std::uint64_t, int> g_native_calls;
 float g_script_scale = 1.0f; // 0.1 with the radio or weapon wheel open
 
@@ -228,6 +228,7 @@ bool invoke(std::uint64_t hash, const std::uint64_t* args, std::size_t count, st
     else if (hash == kNatives.seat_ped_is_using) out[0] = g_passenger ? 1 : static_cast<std::uint32_t>(-1);
     else if (hash == kNatives.needs_keys) out[0] = g_needs_keys;
     else if (hash == kNatives.engine_running) out[0] = g_engine_on;
+    else if (hash == 0x9FEA8FB799F9C643) out[0] = g_exiting; // IS_PED_EXITING_TRANSPORT
     else if (hash == kNatives.script_time_scale) std::memcpy(out, &g_script_scale, sizeof(g_script_scale));
     else if (hash == kNatives.entity_speed && g_crash) *reinterpret_cast<volatile int*>(8) = 1;
     std::memcpy(results, out, cap * 8);
@@ -797,6 +798,81 @@ void keyboard(const char* library) {
     CHECK(!g_callbacks.on_mouse(0, 0, 0, 0, 120));
 }
 
+// W also starts the engine. Getting out, the game stops the engine first and counts the player as in the car for a second more.
+void getting_out(const char* library) {
+    settings(4, "[controls]\nlayout = 5\nengine_start = W\n[gearbox]\nauto_clutch = false\n[keyboard]\nauto_clutch = false\n");
+    CHECK(start(library));
+    using Keys = std::vector<std::pair<int, bool>>;
+    const auto press = [](std::uint16_t repeats = 0) { g_keys['W'] = true; return g_callbacks.on_key(0, 'W', true, repeats, 0); };
+    const auto let_go = [] { g_keys['W'] = false; g_callbacks.on_key(0, 'W', false, 0, 0); };
+    const auto get_out = [] { g_exiting = true; g_revs = 0.0f; frames(20, {}, false); };
+    const auto get_in = [] {
+        g_in_car = g_exiting = false;
+        frames(5, {}, false);
+        g_in_car = true;
+        g_revs = 110.0f;
+        frames(20, {}, false);
+    };
+    CHECK(!press());
+    frames(20, {}, false);
+
+    // Held since before: a repeat is no new press.
+    get_out();
+    for (std::uint16_t i = 1; i < 5; ++i) CHECK(!press(i));
+    CHECK(g_injected.empty()); // the game has had it all along
+    let_go();
+    get_in();
+
+    // Pressed meanwhile, and long enough for the mod to find the engine off.
+    get_out();
+    CHECK(!press());
+    const int starts = g_native_calls[kNatives.set_engine_on];
+    frames(170, {}, false);
+    CHECK(g_native_calls[kNatives.set_engine_on] == starts);
+    let_go();
+    CHECK(!g_callbacks.on_key(0, 'Z', true, 0, 0)); // the other keys are the game's as well
+    CHECK(!g_callbacks.on_mouse(0, 0, 0, 0, 120));
+    CHECK(mod_log().find("it waits for the start key") == std::string::npos);
+    get_in();
+    CHECK(g_callbacks.on_key(0, 'Z', true, 0, 0)); // the mod's again
+
+    // It has started the engine, so the game never got it: now it does.
+    g_revs = 0.0f;
+    frames(5, {}, false);
+    CHECK(press());
+    frames(5, {}, false);
+    g_revs = 110.0f;
+    frames(20, {}, false);
+    CHECK(g_injected.empty());
+    get_out();
+    CHECK((g_injected == Keys{{'W', true}}));
+    g_in_car = false;
+    frames(5, {}, false);
+    CHECK((g_injected == Keys{{'W', true}}));
+    let_go();
+    CHECK((g_injected == Keys{{'W', true}, {'W', false}}));
+    CHECK(!press());
+    let_go();
+    CHECK(g_injected.size() == 2);
+
+    // The native may tell nothing. Then it comes back once the player is out.
+    get_in();
+    g_injected.clear();
+    g_revs = 0.0f;
+    frames(5, {}, false);
+    CHECK(press());
+    frames(5, {}, false);
+    CHECK(g_injected.empty());
+    g_in_car = false;
+    frames(5, {}, false);
+    CHECK((g_injected == Keys{{'W', true}}));
+    g_crash = g_in_car = true; // and not even a fault of the mod leaves it held
+    frame({}, false);
+    g_crash = false;
+    let_go();
+    CHECK((g_injected == Keys{{'W', true}, {'W', false}}));
+}
+
 // With the radio or weapon wheel open the buttons are the game's, but not a clutch held since before.
 void open_wheel(const char* library) {
     settings(3, "[gearbox]\nauto_clutch = false\n");
@@ -1071,6 +1147,7 @@ int main(int argc, char** argv) {
     else if (name == "passenger") passenger(argv[1]);
     else if (name == "locked") locked(argv[1]);
     else if (name == "keyboard") keyboard(argv[1]);
+    else if (name == "getting_out") getting_out(argv[1]);
     else if (name == "open_wheel") open_wheel(argv[1]);
     else if (name == "fault") fault(argv[1]);
     else if (name == "rumble") rumble(argv[1]);

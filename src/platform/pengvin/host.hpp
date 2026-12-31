@@ -32,7 +32,8 @@ void run_tick();
 using input::KeySet;
 void claim_driving_keys(const KeySet& keys) noexcept; // keep these from the game
 void claim_menu_keys(bool on) noexcept;
-bool on_key(std::uint8_t vk, bool down) noexcept;
+bool on_key(std::uint8_t vk, bool down, bool repeat) noexcept;
+void release_walk_key(std::uint8_t vk) noexcept; // at every release, whatever else works, so that none is left held
 bool on_mouse(std::uint8_t buttons, std::int32_t wheel) noexcept;
 std::uint32_t on_gamepad(std::uint32_t slot, bool connected, pengvin_pad_t* pad) noexcept; // what PengVIn is to take away
 void release_camera_key() noexcept; // at every reading, whatever else works, so that the key is never left held

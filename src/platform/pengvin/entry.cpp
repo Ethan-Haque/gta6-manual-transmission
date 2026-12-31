@@ -59,8 +59,9 @@ void overlay_callback(std::uintptr_t, const pengvin_overlay_t* surface) {
     if (stage() >= kDraw && healthy() && surface) draw(surface);
 }
 
-bool key_callback(std::uintptr_t, std::uint8_t vk, bool down, std::uint16_t, std::uint8_t) {
-    return stage() >= kKeyboard && healthy() && on_key(vk, down);
+bool key_callback(std::uintptr_t, std::uint8_t vk, bool down, std::uint16_t repeats, std::uint8_t) {
+    if (!down) release_walk_key(vk);
+    return stage() >= kKeyboard && healthy() && on_key(vk, down, repeats != 0);
 }
 
 bool mouse_callback(std::uintptr_t, std::uint8_t buttons, std::int32_t, std::int32_t, std::int32_t wheel) {

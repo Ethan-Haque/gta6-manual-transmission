@@ -103,6 +103,7 @@ TEST(config_defaults_survive_a_round_trip) {
     CHECK_EQ(back.natives.estimated_max_speed, 0x6EAD60F401AD0CBBull);
     CHECK_EQ(back.natives.vehicle_class, 0xB9A1D69F41F0839Eull);
     CHECK_EQ(back.natives.indicator_on, 0x72108D977846C5D0ull);
+    CHECK_EQ(back.natives.exiting, 0x9FEA8FB799F9C643ull);
     CHECK_EQ(back.natives.interior, 0xA89B909E4BE89767ull);
     CHECK_EQ(back.natives.gameplay_cam, 0xB7CB1BED799F158Eull);
     CHECK_EQ(back.natives.cinematic_cam, 0xCE552407408387F8ull);

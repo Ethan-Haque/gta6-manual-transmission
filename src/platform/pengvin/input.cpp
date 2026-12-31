@@ -9,12 +9,17 @@
 #include <array>
 #include <atomic>
 #include <cstdlib>
+#include <mutex>
 
 namespace {
 
 std::array<std::atomic<std::uint64_t>, 4> g_driving_keys{}; // bits of virtual-key codes
 std::atomic<bool> g_menu_keys{};
 std::atomic<std::uint8_t> g_mouse_buttons{};
+
+// The keys for walking that are kept from the game, and those given back to it while they are held.
+std::mutex g_walk_mutex;
+input::KeySet g_walk_taken, g_walk_returned;
 
 constexpr int kTab = 0x09;
 
@@ -50,14 +55,36 @@ void claim_driving_keys(const KeySet& keys) noexcept {
     std::array<std::uint64_t, 4> words{};
     for (std::size_t i = 0; i < keys.size(); ++i) if (keys[i]) words[i / 64] |= std::uint64_t{1} << (i % 64);
     for (std::size_t i = 0; i < words.size(); ++i) g_driving_keys[i].store(words[i], std::memory_order_relaxed);
+    // PengVIn keeps a key that was taken until it is let go. The player may hold it while getting out, so it is pressed for them.
+    const auto& more = host().input_ext;
+    std::lock_guard lock(g_walk_mutex);
+    for (const auto key : input::kWalkKeys) {
+        if (!g_walk_taken[key] || keys[key] || !more.inject_key || !more.inject_key(more.ctx, key, true)) continue;
+        g_walk_taken.reset(key);
+        g_walk_returned.set(key);
+    }
+}
+
+void release_walk_key(std::uint8_t vk) noexcept {
+    std::lock_guard lock(g_walk_mutex);
+    g_walk_taken.reset(vk);
+    if (!g_walk_returned[vk]) return;
+    g_walk_returned.reset(vk);
+    const auto& more = host().input_ext;
+    more.inject_key(more.ctx, vk, false);
 }
 
 void claim_menu_keys(bool on) noexcept { g_menu_keys.store(on, std::memory_order_relaxed); }
 
-// True keeps the key from the game until it is let go. The mod itself asks is_key_down, which still tells.
-bool on_key(std::uint8_t vk, bool down) noexcept {
-    if (!down || game_state::paused()) return false; // also when the tick stands still, with the claims of before
-    if (g_driving_keys[vk / 64u].load(std::memory_order_relaxed) & (std::uint64_t{1} << (vk % 64u))) return true;
+// True keeps the key from the game until it is let go, also for a repeat of a press that was the game's. The mod itself asks
+// is_key_down, which still tells.
+bool on_key(std::uint8_t vk, bool down, bool repeat) noexcept {
+    if (!down || repeat || game_state::paused()) return false; // also when the tick stands still, with the claims of before
+    if (g_driving_keys[vk / 64u].load(std::memory_order_relaxed) & (std::uint64_t{1} << (vk % 64u))) {
+        std::lock_guard lock(g_walk_mutex);
+        for (const auto key : input::kWalkKeys) if (vk == key) g_walk_taken.set(key);
+        return true;
+    }
     if (g_menu_keys.load(std::memory_order_relaxed))
         for (const auto key : input::kMenuKeys) if (vk == key) return true;
     return false;
