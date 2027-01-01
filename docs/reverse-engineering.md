@@ -369,6 +369,8 @@ functions that read pads and keyboard, and has a stand-in GameInput library for 
   own and turns its own off: the mouse still shoots, but no longer turns the view. The mod did that from 0.1.3 to 0.1.6.
 - Since 1.0.0 it notices a changed method table instead (`shim_wrapped`), and leaves the mouse look on. Each frame it puts the pad, with what
   keyboard and mouse press on it, through `GetGamepadState` (22), and takes the answer if it differs. Up to 0.8.2 only the import made it ask.
+- Create held gives nothing: it becomes a View of 60 ms once it is let go (`create_tap.rs`). `LARP_PS_CREATE_SELECT=1` makes it View for as long as it
+  is held. Tequila reads that when its input starts, 1.5 s after it loads the mods, so the mod sets it when it is loaded, unless it is set already.
 - The game's header has the size of the whole program in it, which is larger than the original's. Up to 1.0.0 it shows the original's only while the
   mods load, so a mod that looks for that size finds the game or not by chance (`src/core/image_match.hpp`).
 
