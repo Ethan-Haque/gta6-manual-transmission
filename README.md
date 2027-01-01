@@ -234,4 +234,4 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
 This is an unofficial fan project for single-player use. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive, and it
 contains no game files.
 
-https://libertycity.net/user/haque243
+https://libertycity.net/user/Ethan+Haque/
