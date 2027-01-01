@@ -140,6 +140,8 @@ Frame Poller::poll(const Config& config, float dt, std::uint16_t captured, bool 
         if (gears_[i].rising(held(b.gears[i]))) frame.driver.select = i == 0 ? trans::kReverse : static_cast<int>(i);
     frame.toggle_mod = toggle_mod_.rising(held(b.toggle_mod));
     frame.handbrake = held(b.handbrake);
+    for (const auto& binding : b.handbrake)
+        frame.own_handbrake = frame.own_handbrake || (!games_handbrake(binding) && held({binding}));
     frame.key_throttle = digital_held(b.throttle, pad, focused);
     frame.driver.throttle = value(b.throttle, pad, focused, dz);
 

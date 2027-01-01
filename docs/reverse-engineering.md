@@ -360,6 +360,20 @@ Read from its source (v2026.12.26.01) and driven by hand with a DualSense and th
 Vodka Continued 1.1.2 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook
 installs as in VODKA, and Create is View without help. Its native renderer is experimental.
 
+### Tequila's native mode
+
+Read from its source (v0.8.2 to v1.1.0), and 1.1.0 driven by hand with a DualSense, keyboard and mouse. `tequila.exe` is then the game's own program with Tequila's code added. It replaces the engine's
+functions that read pads and keyboard, and has a stand-in GameInput library for mods (`gameinput_shim.rs`).
+
+- **The game's import of `GameInputCreate` must stay as it is.** With another address in it Tequila takes the mod for one with a mouse look of its
+  own and turns its own off: the mouse still shoots, but no longer turns the view. The mod did that from 0.1.3 to 0.1.6.
+- Since 1.0.0 it notices a changed method table instead (`shim_wrapped`), and leaves the mouse look on. Each frame it puts the pad, with what
+  keyboard and mouse press on it, through `GetGamepadState` (22), and takes the answer if it differs. Up to 0.8.2 only the import made it ask.
+- Create held gives nothing: it becomes a View of 60 ms once it is let go (`create_tap.rs`). `LARP_PS_CREATE_SELECT=1` makes it View for as long as it
+  is held. Tequila reads that when its input starts, 1.5 s after it loads the mods, so the mod sets it when it is loaded, unless it is set already.
+- The game's header has the size of the whole program in it, which is larger than the original's. Up to 1.0.0 it shows the original's only while the
+  mods load, so a mod that looks for that size finds the game or not by chance (`src/core/image_match.hpp`).
+
 ## State of the game
 
 ### Who is at the wheel
@@ -371,8 +385,9 @@ the player climbs in or out, when the seat is empty; `src/trans/at_wheel.hpp` de
 (`GET_SEAT_PED_IS_USING`, `0xDDD5FF1AB18934A8`). The names are from VISE's list.
 
 Getting out takes 1.3 to 1.9 s by that, and the engine stops early in it (logged). `IS_PED_EXITING_TRANSPORT` (`0x9FEA8FB799F9C643`; ped, vehicle; from
-VISE's list) should tell from the start. That has not been checked in the game yet, so `src/trans/getting_out.hpp` only believes it once it has said no
-in the same car. The log has every change (`Getting out: ...`).
+VISE's list) tells from the start: it said yes 0.17 s after the button (logged once). `src/trans/getting_out.hpp` believes its yes once it has said no in
+the same car. Its no overrules what the car's controls look like: with the clutch in, a car that rolls to a stop gets no pedals and a handbrake of
+0.24, as when the driver climbs out. The mod then gave L1 back to the game while the player stayed. The log has every change (`Getting out: ...`).
 
 PengVIn calls `on_key` for the repeats of a held key too. A mod that takes a repeat takes the key from the game until it is let go.
 

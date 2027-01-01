@@ -12,10 +12,16 @@
 
 namespace input {
 
+// The game's own handbrake buttons, Space and A. With any other the mod pulls it alone.
+[[nodiscard]] inline bool games_handbrake(const keys::Binding& b) noexcept {
+    return (b.kind == keys::Kind::Key && b.code == 0x20) || (b.kind == keys::Kind::PadButton && b.code == 0x1000);
+}
+
 struct Frame {
     trans::DriverInput driver;
     bool toggle_mod{};
     bool handbrake{};      // its button is held
+    bool own_handbrake{};  // one that is not the game's too
     menu::Input menu;
     bool keyboard{};       // the player uses the keyboard, not the controller
     bool key_throttle{};   // the throttle comes from a key or button, not a trigger

@@ -16,7 +16,7 @@ buttons is in the [README](../README.md#controls), every setting is in [Settings
 - **Shift up**: hold the clutch, shift, let it out. The gauge turns red when it is time.
 - **Shift down**: hold the clutch, shift, tap the gas until the revs reach the ring on the gauge, let the clutch out.
 - **Stop**: hold the clutch and brake, then go to neutral.
-- **Stalled?** Hold the clutch and press the start button.
+- **Stalled?** Hold the clutch, in any gear, and give gas or press the start button.
 
 ## Difficulty
 
@@ -31,8 +31,8 @@ changes that of the device you use it with.
 | Shifting without the clutch | off | on |
 | Shifting down while nearly standing | straight to 1st | one gear at a time |
 
-Changing one of these yourself, under **Assists** or **Driving Feel**, makes it Custom. Stalling, Ignore Extra Tap and Clutch Release Time
-do not count.
+Changing one of these yourself, under **Assists** or **Driving Feel**, makes it Custom. Stalling, Start with Gas, Ignore Extra Tap,
+Reverse to 1st and Clutch Release Time do not count.
 
 ## Automatic clutch
 
@@ -44,7 +44,8 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 - You always start in neutral when you get in. A parked car starts by itself as you sit down, also one that you left stalled or in gear.
 - You can pick a gear while the starter turns. Let the clutch out too early and it waits for the engine, then comes in as usual: give gas, or it
   stalls.
-- To restart after a stall at the wheel, press the start button with the clutch in or in neutral.
+- To restart after a stall at the wheel, hold the clutch and give gas or press the start button. That works in any gear, and in neutral without the
+  clutch. With **Start with Gas** off only the button does it.
 - A car that needs keys has to be stolen the game's way first, hotwired or with the right tool. Until then the mod leaves it alone: no gauge, no
   start button.
 - An engine that does not start after several tries is given back to the game, pedals included. Press the start button to try again.
@@ -55,6 +56,9 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
   pull follows the pedal; rev first for a harder launch.
 - **Launch Assist** (on in Easy) helps when you give a little gas, or some revs before letting go: the clutch is slipped as softly as the engine needs,
   so it does not stall.
+- **Pull away in 1st.** 2nd works too, slower, and without Launch Assist it wants up to a third of the gas, most in a heavy old car. In 3rd only
+  a lot of gas and a burning clutch get you going, and in a higher gear the engine nearly always dies, with Launch Assist as well. Trucks, and pickups
+  with a crawler first gear, are more forgiving.
 - Up to about two thirds of the gas the clutch passes no more than the tyres can take, so the car hooks up instead of spinning its wheels. Full gas
   or high revs still light them up, if the engine is strong enough.
 - **Braking to a stop** in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its wheels
@@ -86,6 +90,7 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 - **Straight to 1st** (on in Easy): below about 14 km/h one shift down with the clutch in goes straight to 1st from any higher gear, so you can pull
   away at once after a crash. One more quick tap does nothing (**Ignore Extra Tap**), the next ones go on to
   neutral and reverse. The gear never changes by itself.
+- **Reverse to 1st** (off by default): with the clutch in, one shift up from reverse goes straight to 1st. Shifting down still goes through neutral.
 - With the phone in your hand all buttons are the phone's, and the gear stays as it is. During a call you drive and shift as always: to hang up,
   [hold View](#the-games-own-buttons) and press B (Circle), or press R on the keyboard.
 
@@ -108,6 +113,8 @@ The **P** at the bottom of the gauge is red while the handbrake is on, grey whil
 - **Hold it, or press it while driving**, for the game's own handbrake for slides. The mod makes it strong enough to lock the rear wheels in any gear.
   Press the clutch as you pull it: an engine left in gear works against it, and can stall. Let the clutch out on the gas right after it, and the
   wheels spin at once.
+- **On another button**, set under **Controls**, it does the same, and the game does not get that button while you drive. A (Cross) and Space stay the
+  game's own handbrake.
 - **Getting out** of a standing car sets it, and it is still on when you come back. The mod remembers the last eight cars.
   From the moment you start to get out, your keys and buttons are the game's again.
 - **Jump out of a moving car** and nobody sets it. In gear the engine stalls and slows the car; in neutral it rolls on, on a hill perhaps for good. Its

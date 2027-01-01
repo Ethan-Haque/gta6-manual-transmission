@@ -751,3 +751,17 @@ TEST(menu_looks_for_updates_and_takes_feedback) {
         CHECK(!m.is_open());
     }
 }
+
+TEST(the_throttle_as_start_button_points_to_start_with_gas) {
+    Config c = default_config();
+    Menu m = on_controls(c, "Start Engine");
+    tap(m, c, key(&Input::select));
+    m.update({}, kFrame, true, c);
+    CHECK(!press(m, c, holding("PAD_RT")));
+    CHECK(row(m, c, "Start Engine").help.find("Start with Gas") != std::string::npos);
+    CHECK(list(c.bindings.engine_start) == list(default_config().bindings.engine_start));
+    c.gearbox.stalling = false;
+    m = on_page(c, {"Assists"});
+    CHECK(row(m, c, "Start with Gas").dim);
+    CHECK(!row(m, c, "Reverse to 1st").dim);
+}

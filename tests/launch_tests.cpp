@@ -588,6 +588,7 @@ struct Hill {
     LaunchConfig config{0.15f, 0.2f, true, false, 0.06f, 3.5f}; // Hardcore
     LaunchOutput out{};
     float creep{1.0f};
+    float mercy{1.0f};
     float made{};    // by the game's engine with gas, where recorded; 0: from the throttle
 
     [[nodiscard]] float wheels() const { return speed / radius * ratio * 9.5493f; }
@@ -596,7 +597,7 @@ struct Hill {
         const bool before = out.active;
         const float torque = made > 0.0f && throttle > 0.0f ? made : -drag + throttle * (0.7f * peak + drag);
         const float turns = wheels();
-        out = launch.update({pedal, throttle, rpm, turns, idle, max, torque, peak, dt, false, turns, turns, creep}, config);
+        out = launch.update({pedal, throttle, rpm, turns, idle, max, torque, peak, dt, false, turns, turns, mercy, creep}, config);
         switches += before != out.active;
         float drive;
         if (out.active) {
@@ -948,5 +949,62 @@ TEST(full_gas_pulls_an_engine_away_from_idle_though_the_wheels_spin) {
         std::printf("    handed over at %.0f rpm after %.2f s\n", wheels, t);
         CHECK(t < 1.0f);
         CHECK(wheels > 1.4f * kFutoIdle);
+    }
+}
+
+namespace {
+// Lets the clutch button go at a standstill, with the revs this gas gives. True if it pulls away.
+bool gets_away(Hill car, int gear, float gas, bool assist, float dt) {
+    static constexpr float kRatios[]{18.27f, 12.67f, 9.13f, 6.93f, 5.47f, 4.41f}; // of a supercar, as fitted
+    car.dt = dt;
+    car.idle = 1000.0f; car.max = 8500.0f; car.peak = 470.0f; car.radius = 0.34f; car.mass = 1500.0f;
+    car.ratio = kRatios[gear - 1];
+    car.config = {0.15f, 0.16f, true, assist, 0.06f, 2.0f};
+    car.mercy = gear_mercy(gear, assist);
+    car.throttle = gas;
+    car.rpm = car.idle + 0.35f * gas * (car.max - car.idle);
+    for (float t = 0.0f; t < 15.0f && !car.out.died; t += dt) {
+        car.step(std::min(1.0f, 0.16f + 0.85f * t / 0.15f));
+        if (car.out.met) return true;
+    }
+    return false;
+}
+} // namespace
+
+TEST(the_taller_the_gear_the_harder_it_is_to_pull_away_in) {
+    for (const float dt : kRates) {
+        for (const bool assist : {false, true}) {
+            for (const float gas : {0.15f, 0.35f, 0.6f, 1.0f}) CHECK(gets_away({}, 1, gas, assist, dt));
+            if (!assist) CHECK(!gets_away({}, 2, 0.1f, assist, dt));
+            for (const float gas : {0.35f, 0.6f, 1.0f}) CHECK(gets_away({}, 2, gas, assist, dt));
+            for (const float gas : {0.15f, 0.25f, 0.4f}) CHECK(!gets_away({}, 3, gas, assist, dt));
+            for (const float gas : {0.75f, 1.0f}) CHECK(gets_away({}, 3, gas, assist, dt)); // burning the clutch
+            for (const int gear : {4, 5, 6})
+                for (const float gas : {0.15f, 0.35f, 0.6f, 1.0f}) CHECK(!gets_away({}, gear, gas, assist, dt));
+        }
+    }
+}
+
+TEST(a_crawler_gear_does_not_count_as_first) {
+    CHECK_NEAR(gear_mercy(2, false, true), 1.0f, 1e-6f);
+    CHECK_NEAR(gear_mercy(3, false, true), gear_mercy(2, false), 1e-6f);
+    CHECK_NEAR(gear_mercy(5, true, true), 0.0f, 1e-6f);
+    CHECK_NEAR(gear_mercy(0, false), 1.0f, 1e-6f); // reverse
+}
+
+TEST(help_still_lets_a_tall_gear_roll_along_off_the_gas) {
+    for (const float dt : kRates) {
+        Hill car;
+        car.dt = dt;
+        car.config.assist = true;
+        car.ratio = 7.0f;
+        car.mercy = gear_mercy(4, true);
+        car.speed = 1.3f * car.idle / 9.5493f / car.ratio * car.radius;
+        car.rpm = car.wheels();
+        CHECK(car.idle_along(10.0f) < 0.0f);
+        car.throttle = 0.4f; // and gas takes it on from there
+        for (float t = 0.0f; t < 3.0f; t += dt) car.step();
+        CHECK(!car.out.died);
+        CHECK(car.wheels() > 1.1f * car.idle);
     }
 }

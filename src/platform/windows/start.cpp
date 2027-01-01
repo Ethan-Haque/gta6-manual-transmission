@@ -1,5 +1,6 @@
 #include "platform/windows/start.hpp"
 
+#include "core/image_match.hpp"
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "core/web.hpp"
@@ -13,34 +14,41 @@
 
 #include <Windows.h>
 
-#include <cwchar>
-
 namespace mod {
 namespace {
 
-// Darner keeps a PlayStation controller's Create for itself, and the menu and the game's own buttons need it as View, as
-// everywhere else. It has a setting for that, which it reads at the first press of Create: long after it loads the mods.
-// A choice of the player's stays.
-void make_create_view() {
-    constexpr const wchar_t* kSetting = L"DARNER_PS_CREATE_SELECT";
-    if (!GetModuleHandleW(L"darner_native.dll")) return;
-    wchar_t value[8]{};
-    SetLastError(ERROR_SUCCESS);
-    if (GetEnvironmentVariableW(kSetting, value, 8) || GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
-        mtlog::write("Darner: DARNER_PS_CREATE_SELECT is set already; left as it is.");
-        return;
-    }
-    mtlog::write(SetEnvironmentVariableW(kSetting, L"1") ? "Darner: Create counts as View." : "Darner: Create could not be made View; use the touchpad's click.");
+// Whether the process is the game's own program with the runner's code added. Most runners map the game themselves.
+bool runs_as_game() {
+    const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    const auto game = config_copy().game;
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 nt{};
+    return memory::read(base, dos) && dos.e_magic == IMAGE_DOS_SIGNATURE && memory::read(base + dos.e_lfanew, nt) &&
+        memory::is_game_image(nt.FileHeader.TimeDateStamp, nt.OptionalHeader.SizeOfImage, game.image_timestamp, game.image_size);
 }
 
-// Tequila's native mode is the game's own program with Tequila's code added, so the game is the process's main module. In its
-// standard mode, as in the other runners but Darner, the runner maps the game itself.
-bool is_tequila_native(const memory::Image& image) {
-    wchar_t path[MAX_PATH]{};
-    const auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
-    if (!length || length >= MAX_PATH || image.base != reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))) return false;
-    const wchar_t* const name = std::wcsrchr(path, L'\\');
-    return _wcsicmp(name ? name + 1 : path, L"tequila.exe") == 0;
+// Darner and Tequila's native mode keep a PlayStation controller's Create for themselves, and the menu and the game's own buttons
+// need it as View, held, as everywhere else. Both have a setting for that, which they read after they load the mods: Darner at the
+// first press of Create, Tequila when its input starts. A choice of the player's stays.
+void make_create_view() {
+    const wchar_t* setting = nullptr;
+    const char* runner = nullptr;
+    if (GetModuleHandleW(L"darner_native.dll")) {
+        setting = L"DARNER_PS_CREATE_SELECT";
+        runner = "Darner";
+    } else if (runs_as_game()) {
+        setting = L"LARP_PS_CREATE_SELECT";
+        runner = "Tequila's native mode";
+    } else {
+        return;
+    }
+    wchar_t value[8]{};
+    SetLastError(ERROR_SUCCESS);
+    if (GetEnvironmentVariableW(setting, value, 8) || GetLastError() != ERROR_ENVVAR_NOT_FOUND) {
+        mtlog::writef("%s: %ls is set already; left as it is.", runner, setting);
+        return;
+    }
+    mtlog::writef(SetEnvironmentVariableW(setting, L"1") ? "%s: Create counts as View." : "%s: Create could not be made View; use the touchpad's click.", runner);
 }
 
 // Loaded from a runner's mods folder the mod is there before the game: wait until the game has set up its
@@ -79,7 +87,6 @@ bool start(void* unload_event) {
     make_create_view();
     memory::Image image;
     if (!wait_for_game(unload_event, image)) return false;
-    if (is_tequila_native(image)) pad_hook::answer_through_import();
     if (!install(image)) return false;
 
     // Drawing waits for the world: by then the game has built its pipelines (see renderer::install).

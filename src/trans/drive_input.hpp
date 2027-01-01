@@ -23,6 +23,7 @@ struct DriveIntent {
     bool hold{};           // with free_roll: stand still all the same, see RestHold
     bool parked{};         // the handbrake is on, see handbrake.hpp
     bool pulled{};         // the player holds the handbrake button
+    bool own_button{};     // and it is not the game's: the game does not pull with it
 };
 
 // The game parks a car whose throttle is exactly zero, and engages reverse (and its lights) only
@@ -44,7 +45,7 @@ inline float key_drive(float throttle, float brake, bool standstill, bool allow_
 }
 
 inline DriveInput apply_intent(DriveInput input, const DriveIntent& intent) {
-    const bool pulled = intent.pulled && input.handbrake > 0.0f; // not when the game has taken the controls away
+    const bool pulled = intent.pulled && (intent.own_button || input.handbrake > 0.0f); // the game's not when the game has taken the controls away
     // The game takes the brake key for "reverse" once the car stands. Here it only ever brakes, and the throttle
     // key drives in the selected direction, never more than the game let through.
     if (intent.keys && intent.pedals_known) {

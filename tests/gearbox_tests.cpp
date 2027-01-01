@@ -1016,3 +1016,106 @@ TEST(something_else_replaces_a_shift_kept_for_the_clutch) {
     CHECK_EQ(shift_ahead(automatic, {}, rolling(0.6f), kDt, 0.02f), 0);
     CHECK_EQ(automatic.gear(), 3);
 }
+
+namespace {
+Gearbox in_reverse(GearboxConfig config) {
+    Gearbox box(config);
+    box.reset();
+    if (config.auto_clutch) box.update(kDt, {}, at(0)); // waits in first
+    while (box.gear() != kReverse) box.update(kDt, down(), at(0));
+    return box;
+}
+// Stalled in this gear, with the clutch out.
+Gearbox stalled_in(int gear, GearboxConfig config = {}) {
+    Gearbox box(config);
+    box.reset();
+    while (box.gear() != gear) box.update(kDt, up(), at(0));
+    run_for(box, 2.0f, {}, at(0));
+    CHECK(box.stalled());
+    return box;
+}
+DriverInput gas(float pedal, float throttle = 0.6f) { DriverInput i; i.clutch_pedal = pedal; i.throttle = throttle; return i; }
+} // namespace
+
+TEST(shifting_up_from_reverse_skips_neutral_only_when_asked_to) {
+    GearboxConfig config;
+    auto box = in_reverse(config);
+    CHECK_EQ(box.update(kDt, up(), at(0)).gear, kNeutral); // the default
+    config.reverse_to_first = true;
+    box = in_reverse(config);
+    CHECK_EQ(box.update(kDt, up(), at(0)).gear, 1);
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, kNeutral); // down goes through it as ever
+    CHECK_EQ(box.update(kDt, down(), at(0)).gear, kReverse);
+    run_for(box, 0.3f, {}, at(0));
+    CHECK_EQ(box.update(kDt, up(0.0f), at(0)).gear, kNeutral); // without the clutch it only comes out
+    config.auto_clutch = true;
+    box = in_reverse(config);
+    run_for(box, 0.5f, {}, at(0));
+    CHECK_EQ(box.update(kDt, up(0.0f), at(0)).gear, 1);
+}
+
+TEST(reverse_to_first_works_with_a_slow_lever) {
+    GearboxConfig config;
+    config.reverse_to_first = true;
+    auto box = in_reverse(config);
+    auto truck = at(0);
+    truck.lever_time = 0.12f;
+    CHECK_EQ(box.update(kDt, up(), truck).pending, 1);
+    CHECK_EQ(run_for(box, 0.2f, clutch_in(), truck).gear, 1);
+}
+
+TEST(a_stalled_engine_starts_in_any_gear_with_the_clutch_in) {
+    for (const int gear : {1, 2, 3}) {
+        auto box = stalled_in(gear);
+        auto start = clutch_in();
+        start.engine_start = true;
+        const auto out = box.update(kDt, start, at(0));
+        CHECK_EQ(out.event, Event::Started);
+        CHECK_EQ(out.gear, gear);
+    }
+}
+
+TEST(gas_starts_a_stalled_engine_with_the_clutch_in_or_in_neutral) {
+    for (const int gear : {1, 2}) {
+        auto box = stalled_in(gear);
+        for (int i = 0; i < 30; ++i) CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::None); // the clutch is out
+        const auto out = box.update(kDt, gas(1.0f), at(0)); // it may be pressed after the gas
+        CHECK_EQ(out.event, Event::Started);
+        CHECK_EQ(out.gear, gear);
+    }
+    Gearbox box;
+    box.reset(false);
+    CHECK_EQ(box.update(kDt, gas(0.0f, 0.1f), at(0)).event, Event::None); // too little
+    CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::Started);
+}
+
+TEST(one_press_of_the_gas_starts_the_engine_once) {
+    Gearbox box;
+    box.reset(false);
+    CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::Started);
+    box.set_running(false); // it did not catch
+    for (int i = 0; i < 30; ++i) CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::None);
+    box.update(kDt, {}, at(0));
+    CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::Started);
+}
+
+TEST(gas_held_through_a_stall_starts_the_engine_again_with_the_clutch) {
+    Gearbox box;
+    box.reset(false);
+    box.update(kDt, gas(1.0f), at(0));
+    box.update(kDt, up(), at(0));
+    box.update(kDt, gas(1.0f), at(0));
+    auto died = at(0);
+    died.engine_simulated = died.engine_died = true;
+    CHECK_EQ(box.update(kDt, gas(0.0f), died).event, Event::Stalled);
+    CHECK_EQ(box.update(kDt, gas(0.0f), at(0)).event, Event::None); // only just let go: not in any more
+    CHECK_EQ(box.update(kDt, gas(1.0f), at(0)).event, Event::Started);
+}
+
+TEST(gas_starts_nothing_when_that_is_off) {
+    GearboxConfig config;
+    config.start_with_gas = false;
+    auto box = stalled_in(1, config);
+    for (int i = 0; i < 30; ++i) CHECK_EQ(box.update(kDt, gas(1.0f), at(0)).event, Event::None);
+    CHECK(box.stalled());
+}

@@ -70,7 +70,7 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
     if (!car.engine_on || car.starting) {
         tip.title = "ENGINE OFF";
         if (pedal && car.gear != 0) line("Hold " + clutch, open || car.starting);
-        line("Press " + caps(b.engine_start, c), car.starting);
+        line("Press " + caps(b.engine_start, c) + (pedal && c.gearbox.start_with_gas ? ", or give gas: " + gas : ""), car.starting);
         return tip;
     }
 
@@ -120,7 +120,7 @@ Lesson::Tip Lesson::list(const Car& car, const Config& c) const {
         line("Hold " + clutch, open || car.gear == 0);
         line("Brake until you stand still", car.speed < kStanding);
         // A key for it, or down through the gears. One press too many is reverse.
-        if (car.gear < 0) line("Press " + up + " for neutral (N)", false);
+        if (car.gear < 0) line("Press " + up + (c.gearbox.reverse_to_first ? " for 1st gear" : " for neutral (N)"), false);
         else if (c.keyboard_active ? !b.neutral.empty() : keys::pad_buttons(b.neutral) != 0) line("Press " + caps(b.neutral, c) + " for neutral (N)", car.gear == 0);
         else line("Press " + down + " until the gauge shows N", car.gear == 0);
         line("Let go of " + clutch + ", the engine stays on", car.gear == 0 && car.pedal < kLetGo);

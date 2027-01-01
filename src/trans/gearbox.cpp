@@ -20,7 +20,7 @@ void Gearbox::reset(bool engine_running) {
     auto_clutch_timer_ = 0.0f;
     auto_shift_ = false;
     extra_tap_ = early_left_ = 0.0f;
-    auto_open_ = false;
+    auto_open_ = gas_used_ = false;
     fresh_ = true;
     since_clutch_ = 99.0f;
     forget_pending();
@@ -54,7 +54,8 @@ Event Gearbox::try_shift(const DriverInput& input, const VehicleSnapshot& vehicl
         if (input.select > top) return Event::None; // this car has no such gear
         target = input.select;
     } else if (input.shift_up) {
-        target = from == kReverse ? kNeutral : std::min(from + 1, top);
+        const bool to_first = config_.reverse_to_first && (config_.auto_clutch || clutch_ready);
+        target = from == kReverse ? (to_first ? 1 : kNeutral) : std::min(from + 1, top);
     } else if (input.shift_down) {
         if (from == kNeutral) {
             target = kReverse;
@@ -241,7 +242,15 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
         stalled_ = false;
         out.event = Event::Started;
     }
-    if (input.engine_start && stalled_) {
+    if (throttle < kStartGas) gas_used_ = false;
+    // The clutch has to be in now: just let go, a stalling engine would start again with the clutch out.
+    const bool by_gas = config_.start_with_gas && stalled_ && !gas_used_ && throttle >= kStartGas && (gear_ == kNeutral || since_clutch_ <= 0.0f);
+    if (by_gas) {
+        gas_used_ = true;
+        stalled_ = false;
+        lug_timer_ = 0.0f;
+        out.event = Event::Started;
+    } else if (input.engine_start && stalled_) {
         if (gear_ == kNeutral || clutch_ready) {
             stalled_ = false;
             lug_timer_ = 0.0f;
@@ -285,6 +294,8 @@ GearboxOutput Gearbox::update(float dt, const DriverInput& input, const VehicleS
     } else {
         lug_timer_ = 0.0f;
     }
+
+    if (out.event == Event::Stalled) gas_used_ = false;
 
     float rpm = 0.0f;
     if (!stalled_) {

@@ -352,8 +352,9 @@ void straighten_left(bool drives, bool engine_runs, bool pulled, float speed, fl
     static bool before = false;
     const auto game = physics_hook::game_inputs();
     const auto now = physics_hook::steering();
-    if (!drives) g_climbing_out.reset();
-    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
+    const bool may_climb = drives && !g_getting_out.denied(); // or the wheels of somebody who stays would straighten
+    if (!may_climb) g_climbing_out.reset();
+    const bool climbing = may_climb && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
     const bool left = !g_vehicle.valid() && g_left.car.valid() && g_manual_enabled;
     const auto vehicle = climbing ? g_vehicle_object : left ? entity::resolve_vehicle(g_left.car) : 0;
     const float steer = g_left_steering.update(now.steer + now.assist, vehicle != 0, dt);
@@ -547,6 +548,8 @@ DriveCut effective_drive_cut() {
     return DriveCut::None;
 }
 
+const char* how_to_start() { return g_config.gearbox.start_with_gas ? "  -  clutch in + gas" : "  -  clutch in + start"; }
+
 void release_handbrake() {
     if (g_handbrake_on && g_vehicle.valid() && invoke<bool>(g_config.natives.entity_exists, g_vehicle))
         invoke<void>(g_config.natives.set_handbrake, g_vehicle, false);
@@ -591,8 +594,8 @@ void claim_wheel(bool driving) {
 constexpr std::uint16_t kGestureButton = 0x0200; // RB: the middle finger, or a weapon's trigger
 
 // Hands the pedals to the manual gearbox (or back to the game when `out` is null).
-// `drive` is how much of the gas a limited vehicle gets.
-void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f, float drive = 1.0f) {
+// `drive` is how much of the gas a limited vehicle gets. `own_handbrake`: pulled with a button that is not the game's.
+void route_input(const trans::GearboxOutput* out, float speed, float clutch_pedal = 0.0f, float drive = 1.0f, bool own_handbrake = false) {
     static bool no_gesture = false, starting = false, clutch_held = false;
     if (!out) {
         no_gesture = starting = clutch_held = false;
@@ -626,6 +629,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     hide(b.shift_down);
     hide(b.neutral);
     for (const auto& gear : b.gears) hide(gear);
+    for (const auto& k : b.handbrake) if (!input::games_handbrake(k)) hide({k});
     if (pedal) hide(b.clutch);
     // There is only something to start while the engine is dead. The press that starts it is not for the game either.
     starting = pedal && (!out->engine_on || g_engine_watch.stopped() || (starting && held(b.engine_start)));
@@ -646,7 +650,7 @@ void route_input(const trans::GearboxOutput* out, float speed, float clutch_peda
     }
     pad_hook::set_routing(true, context, hidden);
     // Rolling the wrong way, the simulated brake slows the car smoothly; the handbrake only holds it.
-    const bool want = g_brake.on() || (pad_hook::wants_handbrake() &&
+    const bool want = g_brake.on() || (own_handbrake && !handbrake_works()) || (pad_hook::wants_handbrake() &&
         !(cut == DriveCut::Physics && physics_hook::drive_input_installed() && speed > trans::kStandstillSpeed));
     if (want != g_handbrake_on) {
         invoke<void>(g_config.natives.set_handbrake, g_vehicle, want);
@@ -744,7 +748,7 @@ void apply_gearbox_output(const trans::GearboxOutput& out) {
         g_starter.stop();
         set_engine(g_vehicle, false, true, true);
         g_engine_held_off = true;
-        notify(g_money_shift_age < 1.0f ? "MONEY SHIFT  -  clutch in + start" : "STALLED  -  clutch in + start");
+        notify(std::string(g_money_shift_age < 1.0f ? "MONEY SHIFT" : "STALLED") + how_to_start());
         mtlog::write("Engine stalled.");
         break;
     case trans::Event::Started:
@@ -1801,7 +1805,7 @@ void tick() {
             if (g_engine_watch.running()) g_engine_dead = g_found_stalled = false;
             if (g_engine_watch.off() || (g_engine_watch.stopped() && frame.driver.engine_start)) {
                 g_gearbox.set_running(false);
-                notify("ENGINE OFF  -  clutch in + start");
+                notify(std::string("ENGINE OFF") + how_to_start());
                 mtlog::write("The engine is off: it waits for the start key.");
             } else if (g_gearbox.stalled() && !g_engine_held_off && g_engine_watch.running()) {
                 g_gearbox.set_running(true);
@@ -1918,6 +1922,7 @@ void tick() {
         g_rest_now = g_rest.update(speed, invoke<natives::Vec3>(n.forward_vector, vehicle).z, control.engagement) && control.free_roll;
         control.parked = g_brake.holds() || dead_hold;
         control.pulled = frame.handbrake;
+        control.own_button = frame.own_handbrake;
         // On any slope then.
         if (g_brake.on() && !dead_hold && control.engagement < 0.05f && speed < trans::kStandstillSpeed) g_rest_now = true;
         control.hold = g_rest_now;
@@ -1965,7 +1970,7 @@ void tick() {
         drive = trans::cap_drive(out->gear == trans::kReverse ? -forward : forward,
             trans::gear_cap(g_limited_speed, out->gear, g_limited_gears));
     if (!g_probe_running) // the test works the handbrake itself
-        route_input(out && !g_engine_dead ? &*out : nullptr, speed, frame.driver.clutch_pedal, drive);
+        route_input(out && !g_engine_dead ? &*out : nullptr, speed, frame.driver.clutch_pedal, drive, frame.handbrake && frame.own_handbrake);
     claim_wheel(out.has_value());
     if (g_vehicle_object) {
         for (const auto& f : g_freezes) drivetrain::write(g_vehicle_object, f.spec, f.value);

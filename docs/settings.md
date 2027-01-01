@@ -36,7 +36,7 @@ menu changes those of the device you use it with. In `mt.ini` the controller's a
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
 | Manual Mode | `[general] enabled` | on | off: the game's automatic gearbox |
-| Difficulty † | | Easy | the [presets](driving.md#difficulty): Easy or Hardcore. They set Assists and Driving Feel, except for Stalling, Ignore Extra Tap and Clutch Release Time |
+| Difficulty † | | Easy | the [presets](driving.md#difficulty): Easy or Hardcore. They set Assists and Driving Feel, except for Stalling, Start with Gas, Ignore Extra Tap, Reverse to 1st and Clutch Release Time |
 | Clutch † | `[gearbox] auto_clutch` | manual (`false`) | [automatic](driving.md#automatic-clutch): you only shift |
 | How to Drive > Driving Lesson | `[general] lesson` | on | turns itself off at the end |
 
@@ -47,11 +47,13 @@ The defaults here and in Driving Feel are those of Easy.
 | Menu | `mt.ini` | Default | |
 |---|---|---|---|
 | Stalling † | `[gearbox] stalling` | on | the engine dies without enough gas |
+| Start with Gas † | `[gearbox] start_with_gas` | on | gas [starts a stalled engine](driving.md#starting-the-engine), in any gear with the clutch held, or in neutral |
 | Launch Assist † | `[engine] launch_assist` | on | slips the clutch for you as you [pull away](driving.md#pulling-away-and-stalling) |
 | Clutchless Shifts † | `[gearbox] clutchless_shifts` | off | [shift without the clutch](driving.md#shifting) once the revs match |
 | Rushed Shifts Grind † | `[gearbox] lever_grind` | off | let the clutch out too early and the gear waits |
 | Straight to 1st † | `[gearbox] straight_to_first` | on | nearly standing, one shift down goes [straight to 1st](driving.md#shifting) |
 | Ignore Extra Tap † | `[gearbox] ignore_extra_tap` | on | one more quick shift down after that does nothing; off: it goes to neutral |
+| Reverse to 1st † | `[gearbox] reverse_to_first` | off | with the clutch in, a shift up from reverse goes [straight to 1st](driving.md#shifting) |
 
 ### Driving Feel
 
@@ -100,7 +102,7 @@ Pick an action and press the new key or button. The page shows those of the devi
 | Clutch | `clutch` | `LSHIFT, PAD_LB` | a trigger (`PAD_LT`) works as an analog pedal |
 | Neutral | `neutral` | `Z` | |
 | Start Engine | `engine_start` | `X, PAD_RIGHT` | |
-| Handbrake | `handbrake` | `SPACE, PAD_A` | has to match the game's own button, which the mod does not change |
+| Handbrake | `handbrake` | `SPACE, PAD_A` | any button works; `SPACE` and `PAD_A` stay the [game's own handbrake](driving.md#handbrake) too |
 | Gear Keys | `gear_reverse`, `gear_1` to `gear_6` | empty | straight into a gear |
 | Controller Options > Rumble | `[general] rumble` | 0.3 | 0: off, 1: strongest |
 | Controller Options > Trigger Effects (Linux) | `[general] trigger_effects` | 1 | a DualSense's gas trigger; 0: the game's |

@@ -1,5 +1,6 @@
-// The real pad hook on a make-believe game in Tequila's native mode: Tequila reads the pad itself, and asks the controller
-// library it has for mods only while the game's import of GameInputCreate is not its own function.
+// The real pad hook on a make-believe game in Tequila's native mode, 1.0.0 and later: Tequila reads the devices itself, and puts the
+// pad through the controller library it has for mods once a mod has changed that library's table. A mod that changes the game's
+// import of GameInputCreate instead counts as one with a mouse look of its own, and Tequila turns its own off.
 #include "test.hpp"
 
 #include "game/game_state.hpp"
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <optional>
 #include <set>
 #include <string_view>
 #include <vector>
@@ -42,11 +42,12 @@ PadState g_pad{};
 void* g_reading_table[25]{};
 void* g_input_table[22]{};
 Object g_library{g_input_table};
-int g_readings{}, g_states_read{};
+int g_readings{};
+bool g_mouse_look = true; // off for good once the import was changed
 
 std::uintptr_t none(void*) { return 0; }
 unsigned long release(void* reading) { --g_readings; delete static_cast<Object*>(reading); return 0; }
-bool pad_state(void*, PadState* out) { ++g_states_read; *out = g_pad; return true; }
+bool pad_state(void*, PadState* out) { *out = g_pad; return true; }
 long current_reading(void*, std::uint32_t, void*, void** out) { ++g_readings; *out = new Object{g_reading_table}; return 0; }
 long create(void** out) { *out = &g_library; return 0; }
 
@@ -78,20 +79,24 @@ std::uintptr_t make_game() {
 
 void*& import(std::uintptr_t game) { return *reinterpret_cast<void**>(game + kImport); }
 
-// external_readings(): what the mod makes of the pad, if it has anything to say.
-std::optional<PadState> mods_pad(std::uintptr_t game) {
-    if (import(game) == reinterpret_cast<void*>(&create)) return {};
+// What Tequila gives the game in a frame. `published` is all it read: the controller, and what keyboard and mouse press on a pad.
+PadState frame(std::uintptr_t game, const PadState& published) {
+    g_pad = published;
+    if (import(game) != reinterpret_cast<void*>(&create)) g_mouse_look = false;
+    if (g_reading_table[22] == reinterpret_cast<void*>(&pad_state)) return published; // no mod in the table
     Object* library{};
-    reinterpret_cast<long (*)(void**)>(import(game))(reinterpret_cast<void**>(&library));
+    create(reinterpret_cast<void**>(&library));
     void* reading{};
     const auto hr = reinterpret_cast<long (*)(void*, std::uint32_t, void*, void**)>(library->table[4])(library, 0x40000, nullptr, &reading);
-    if (hr != 0 || !reading) return {};
+    if (hr != 0 || !reading) return published;
     auto** const table = static_cast<Object*>(reading)->table;
     PadState pad{};
     const bool ok = reinterpret_cast<bool (*)(void*, PadState*)>(table[22])(reading, &pad);
     reinterpret_cast<unsigned long (*)(void*)>(table[2])(reading);
-    return ok ? std::optional(pad) : std::nullopt;
+    return ok ? pad : published;
 }
+
+bool same(const PadState& a, const PadState& b) { return std::memcmp(&a, &b, sizeof(a)) == 0; }
 
 void tick(bool driving, bool keyboard) {
     trans::PedalContext context;
@@ -124,63 +129,51 @@ TEST(the_mod_reaches_the_game_in_tequilas_native_mode) {
     CHECK(game != 0);
     if (!game) return;
 
-    pad_hook::answer_through_import();
     CHECK(install(game));
-    CHECK(import(game) != reinterpret_cast<void*>(&create));
+    CHECK(import(game) == reinterpret_cast<void*>(&create));
 
-    // On foot nothing is changed, so Tequila goes on with its own pad, keyboard and mouse. The mod still sees the pad.
+    // On foot nothing is changed, so Tequila goes on with its own keyboard and mouse. The mod still sees the pad.
     tick(false, false);
-    g_pad = {kB, 0.0f, 0.5f, 0.3f};
-    CHECK(!mods_pad(game));
+    const PadState on_foot{kB, 0.0f, 0.5f, 0.3f, -0.2f, 0.4f, 0.1f};
+    CHECK(same(frame(game, on_foot), on_foot));
     CHECK_EQ(pad_hook::latest().buttons, 0x2000);
 
-    // At the wheel: B is the mod's, A, the pedals and the stick stay.
+    // At the wheel: B is the mod's, A, the pedals and the sticks stay.
     tick(true, false);
-    g_pad = {kA | kB, 0.0f, 1.0f, 0.3f};
-    g_states_read = 0;
-    const auto driven = mods_pad(game);
-    CHECK(driven.has_value());
-    if (driven) {
-        CHECK_EQ(driven->buttons, kA);
-        CHECK_NEAR(driven->right, 1.0f, 0.001f);
-        CHECK_NEAR(driven->lx, 0.3f, 0.001f);
-    }
-    CHECK_EQ(g_states_read, 2); // the runner's, and the one that is changed: not once more for the answer
+    const auto driven = frame(game, {kA | kB, 0.0f, 1.0f, 0.3f, 0.0f, 0.4f, 0.1f});
+    CHECK_EQ(driven.buttons, kA);
+    CHECK_NEAR(driven.right, 1.0f, 0.001f);
+    CHECK_NEAR(driven.lx, 0.3f, 0.001f);
+    CHECK_NEAR(driven.rx, 0.4f, 0.001f);
+    CHECK_NEAR(driven.ry, 0.1f, 0.001f);
     CHECK_NEAR(pad_hook::player_throttle(), 1.0f, 0.001f);
 
-    // Pedals change too: with the clutch pressed the gas is not the game's.
+    // Pedals change too: with the clutch pressed the gas is not the game's. Also while the pad rests.
     pad_hook::set_override(true, 0.25f);
-    g_pad = {0, 0.0f, 1.0f};
-    const auto pressed = mods_pad(game);
-    CHECK(pressed && pressed->right == 0.25f);
-    // The keyboard: the pad rests, and an answer would take Tequila's keys from the game.
+    CHECK_EQ(frame(game, {0, 0.0f, 1.0f}).right, 0.25f);
     tick(true, true);
-    g_pad = {};
-    CHECK(!mods_pad(game));
+    CHECK_EQ(frame(game, {}).right, 0.25f);
     pad_hook::set_override(false, 0.0f);
 
+    // The keyboard: Tequila makes the right trigger of W, so it is a pedal like any other, however long it is held.
     g_keys = {'W'};
-    for (int i = 0; i < 40; ++i) { tick(true, true); CHECK(!mods_pad(game)); Sleep(10); }
-    CHECK(pad_hook::key_pedals());
+    for (int i = 0; i < 40; ++i) {
+        tick(true, true);
+        CHECK_NEAR(frame(game, {0, 0.0f, 1.0f}).right, 1.0f, 0.001f);
+        Sleep(10);
+    }
+    CHECK(pad_hook::keys_become_buttons());
+    CHECK(!pad_hook::key_pedals());
     CHECK_NEAR(pad_hook::player_throttle(), 1.0f, 0.001f);
-    // Back to the controller, with no word from the tick yet.
     g_keys = {};
-    g_pad = {kB, 0.0f, 0.0f};
-    const auto again = mods_pad(game);
-    CHECK(again && again->buttons == 0);
+    CHECK(same(frame(game, {}), {}));
 
     // Everything goes back, and no reading is left over.
     CHECK(pad_hook::uninstall());
     CHECK(import(game) == reinterpret_cast<void*>(&create));
+    CHECK(g_mouse_look);
     CHECK(std::equal(readings.begin(), readings.end(), g_reading_table));
     CHECK(std::equal(inputs.begin(), inputs.end(), g_input_table));
-    CHECK(!mods_pad(game));
+    CHECK(same(frame(game, on_foot), on_foot));
     CHECK_EQ(g_readings, 0);
-
-    // Other code behind the getter: the import stays, the rest of the hook works.
-    *reinterpret_cast<unsigned char*>(game + kThunk) = 0xCC;
-    CHECK(install(game));
-    CHECK(import(game) == reinterpret_cast<void*>(&create));
-    CHECK(std::equal(inputs.begin(), inputs.end(), g_input_table));
-    CHECK(pad_hook::uninstall());
 }

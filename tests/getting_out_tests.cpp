@@ -28,7 +28,7 @@ TEST(a_native_that_never_says_no_does_not_count) {
 }
 
 TEST(climbing_out_of_a_rolling_car_counts_after_a_moment) {
-    for (const auto told : {Told::Unknown, Told::No, Told::Yes}) {
+    for (const auto told : {Told::Unknown, Told::Yes}) {
         GettingOut out;
         CHECK(!out.update(told, true, true, kDt));
         CHECK(!out.update(told, true, false, kDt));
@@ -37,4 +37,16 @@ TEST(climbing_out_of_a_rolling_car_counts_after_a_moment) {
         CHECK(out.on());
         CHECK(!out.update(told, true, false, kDt));
     }
+}
+
+// Recorded: clutch in, rolling to a stop at 0.7 m/s, the game gave the car what it gives one whose driver climbs out.
+TEST(a_driver_who_stays_by_the_games_word_is_not_getting_out) {
+    GettingOut out;
+    for (int i = 0; i < 100; ++i) CHECK(!out.update(Told::No, true, true, kDt));
+    CHECK(out.denied());
+    CHECK(out.update(Told::Yes, true, true, kDt)); // now they do
+    CHECK(!out.denied());
+    for (int i = 0; i < 10; ++i) (void)out.update(Told::Yes, true, true, kDt);
+    CHECK(out.update(Told::No, true, true, kDt)); // the car still shows it
+    CHECK(!out.update(Told::No, true, false, kDt));
 }

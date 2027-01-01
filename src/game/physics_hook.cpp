@@ -155,7 +155,7 @@ std::atomic<int> g_hold_gear{};
 std::atomic<bool> g_hold_reverse{};
 std::atomic<int> g_own_gears{}; // forward gears of the box that replaces the game's, 0 for none
 std::atomic<float> g_own_ratios[trans::kMaxGears + 1]{};
-std::atomic<bool> g_free_roll{}, g_hold{}, g_parked{}, g_pulled{}, g_reverse{}, g_pedals_known{};
+std::atomic<bool> g_free_roll{}, g_hold{}, g_parked{}, g_pulled{}, g_own_button{}, g_reverse{}, g_pedals_known{};
 std::atomic<float> g_player_throttle{}, g_player_brake{}, g_key_drive{};
 std::atomic<bool> g_keys{};
 std::atomic<std::uintptr_t> g_vehicle{};
@@ -298,7 +298,8 @@ bool MT_GAMECALL step_vehicle_hook(std::uintptr_t mover, std::uintptr_t vehicle,
             g_pedals_known.load(std::memory_order_relaxed), g_player_throttle.load(std::memory_order_relaxed),
             g_player_brake.load(std::memory_order_relaxed), g_keys.load(std::memory_order_relaxed),
             g_key_drive.load(std::memory_order_relaxed), g_hold.load(std::memory_order_relaxed),
-            g_parked.load(std::memory_order_relaxed), g_pulled.load(std::memory_order_relaxed)});
+            g_parked.load(std::memory_order_relaxed), g_pulled.load(std::memory_order_relaxed),
+            g_own_button.load(std::memory_order_relaxed)});
         field(input, kInputThrottle) = used.throttle;
         field(input, kInputBrake) = used.brake;
         field(input, kInputHandbrake) = used.handbrake;
@@ -641,14 +642,16 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
         if (slips && g_engine_target) { // they need the engine step to set the engine's speed
             const float throttle_now = g_pedals_known.load(std::memory_order_relaxed)
                 ? g_player_throttle.load(std::memory_order_relaxed) : std::fabs(throttle);
+            const bool assist = g_launch_assist.load(std::memory_order_relaxed);
+            const bool crawler = gear > 1 && rolling_rpm(trans::kCrawlerSpeed, ratio_of(gearbox, 1)) > idle_speed * kRpmPerRadian;
             if (!g_downshift.locking()) launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
                     field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed),
-                    road_rpm(field(gearbox, kRatio)), driven,
+                    road_rpm(field(gearbox, kRatio)), driven, trans::gear_mercy(gear, assist, crawler),
                     gear == 1 ? trans::creep_share(rolling_rpm(kCreepSpeed, field(gearbox, kRatio)), idle_speed * kRpmPerRadian) : 1.0f},
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
-                 g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
+                 g_stalling.load(std::memory_order_relaxed), assist,
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
             if (!launch.active && !launch.met && gear > 0 && gear < g_locked_gear) {
                 down = g_downshift.update({limit, throttle_now, engine_speed * kRpmPerRadian, wheels,
@@ -916,6 +919,7 @@ void set_control(const Control& control) noexcept {
     g_hold.store(control.hold, std::memory_order_relaxed);
     g_parked.store(control.parked, std::memory_order_relaxed);
     g_pulled.store(control.pulled, std::memory_order_relaxed);
+    g_own_button.store(control.own_button, std::memory_order_relaxed);
     g_pedals_known.store(control.pedals_known, std::memory_order_relaxed);
     g_player_throttle.store(control.player_throttle, std::memory_order_relaxed);
     g_player_brake.store(control.player_brake, std::memory_order_relaxed);

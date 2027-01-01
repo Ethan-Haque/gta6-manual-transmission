@@ -115,6 +115,7 @@ struct Control {
     bool hold{};                // except now: it stands on a gentle slope at most, see trans::RestHold
     bool parked{};              // the handbrake is on
     bool pulled{};              // the player holds its button
+    bool own_button{};          // which is not the game's, see trans::DriveIntent
     float brake{};              // brake at least this hard, 0..1, without the game's reverse input
     bool hold_reverse{};        // hold reverse, whatever pedal the game sees
     int hold_gear{};            // forward gear to hold instead of shifting automatically, 0 for none

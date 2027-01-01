@@ -61,6 +61,7 @@ on every push.
 | LARP (larp-amd) | 4.6.1 |
 | LarpMoreBetter (LMB) | 0.8.1 |
 | VIctory Bogdy | 3.1.1 |
+| Tequila, native mode | 1.1.0 |
 | PengVIn (Linux) | 0.3.2 |
 
 Reported to work by users:
@@ -68,6 +69,8 @@ Reported to work by users:
 | Runner | Version |
 |---|---|
 | Tequila, standard mode | 0.8.2 |
+
+Tequila's native mode needs Tequila 1.0.0 or later.
 
 Newer versions and other runners may work, but are not tested. Linux also has [system requirements](docs/pengvin.md#system-requirements).
 
@@ -133,7 +136,7 @@ These are the defaults. Manual mode is on from the first start.
 | Shift up | Wheel up or E * | B | Circle |
 | Shift down | Wheel down or Q * | X | Square |
 | Neutral | Z | shift down to N | shift down to N |
-| Start a stalled engine | X | D-pad right | D-pad right |
+| Start a stalled engine, with the clutch held | X or gas | D-pad right or gas | D-pad right or gas |
 | Handbrake: tap while standing to set or release it, hold for a slide | Space | A | Cross |
 | The game's own buttons, in a car, such as when it shows one to press | — | hold View | hold Create |
 | **Open the menu** | **F4** | **View + Y**, in a car | **Create + Triangle**, in a car |

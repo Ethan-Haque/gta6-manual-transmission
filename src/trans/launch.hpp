@@ -12,12 +12,25 @@
 // until it turns with the wheels: the clutch slows it down, only its real torque pulls it up, and it can die.
 namespace trans {
 
+constexpr float kEasySecond = 1.0f, kHardSecond = 0.9f, kEasyThird = 0.6f, kHardThird = 0.8f; // see gear_mercy(); without assist it is less to begin with
+constexpr float kCrawlerSpeed = 4.5f / 3.6f; // m/s: a first gear that idles slower is a crawler
 constexpr float kSlowestCreep = 0.7f; // of idle: far enough above the revs at which an engine dies
 
 // The share of idle at which a car in first rolls along off the gas. `rpm`: what the engine turns at the speed wanted for that.
 inline float creep_share(float rpm, float idle_rpm) {
     if (!std::isfinite(rpm) || !(rpm > 0.0f) || !(idle_rpm > 0.0f)) return 1.0f;
     return std::clamp(rpm / idle_rpm, kSlowestCreep, 1.0f);
+}
+
+// How much an engine that bogs down with gas is spared by slipping the clutch for the player, 0..1. The taller the gear, the longer that
+// would take: 1st and 2nd are for pulling away, 3rd burns the clutch, and above that the engine has to die. `crawler`: first gear is
+// so short that the next one is the usual first.
+inline float gear_mercy(int gear, bool assist, bool crawler = false) {
+    if (crawler) --gear;
+    if (gear <= 1) return 1.0f; // also reverse
+    if (gear == 2) return assist ? kEasySecond : kHardSecond;
+    if (gear == 3) return assist ? kEasyThird : kHardThird;
+    return 0.0f;
 }
 
 struct LaunchConfig {
@@ -42,6 +55,7 @@ struct LaunchInput {
     bool against{};        // the car rolls against the selected gear
     float road_rpm{-1.0f}; // engine speed the road asks for, whatever the wheels do; negative: not known
     float driven_rpm{};    // engine speed the driven wheels turn at, negative against the selected gear
+    float mercy{1.0f};     // see gear_mercy()
     float creep{1.0f};     // share of idle at which the engine settles once the car rolls along off the gas
 };
 
@@ -58,7 +72,7 @@ class LaunchEngine {
 public:
     LaunchOutput update(const LaunchInput& in, const LaunchConfig& config) {
         const float sum = in.engagement + in.throttle + in.engine_rpm + in.wheel_rpm + in.idle_rpm + in.max_rpm +
-            in.engine_torque + in.peak_torque + in.dt + in.road_rpm + in.driven_rpm + in.creep;
+            in.engine_torque + in.peak_torque + in.dt + in.road_rpm + in.driven_rpm + in.creep + in.mercy;
         const float bite = std::clamp(config.bite, 0.0f, 0.9f);
         const float travel = std::clamp((in.engagement - bite) / (1.0f - bite), 0.0f, 1.0f);
         if (!std::isfinite(sum) || !(in.idle_rpm > 0.0f) || !(in.max_rpm > in.idle_rpm) || !(in.peak_torque > 1.0f) ||
@@ -131,6 +145,9 @@ public:
         const float holds = travel * std::sqrt(travel) * kGrip * in.peak_torque;
         grip_ = std::min(holds, grip_ + in.peak_torque * std::max(1.0f, speed_ / idle) * dt / kWindUp);
         float carried = grip_;
+        // A car that rolls along needs little slip, whatever the gear, and off the gas it goes on at idle with help. Trucks always slip.
+        const float mercy = heavy || (coasting && rolling_) ? 1.0f
+            : std::max(std::clamp(in.mercy, 0.0f, 1.0f), std::clamp((wheels / idle - kRollsAlong) / 0.3f, 0.0f, 1.0f));
         if (help > 0.0f) {
             // The revs settle here: without gas just below idle, where idle control pulls; higher with more gas.
             // From a standstill the engine bogs further down first, and recovers as the car gets going.
@@ -139,14 +156,14 @@ public:
             const float share = std::clamp((speed_ - settle) / (0.25f * idle) + 1.0f, 0.0f, 1.0f);
             const float spare = std::max(0.0f, speed_ - settle) / to_rpm / kSpareTime;
             const float bearable = std::max(torque, 0.0f) * share + spare;
-            if (bearable < carried) carried += (bearable - carried) * help;
+            if (bearable < carried) carried += (bearable - carried) * help * mercy;
         } else {
             // Nobody helps, but a button cannot be eased as a pedal is: deep in the bog a foot on the gas also gives the clutch
             // a little back. It costs revs and time, not the engine (recorded: an old sedan died at a quarter of the gas).
             const float foot = std::clamp((in.throttle - kFootFrom) / kFootOver, 0.0f, 1.0f);
             const float deep = std::clamp((kFootAt * idle - speed_) / (0.2f * idle), 0.0f, 1.0f);
             const float bearable = 0.7f * std::max(torque, 0.0f);
-            if (bearable < carried) carried += (bearable - carried) * foot * deep;
+            if (bearable < carried) carried += (bearable - carried) * foot * deep * mercy;
         }
 
         // With gas the tyres are the other limit.
@@ -262,6 +279,7 @@ private:
     static constexpr float kBog = 0.14f;         // of idle
     static constexpr float kFootFrom = 0.1f, kFootOver = 0.025f; // of the gas: a held 0.13 must do (recorded)
     static constexpr float kFootAt = 0.9f;       // of idle
+    static constexpr float kRollsAlong = 0.5f;   // of idle, at the wheels: from here on any gear gets help again
     static constexpr float kRollSpin = 0.1f;     // of the road's speed, on top
     static constexpr float kLurchTo = 0.75f;     // of idle, at the road: as fast as a stalling engine throws the car
     static constexpr float kSpareTime = 0.15f;   // seconds in which the assist spends spare revs
