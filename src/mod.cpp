@@ -352,8 +352,9 @@ void straighten_left(bool drives, bool engine_runs, bool pulled, float speed, fl
     static bool before = false;
     const auto game = physics_hook::game_inputs();
     const auto now = physics_hook::steering();
-    if (!drives) g_climbing_out.reset();
-    const bool climbing = drives && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
+    const bool may_climb = drives && !g_getting_out.denied(); // or the wheels of somebody who stays would straighten
+    if (!may_climb) g_climbing_out.reset();
+    const bool climbing = may_climb && g_climbing_out.update({game.throttle, game.brake, game.handbrake, game.steer, game.stick}, pulled, speed, engine_runs);
     const bool left = !g_vehicle.valid() && g_left.car.valid() && g_manual_enabled;
     const auto vehicle = climbing ? g_vehicle_object : left ? entity::resolve_vehicle(g_left.car) : 0;
     const float steer = g_left_steering.update(now.steer + now.assist, vehicle != 0, dt);

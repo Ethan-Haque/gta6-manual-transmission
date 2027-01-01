@@ -385,8 +385,9 @@ the player climbs in or out, when the seat is empty; `src/trans/at_wheel.hpp` de
 (`GET_SEAT_PED_IS_USING`, `0xDDD5FF1AB18934A8`). The names are from VISE's list.
 
 Getting out takes 1.3 to 1.9 s by that, and the engine stops early in it (logged). `IS_PED_EXITING_TRANSPORT` (`0x9FEA8FB799F9C643`; ped, vehicle; from
-VISE's list) should tell from the start. That has not been checked in the game yet, so `src/trans/getting_out.hpp` only believes it once it has said no
-in the same car. The log has every change (`Getting out: ...`).
+VISE's list) tells from the start: it said yes 0.17 s after the button (logged once). `src/trans/getting_out.hpp` believes its yes once it has said no in
+the same car. Its no overrules what the car's controls look like: with the clutch in, a car that rolls to a stop gets no pedals and a handbrake of
+0.24, as when the driver climbs out. The mod then gave L1 back to the game while the player stayed. The log has every change (`Getting out: ...`).
 
 PengVIn calls `on_key` for the repeats of a held key too. A mod that takes a repeat takes the key from the game until it is let go.
 
