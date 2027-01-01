@@ -56,6 +56,9 @@ D-pad right stay the game's. Most of what follows is about the manual clutch.
 - **Launch Assist** (on in Easy) helps when you give a little gas, or some revs before letting go: the clutch is slipped as softly as the engine needs,
   so it does not stall.
 - Up to about two thirds of the gas the clutch passes no more than the tyres can take, so the car hooks up instead of spinning its wheels. Full gas
+- **Pull away in 1st.** 2nd works too, slower, and without Launch Assist it wants up to a third of the gas, most in a heavy old car. In 3rd only
+  a lot of gas and a burning clutch get you going, and in a higher gear the engine nearly always dies, with Launch Assist as well. Trucks, and pickups
+  with a crawler first gear, are more forgiving.
   or high revs still light them up, if the engine is strong enough.
 - **Braking to a stop** in gear without the clutch stalls. A car that is still rolling then slows down against the dead engine, with its wheels
   turning.

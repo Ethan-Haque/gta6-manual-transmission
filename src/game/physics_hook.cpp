@@ -642,13 +642,15 @@ void MT_GAMECALL update_clutch_hook(std::uintptr_t gearbox, float throttle, floa
             const float throttle_now = g_pedals_known.load(std::memory_order_relaxed)
                 ? g_player_throttle.load(std::memory_order_relaxed) : std::fabs(throttle);
             if (!g_downshift.locking()) launch = g_launch.update({limit, throttle_now, engine_speed * kRpmPerRadian,
+            const bool assist = g_launch_assist.load(std::memory_order_relaxed);
+            const bool crawler = gear > 1 && rolling_rpm(trans::kCrawlerSpeed, ratio_of(gearbox, 1)) > idle_speed * kRpmPerRadian;
                     std::fabs(wheels), idle_speed * kRpmPerRadian,
                     max_speed * kRpmPerRadian, g_engine_torque.load(std::memory_order_relaxed),
                     field(gearbox, kPeakTorque), dt, g_rolling_against.load(std::memory_order_relaxed),
-                    road_rpm(field(gearbox, kRatio)), driven,
+                    road_rpm(field(gearbox, kRatio)), driven, trans::gear_mercy(gear, assist, crawler),
                     gear == 1 ? trans::creep_share(rolling_rpm(kCreepSpeed, field(gearbox, kRatio)), idle_speed * kRpmPerRadian) : 1.0f},
                 {g_bite.load(std::memory_order_relaxed), g_engine_inertia.load(std::memory_order_relaxed),
-                 g_stalling.load(std::memory_order_relaxed), g_launch_assist.load(std::memory_order_relaxed),
+                 g_stalling.load(std::memory_order_relaxed), assist,
                  g_launch_throttle.load(std::memory_order_relaxed), g_stall_lurch.load(std::memory_order_relaxed)});
             if (!launch.active && !launch.met && gear > 0 && gear < g_locked_gear) {
                 down = g_downshift.update({limit, throttle_now, engine_speed * kRpmPerRadian, wheels,
