@@ -17,7 +17,7 @@ struct Bindings {
     std::vector<keys::Binding> neutral;
     std::vector<keys::Binding> clutch;
     std::vector<keys::Binding> engine_start;
-    std::vector<keys::Binding> handbrake;  // read only: the game gets it too
+    std::vector<keys::Binding> handbrake;  // Space and A are also the game's, which gets them too
     std::array<std::vector<keys::Binding>, 7> gears; // straight into a gear: reverse, then 1 to 6
     std::vector<keys::Binding> throttle;   // read only to tell a launch from a stall
     std::vector<keys::Binding> toggle_mod;
@@ -147,6 +147,7 @@ struct HudConfig {
 // The settings the keyboard and the controller each have for themselves.
 struct Feel {
     bool auto_clutch{}, stalling{}, clutchless_shifts{}, launch_assist{}, lever_grind{}, straight_to_first{}, ignore_extra_tap{};
+    bool reverse_to_first{}, start_with_gas{};
     float clutch_button_time{}, clutch_sync_time{}, stall_lurch{}, engine_inertia{}, flywheel{}, downshift_time{};
 
     bool operator==(const Feel&) const = default;

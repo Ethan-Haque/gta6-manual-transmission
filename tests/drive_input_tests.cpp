@@ -106,3 +106,11 @@ TEST(roll_touch_never_reaches_the_engine) {
     // The game has taken the controls away: a pressed trigger must not drive.
     CHECK_NEAR(apply_intent({0.0f, 0.0f}, rolling(false, 1.0f, 0.0f)).throttle, kThrottleTouch, 1e-6f);
 }
+
+TEST(another_handbrake_button_pulls_without_the_game) {
+    DriveIntent pulled{true};
+    pulled.own_button = true;
+    CHECK_NEAR(apply_intent({0.5f, 0.0f, 0.0f}, pulled).handbrake, 0.0f, 1e-9f); // not held
+    pulled.pulled = true;
+    CHECK_NEAR(apply_intent({0.5f, 0.0f, 0.0f}, pulled).handbrake, 1.0f, 1e-9f);
+}

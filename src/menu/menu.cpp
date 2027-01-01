@@ -160,6 +160,9 @@ Page assists_page(const Config& config) {
     items.push_back(toggle("Stalling", "The engine dies if you let the clutch out without enough gas.",
         [](Config& c) -> bool& { return c.gearbox.stalling; }));
     items.back().dim = no_pedal;
+    items.push_back(toggle("Start with Gas", "Gas starts a stalled engine, in any gear with the clutch held, or in neutral. The start button works too.",
+        [](Config& c) -> bool& { return c.gearbox.start_with_gas; }));
+    items.back().dim = [](const Config& c) { return no_pedal(c) ? no_pedal(c) : c.gearbox.stalling ? nullptr : "Only with Stalling on."; };
     items.push_back(toggle("Launch Assist", "Off: let the clutch out too fast and the engine dies, even with gas. On: some gas is enough.",
         [](Config& c) -> bool& { return c.launch_assist; }));
     items.back().dim = [](const Config& c) { return no_pedal(c) ? no_pedal(c) : c.gearbox.stalling ? nullptr : "Only with Stalling on."; };
@@ -178,6 +181,10 @@ Page assists_page(const Config& config) {
     items.push_back(toggle("Ignore Extra Tap", "On: one more quick shift down after going straight to 1st does nothing. Off: it goes to neutral.",
         [](Config& c) -> bool& { return c.gearbox.ignore_extra_tap; }));
     items.back().dim = [](const Config& c) { return !c.enabled ? mode_off(c) : c.gearbox.straight_to_first ? nullptr : "Only with Straight to 1st on."; };
+    items.push_back(toggle("Reverse to 1st", config.gearbox.auto_clutch ? "On: a shift up from reverse goes straight to 1st. Off: to neutral first."
+            : "On: a shift up from reverse with the clutch in goes straight to 1st. Off: to neutral first.",
+        [](Config& c) -> bool& { return c.gearbox.reverse_to_first; }));
+    items.back().dim = mode_off;
     return page;
 }
 
@@ -318,8 +325,8 @@ Page controls_page(const Config& config) {
     add_binding(page, "Shift Down", "Previous gear, then neutral and reverse.", [](Bindings& b) -> auto& { return b.shift_down; });
     add_binding(page, "Clutch", "Hold it while you shift, start or stop.", [](Bindings& b) -> auto& { return b.clutch; });
     add_binding(page, "Neutral", "Straight into neutral.", [](Bindings& b) -> auto& { return b.neutral; });
-    add_binding(page, "Start Engine", "When it has stalled, with the clutch in or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
-    add_binding(page, "Handbrake", "Tap it at a standstill to set or release the handbrake. Keep it on the game's own handbrake button.",
+    add_binding(page, "Start Engine", "When it has stalled: in any gear with the clutch held, or in neutral.", [](Bindings& b) -> auto& { return b.engine_start; });
+    add_binding(page, "Handbrake", "Tap it at a standstill to set or release the handbrake. Hold it for a slide.",
         [](Bindings& b) -> auto& { return b.handbrake; });
     page.items.push_back(link("Gear Keys", "A key or button for each gear, to skip the ones between.", kGears));
     page.items.push_back(link("Controller Options", "Rumble, button names and the game's own buttons.", kPad));
@@ -421,7 +428,8 @@ Page help_page(const Config& config) {
     add_help(page, "Handbrake", "Tap it while you stand to set or release it. It is on after you get out, and comes off as you pull away.",
         [](const Bindings& b) -> auto& { return b.handbrake; });
     if (pedal)
-        add_help(page, "Restart Engine", "If it stalled: hold the clutch, or go to neutral, and start it again.",
+        add_help(page, "Restart Engine", config.gearbox.start_with_gas ? "If it stalled: hold the clutch in any gear, and press this or give gas."
+            : "If it stalled: hold the clutch in any gear, and press this.",
             [](const Bindings& b) -> auto& { return b.engine_start; });
     Item open{"Open This Menu", "On the controller, hold the first button and press the second. Only in a car."};
     open.value = [](const Config& c) {
@@ -525,10 +533,12 @@ bool Menu::update_listening(const Input& input, float dt, Config& config) {
     listen_time_ = 0.0f;
     static const auto cancel = keys::parse_one("BACKSPACE");
     if (heard_ == *cancel) return false;
-    note_ = refusal(config.bindings, heard_);
-    if (!note_.empty()) return false;
     const Page page = build(stack_.back(), scan_, config, {});
     auto& list = page.items[static_cast<std::size_t>(stack_.back().cursor)].binding(config.bindings);
+    note_ = refusal(config.bindings, heard_);
+    if (&list == &config.bindings.engine_start && contains(config.bindings.throttle, heard_))
+        note_ = "For that, turn on Assists > Start with Gas.";
+    if (!note_.empty()) return false;
     if (heard_.kind == keys::Kind::Wheel && &list == &config.bindings.clutch) {
         note_ = "The clutch needs something you can hold.";
         return false;

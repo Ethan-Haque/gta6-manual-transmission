@@ -405,3 +405,14 @@ TEST(straight_to_first_is_kept_for_each_device_and_old_hardcore_files_have_it_of
     CHECK(feel_of(parse_config("[gearbox]\nstraight_to_first = true\n" + rest), false).straight_to_first);
     CHECK(parse_config("[gearbox]\nstalling = false\n").gearbox.straight_to_first);
 }
+
+TEST(reverse_to_first_and_start_with_gas_are_kept_for_each_device) {
+    Config c = default_config();
+    CHECK(!c.gearbox.reverse_to_first && c.gearbox.start_with_gas);
+    c.gearbox.reverse_to_first = true;
+    c.gearbox.start_with_gas = false;
+    const auto saved = parse_config(serialize_config(c));
+    CHECK(saved.gearbox.reverse_to_first && !saved.gearbox.start_with_gas);
+    CHECK(!feel_of(saved, true).reverse_to_first && feel_of(saved, true).start_with_gas); // the keyboard's own
+    CHECK(feel_presets()[0].matches(feel_of(saved, false))); // no part of a preset
+}

@@ -94,7 +94,7 @@ TEST(lesson_starts_a_dead_engine_first) {
     Lesson l;
     auto tip = l.update(0.1f, {0, 0.0f, 0.0f, false}, c);
     CHECK(has(tip, "ENGINE OFF"));
-    CHECK(tip.lines == std::vector<std::string>{"Press [X]"}); // in neutral
+    CHECK(tip.lines == std::vector<std::string>{"Press [X], or give gas: [W]"}); // in neutral
     tip = l.update(0.1f, {1, 1.0f, 0.0f, false}, c);
     CHECK(tip.lines.size() == 2 && tip.done == 0);
     CHECK_EQ(l.update(0.1f, {1, 0.0f, 0.0f, false}, c).done, 1);

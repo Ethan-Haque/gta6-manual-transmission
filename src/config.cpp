@@ -155,7 +155,7 @@ namespace {
 Feel active_feel(const Config& c) {
     const auto& g = c.gearbox;
     return {g.auto_clutch, g.stalling, g.clutchless_shifts, c.launch_assist,
-        g.lever_grind, g.straight_to_first, g.ignore_extra_tap, c.clutch_button_time, c.clutch_sync_time, c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
+        g.lever_grind, g.straight_to_first, g.ignore_extra_tap, g.reverse_to_first, g.start_with_gas, c.clutch_button_time, c.clutch_sync_time, c.stall_lurch, c.engine_inertia, c.flywheel, c.downshift_time};
 }
 } // namespace
 
@@ -173,6 +173,8 @@ void set_feel(Config& c, bool keyboard, const Feel& f) {
     c.gearbox.lever_grind = f.lever_grind;
     c.gearbox.straight_to_first = f.straight_to_first;
     c.gearbox.ignore_extra_tap = f.ignore_extra_tap;
+    c.gearbox.reverse_to_first = f.reverse_to_first;
+    c.gearbox.start_with_gas = f.start_with_gas;
     c.clutch_button_time = f.clutch_button_time;
     c.clutch_sync_time = f.clutch_sync_time;
     c.stall_lurch = f.stall_lurch;
@@ -336,6 +338,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     g.lever_grind = doc.get_bool("gearbox", "lever_grind", g.lever_grind);
     g.straight_to_first = doc.get_bool("gearbox", "straight_to_first", g.straight_to_first);
     g.ignore_extra_tap = doc.get_bool("gearbox", "ignore_extra_tap", g.ignore_extra_tap);
+    g.reverse_to_first = doc.get_bool("gearbox", "reverse_to_first", g.reverse_to_first);
+    g.start_with_gas = doc.get_bool("gearbox", "start_with_gas", g.start_with_gas);
     g.clutch_shift_threshold = doc.get_float("gearbox", "clutch_shift_threshold", g.clutch_shift_threshold);
     g.stall_engagement = doc.get_float("gearbox", "stall_engagement", g.stall_engagement);
     g.stall_rpm = doc.get_float("gearbox", "stall_rpm", g.stall_rpm);
@@ -485,6 +489,8 @@ Config parse_config(std::string_view text, std::vector<std::string>* warnings) {
     k.lever_grind = doc.get_bool("keyboard", "lever_grind", k.lever_grind);
     k.straight_to_first = doc.get_bool("keyboard", "straight_to_first", k.straight_to_first);
     k.ignore_extra_tap = doc.get_bool("keyboard", "ignore_extra_tap", k.ignore_extra_tap);
+    k.reverse_to_first = doc.get_bool("keyboard", "reverse_to_first", k.reverse_to_first);
+    k.start_with_gas = doc.get_bool("keyboard", "start_with_gas", k.start_with_gas);
     k.launch_assist = doc.get_bool("keyboard", "launch_assist", k.launch_assist);
     k.clutch_button_time = doc.get_float("keyboard", "clutch_button_time", k.clutch_button_time);
     k.clutch_sync_time = doc.get_float("keyboard", "clutch_sync_time", k.clutch_sync_time);
@@ -633,7 +639,7 @@ std::string serialize_config(const Config& config) {
       << "clutch = " << keys::format_list(b.clutch) << "\n"
       << "engine_start = " << keys::format_list(b.engine_start) << "\n";
     for (std::size_t i = 0; i < b.gears.size(); ++i) o << gear_key(i) << " = " << keys::format_list(b.gears[i]) << "\n";
-    o << "handbrake = " << keys::format_list(b.handbrake) << " ; the game's own handbrake button: tapped at a standstill, the brake stays on\n";
+    o << "handbrake = " << keys::format_list(b.handbrake) << " ; held for a slide; tapped at a standstill, the brake stays on\n";
     o << "throttle = " << keys::format_list(b.throttle) << "\n"
       << "toggle_mod = " << keys::format_list(b.toggle_mod) << "\n"
       << "toggle_panel = " << keys::format_list(b.toggle_panel) << "\n"
@@ -649,6 +655,8 @@ std::string serialize_config(const Config& config) {
       << "lever_grind = " << (g.lever_grind ? "true" : "false") << "       ; let the clutch out before the lever is home and the gear waits for matching revs\n"
       << "straight_to_first = " << (g.straight_to_first ? "true" : "false") << "  ; nearly standing, a shift down with the clutch in goes straight to 1st gear\n"
       << "ignore_extra_tap = " << (g.ignore_extra_tap ? "true" : "false") << "   ; and one more quick tap down after that does nothing\n"
+      << "reverse_to_first = " << (g.reverse_to_first ? "true" : "false") << "  ; a shift up from reverse with the clutch in goes straight to 1st gear\n"
+      << "start_with_gas = " << (g.start_with_gas ? "true" : "false") << "     ; with the clutch in or in neutral, gas starts a stalled engine\n"
       << "clutch_shift_threshold = " << number(g.clutch_shift_threshold) << "\n"
       << "stall_engagement = " << number(g.stall_engagement) << "\n"
       << "stall_rpm = " << number(g.stall_rpm) << "      ; stall_rpm and stall_time: only without the clutch hook or slip_clutch"
@@ -692,6 +700,8 @@ std::string serialize_config(const Config& config) {
       << "lever_grind = " << yes(k.lever_grind) << "\n"
       << "straight_to_first = " << yes(k.straight_to_first) << "\n"
       << "ignore_extra_tap = " << yes(k.ignore_extra_tap) << "\n"
+      << "reverse_to_first = " << yes(k.reverse_to_first) << "\n"
+      << "start_with_gas = " << yes(k.start_with_gas) << "\n"
       << "launch_assist = " << yes(k.launch_assist) << "\n"
       << "clutch_button_time = " << number(k.clutch_button_time) << "\n"
       << "clutch_sync_time = " << number(k.clutch_sync_time) << "\n"

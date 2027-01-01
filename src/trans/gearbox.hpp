@@ -28,6 +28,8 @@ struct GearboxConfig {
     bool lever_grind = false;            // the clutch let out before the lever is home: the gear does not go in
     bool straight_to_first = true;       // nearly standing, a shift down goes straight to first, with the clutch in
     bool ignore_extra_tap = true;        // and one more quick tap down after that does nothing, see kExtraTap
+    bool reverse_to_first = false;       // with the clutch in, a shift up from reverse skips neutral
+    bool start_with_gas = true;          // with the clutch in or in neutral, gas starts a stalled engine as the start button does
 };
 
 struct DriverInput {
@@ -92,6 +94,9 @@ constexpr float kFirstSpeed = 4.0f; // m/s
 // One more tap down within this time is left out: it was meant for the next gear down, not for neutral.
 constexpr float kExtraTap = 0.4f; // seconds
 
+// Gas from here on starts a stalled engine, with start_with_gas.
+constexpr float kStartGas = 0.25f;
+
 class Gearbox {
 public:
     explicit Gearbox(GearboxConfig config = {}) : config_(config) {}
@@ -145,6 +150,7 @@ private:
     float lever_left_{};        // seconds until the lever is home
     float lever_grace_{};       // seconds the clutch may be out by then
     bool stalled_{};
+    bool gas_used_{};           // this press of the gas has started the engine once: an engine that fails is not asked for ever
     float lug_timer_{};
     float auto_clutch_timer_{};
     bool auto_open_{};          // auto_clutch holds the clutch open: standing or crawling without gas
