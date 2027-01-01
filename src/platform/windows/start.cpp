@@ -13,8 +13,6 @@
 
 #include <Windows.h>
 
-#include <cwchar>
-
 namespace mod {
 namespace {
 
@@ -31,16 +29,6 @@ void make_create_view() {
         return;
     }
     mtlog::write(SetEnvironmentVariableW(kSetting, L"1") ? "Darner: Create counts as View." : "Darner: Create could not be made View; use the touchpad's click.");
-}
-
-// Tequila's native mode is the game's own program with Tequila's code added, so the game is the process's main module. In its
-// standard mode, as in the other runners but Darner, the runner maps the game itself.
-bool is_tequila_native(const memory::Image& image) {
-    wchar_t path[MAX_PATH]{};
-    const auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
-    if (!length || length >= MAX_PATH || image.base != reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))) return false;
-    const wchar_t* const name = std::wcsrchr(path, L'\\');
-    return _wcsicmp(name ? name + 1 : path, L"tequila.exe") == 0;
 }
 
 // Loaded from a runner's mods folder the mod is there before the game: wait until the game has set up its
@@ -79,7 +67,6 @@ bool start(void* unload_event) {
     make_create_view();
     memory::Image image;
     if (!wait_for_game(unload_event, image)) return false;
-    if (is_tequila_native(image)) pad_hook::answer_through_import();
     if (!install(image)) return false;
 
     // Drawing waits for the world: by then the game has built its pipelines (see renderer::install).

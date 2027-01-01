@@ -360,6 +360,18 @@ Read from its source (v2026.12.26.01) and driven by hand with a DualSense and th
 Vodka Continued 1.1.2 goes on from VODKA 0.9.2: `vodka-continued.exe`, with `mods` beside it. Driven by hand: every hook
 installs as in VODKA, and Create is View without help. Its native renderer is experimental.
 
+### Tequila's native mode
+
+Read from its source (v0.8.2 to v1.1.0), and 1.1.0 driven by hand with a DualSense, keyboard and mouse. `tequila.exe` is then the game's own program with Tequila's code added. It replaces the engine's
+functions that read pads and keyboard, and has a stand-in GameInput library for mods (`gameinput_shim.rs`).
+
+- **The game's import of `GameInputCreate` must stay as it is.** With another address in it Tequila takes the mod for one with a mouse look of its
+  own and turns its own off: the mouse still shoots, but no longer turns the view. The mod did that from 0.1.3 to 0.1.6.
+- Since 1.0.0 it notices a changed method table instead (`shim_wrapped`), and leaves the mouse look on. Each frame it puts the pad, with what
+  keyboard and mouse press on it, through `GetGamepadState` (22), and takes the answer if it differs. Up to 0.8.2 only the import made it ask.
+- The game's header has the size of the whole program in it, which is larger than the original's. Up to 1.0.0 it shows the original's only while the
+  mods load, so a mod that looks for that size finds the game or not by chance (`src/core/image_match.hpp`).
+
 ## State of the game
 
 ### Who is at the wheel
